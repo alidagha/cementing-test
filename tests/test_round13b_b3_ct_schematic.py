@@ -597,7 +597,63 @@ def test_r18c_section_identity_rejects_complete_feature_reversion():
 UI03_DISPLAY_PINS = {'phase_5_cement.py': '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14', 'phase_6_spacer.py': '9e5b9b946c4e4687c1b9559b32dceca08004bdfaa0ac37a85d96916c282492b7'}
 UI03_DISPLAY_PAIRS = {'phase_5_cement.py': [(b'st.caption("**Mix Method Guide:** Choose **\'Dry Blend\'** for powders pre-blended dry with bulk cement (no dead volume penalty). Choose **\'In Mix Water\'** for chemicals dissolved in the mixing tank.")', b'st.markdown("**Mix Method Guide:** Choose **\'Dry Blend\'** for powders pre-blended dry with bulk cement (no dead volume penalty). Choose **\'In Mix Water\'** for chemicals dissolved in the mixing tank.")'), (b'st.caption("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")', b'st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")'), (b'st.caption("**Name Guide:** Pick a listed commercial brand to auto-set its Material Type & Physical State. Pick **\'Other (Custom)\'** to enter a material not on the master list, then set Material Type/Physical State yourself.")', b'st.markdown("**Name Guide:** Pick a listed commercial brand to auto-set its Material Type & Physical State. Pick **\'Other (Custom)\'** to enter a material not on the master list, then set Material Type/Physical State yourself.")'), (b'st.caption("\xe2\x84\xb9\xef\xb8\x8f For a row with a *recognized brand* in Name, Material Type/Physical State are locked to that brand\'s correct values \xe2\x80\x94 if you edit them by hand on such a row, they\'ll snap back on the next edit. This is intentional (a known brand can\'t be miscategorized), not a bug. To set Material Type/Physical State freely, change Name to **\'Other (Custom)\'** first.")', b'st.markdown("\xe2\x84\xb9\xef\xb8\x8f For a row with a *recognized brand* in Name, Material Type/Physical State are locked to that brand\'s correct values \xe2\x80\x94 if you edit them by hand on such a row, they\'ll snap back on the next edit. This is intentional (a known brand can\'t be miscategorized), not a bug. To set Material Type/Physical State freely, change Name to **\'Other (Custom)\'** first.")'), (b'st.caption("Optional Word Top/Bottom overrides below affect presentation only. "\n                               "Engineering placement uses Phase IV volume and explicit Hardware capacity; "\n                               "it is theoretical, not measured field TOC.")', b'st.markdown("Optional Word Top/Bottom overrides below affect presentation only. "\n                               "Engineering placement uses Phase IV volume and explicit Hardware capacity; "\n                               "it is theoretical, not measured field TOC.")')], 'phase_6_spacer.py': [(b'st.caption("Doses are per bbl fresh water, including Defoamer. "\n               "The last column includes Dead Volume for every material.")', b'st.markdown("Doses are per bbl fresh water, including Defoamer. "\n               "The last column includes Dead Volume for every material.")'), (b'st.caption(f"Operational mixed volume: {recipe[\'mixed_volume_bbl\']:.1f} bbl; "\n               f"programmed pumped volume: {recipe[\'pumped_volume_bbl\']:.1f} bbl. "\n               f"Closure residuals \xe2\x80\x94 mass: {recipe[\'closure\'][\'mass_lb\']:.3g} lb; "\n               f"volume: {recipe[\'closure\'][\'volume_bbl\']:.3g} bbl; "\n               f"density: {recipe[\'closure\'][\'density_pcf\']:.3g} pcf.")', b'st.markdown(f"Operational mixed volume: {recipe[\'mixed_volume_bbl\']:.1f} bbl; "\n               f"programmed pumped volume: {recipe[\'pumped_volume_bbl\']:.1f} bbl. "\n               f"Closure residuals \xe2\x80\x94 mass: {recipe[\'closure\'][\'mass_lb\']:.3g} lb; "\n               f"volume: {recipe[\'closure\'][\'volume_bbl\']:.3g} bbl; "\n               f"density: {recipe[\'closure\'][\'density_pcf\']:.3g} pcf.")'), (b'st.caption("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))', b'st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))')]}
 
+# TYPO-01A: exact approved UI fragments, reversed before older UI-03/Lab layers.
+# Fixed hashes are from merged main eb907a8, not hashes of arbitrary current bytes.
+TYPO01A_MAIN_PINS = {'phase_5_cement.py': 'e7e8afec4ff76804f8b55bfbaeedce0d2d65119758eaec4dc3545276aa4b8e2c', 'phase_7_lab.py': 'df61b9ccfcad297f5cf1e1528a36a05eed2a7cc511dc961469f122770b29651b', 'phase_9_centralizer.py': 'b97cfefe05991fe7cc40314fe953e8c42b56c44fef7904da6440f00a296e535f', 'phase_10_procedure.py': 'e1b71104f21bde36d97c4fc33912a3127e014e8fb1242183eb4ab965034b441f'}
+TYPO01A_DISPLAY_PAIRS = {'phase_5_cement.py': [(b'st.markdown("**Name Guide:** Pick a listed commercial brand to auto-set its Material Type & Physical State. Pick **\'Other (Custom)\'** to enter a material not on the master list, then set Material Type/Physical State yourself.")', b'st.markdown("**Name Guide:** Select a listed commercial brand to set Material Type and Physical State automatically. For an unlisted material, select **\'Other (Custom)\'**, then enter Material Type and Physical State.")'), (b'st.markdown("\xe2\x84\xb9\xef\xb8\x8f For a row with a *recognized brand* in Name, Material Type/Physical State are locked to that brand\'s correct values \xe2\x80\x94 if you edit them by hand on such a row, they\'ll snap back on the next edit. This is intentional (a known brand can\'t be miscategorized), not a bug. To set Material Type/Physical State freely, change Name to **\'Other (Custom)\'** first.")', b'st.markdown("For a recognized brand in Name, Material Type and Physical State are fixed by the material catalog. Manual edits to these fields are reset to catalog values on the next edit. To enter different values, select **\'Other (Custom)\'** in Name first.")')], 'phase_7_lab.py': [(b'st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."\n                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)\n                else "Enter Lab QC parameters and inspect auto-calculated API lab test quantities (600 mL cup basis).")', b'st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."\n                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)\n                else "Enter measured Lab QC results and review calculated API lab quantities on the 600 mL cup basis.")'), (b'st.caption(f"{title}: Temp = {bhst} \xc2\xb0F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")', b'st.markdown(f"{title}: Temperature = {bhst} \xc2\xb0F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")'), (b'st.caption(f"{label}: {condition}")', b'st.markdown(f"{label}: {condition}")'), (b'st.caption(f"BHST: {bhst} \xc2\xb0F | BHCT: {bhct} \xc2\xb0F | BHSP: {_bhsp_display(st.session_state.get(\'well_data\', {}).get(\'bhsp\', \'\'))} psi")', b'st.markdown(f"BHST: {bhst} \xc2\xb0F | BHCT: {bhct} \xc2\xb0F | BHSP: {_bhsp_display(st.session_state.get(\'well_data\', {}).get(\'bhsp\', \'\'))} psi")'), (b'st.caption("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")', b'st.markdown("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")'), (b'st.caption("Sync or keep reviewed lab entries before confirming their measured results.")', b'st.markdown("Sync or keep reviewed lab entries before confirming their measured results.")'), (b'st.caption("Correct BHCT/BHST before confirming the lab results.")', b'st.markdown("Correct BHCT/BHST before confirming the lab results.")'), (b'st.caption("Complete the Thickening Time Test fields before confirming the lab results.")', b'st.markdown("Complete the Thickening Time Test fields before confirming the lab results.")')], 'phase_9_centralizer.py': [(b'st.expander(f"More Information \xe2\x80\x94 Zone {index + 1}")', b'st.expander(f"Product specifications \xe2\x80\x94 Zone {index + 1}")'), (b'st.spinner("Calculating Centralizer...")', b'st.spinner("Calculating centralizer placement\xe2\x80\xa6")')], 'phase_10_procedure.py': [(b'st.markdown("Injects all project phases, tables, executive summary, and notes into `master_template.docx` via DocxTemplate engine.")', b'st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")'), (b'st.markdown("Review official executive summary and execution instructions, then export the complete engineering dossier to Word.")', b'st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")'), (b'st.markdown("Jump to the responsible phase to fix the problem \xe2\x80\x94 the controls below stay available in the meantime.")', b'st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")'), (b'st.spinner("Compiling full engineering dossier...")', b'st.spinner("Preparing the engineering report\xe2\x80\xa6")')]}
+
+
+def before_typo01a_display(source, filename):
+    pairs = TYPO01A_DISPLAY_PAIRS.get(filename, ())
+    # Genuine historical inputs contain none of the new fragments. Their older
+    # fixed whole-file assertions still validate them; current-source checks below
+    # independently require every new fragment.
+    if not any(after in source for before, after in pairs):
+        return source
+    for before, after in pairs:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == TYPO01A_MAIN_PINS[filename]
+    return source
+
+
+def assert_typo01a_current_display(source, filename):
+    for before, after in TYPO01A_DISPLAY_PAIRS[filename]:
+        assert source.count(after) == 1 and source.count(before) == 0
+    assert hashlib.sha256(before_typo01a_display(source, filename)).hexdigest() == TYPO01A_MAIN_PINS[filename]
+
+
+@pytest.mark.parametrize("filename", tuple(TYPO01A_MAIN_PINS))
+def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filename):
+    import ast
+    current = Path(filename).read_bytes()
+    original = subprocess.check_output(["git", "show", "eb907a8b5f777a8b9af1d0a09cfd8dc83dafe977:" + filename])
+    assert_typo01a_current_display(current, filename)
+    assert before_typo01a_display(current, filename) == original
+    assert len([n for n in ast.walk(ast.parse(current)) if isinstance(n, ast.Call)]) == len([n for n in ast.walk(ast.parse(original)) if isinstance(n, ast.Call)])
+    assert before_typo01a_display(original, filename) == original
+
+
+@pytest.mark.parametrize("filename,fragment", [(f, i) for f, pairs in TYPO01A_DISPLAY_PAIRS.items() for i in range(len(pairs))])
+@pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
+def test_typo01a_current_inverse_rejects_unapproved_mutations(filename, fragment, mutation):
+    source = Path(filename).read_bytes()
+    before, after = TYPO01A_DISPLAY_PAIRS[filename][fragment]
+    bad = {
+        "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),
+        "missing": source.replace(after, before, 1),
+        "duplicate": source + b"\n" + after,
+        "relocated": source.replace(after, b"", 1) + b"\n" + after,
+        "extra": source + b"\n# unauthorized byte\n",
+        "unapproved_call": source.replace(b"st.number_input(", b"st.text_input(", 1) if b"st.number_input(" in source else source + b"\nst.button('unauthorized')\n",
+    }[mutation]
+    assert bad != source
+    with pytest.raises(AssertionError):
+        assert_typo01a_current_display(bad, filename)
+
+
 def ui03_original_display_source(source, filename="phase_5_cement.py"):
+    source = before_typo01a_display(source, filename)
     reference = UI03_DISPLAY_PINS[filename]
     if hashlib.sha256(source).hexdigest() == reference:
         return source
@@ -610,7 +666,7 @@ def ui03_original_display_source(source, filename="phase_5_cement.py"):
 
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
-    current = Path(filename).read_bytes()
+    current = before_typo01a_display(Path(filename).read_bytes(), filename)
     baseline = subprocess.check_output(["git", "show", "84227d6da2b6e36a3ff8bbac785b127577b401e2:" + filename])
     for old, new in UI03_DISPLAY_PAIRS[filename]:
         assert current.count(new) == 1 and current.count(old) == 0

@@ -377,12 +377,12 @@ def test_r17_compressive_captions_share_basic_pressure_without_state_drift(valid
         if label=='rerun': app.run()
         elif label=='navigation': case.phase(app,'phase1');case.phase(app,'phase7')
         case.healthy(app)
-        captions = [c.value for c in app.caption]
+        captions = [c.value for c in app.markdown]
         (tmp_path/f'{label}-captions.json').write_text(json.dumps(captions,indent=2))
         assert any(f'BHSP: {expected} psi' in c for c in captions)
         bhst = app.session_state['well_data']['bhst']
         for title in ('UCA','Crush Test'):
-            assert f'{title}: Temp = {bhst} °F (BHST); Pressure = {expected} psi (BHSP)' in captions
+            assert f'{title}: Temperature = {bhst} °F (BHST); Pressure = {expected} psi (BHSP)' in captions
         state = app.session_state.to_dict()
         assert {k:state.get(k) for k in snapshot} == snapshot
         current_payload = dict(state['lab_payload_Main'])
@@ -412,10 +412,10 @@ phase_7_lab._render_compressive('Main', st.session_state['lab_qc_params']['Main'
     app.session_state['lab_qc_params']={'Main':deepcopy(qc)}
     for _ in range(2):
         app.run();assert not app.exception
-        captions=[c.value for c in app.caption]
+        captions=[c.value for c in app.markdown]
         for selected,title in ((uca,'UCA'),(crush,'Crush Test')):
-            text=f'{title}: Temp = 200.0 °F (BHST); Pressure = {expected} psi (BHSP)'
+            text=f'{title}: Temperature = 200.0 °F (BHST); Pressure = {expected} psi (BHSP)'
             assert (text in captions)==selected
-            assert any(c.startswith(title+': Temp = ') for c in captions)==selected
+            assert any(c.startswith(title+': Temperature = ') for c in captions)==selected
         assert app.session_state['well_data']['bhsp']==raw
         assert app.session_state['lab_qc_params']['Main']==qc

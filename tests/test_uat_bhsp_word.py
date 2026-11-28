@@ -60,7 +60,7 @@ def test_normal_review_fresh_restore_direct_export_all_pressure_consumers(manual
         case.phase(app, "phase7")
         next(b for b in app.button if b.label == "Sync with Phase V").click().run()
     case.phase(app, "phase7")
-    assert any(f"BHSP: {expected} psi" in caption.value for caption in app.caption)
+    assert any(f"BHSP: {expected} psi" in paragraph.value for paragraph in app.markdown)
     next(w for w in app.checkbox if w.label == "UCA - Main").check().run()
     for label in ("CS @ 08:00", "CS @ 12:00", "CS @ 24:00"):
         next(w for w in app.number_input if w.label == label + " - Main").set_value(100.0).run()
@@ -341,6 +341,8 @@ UI_PERSISTENCE_A_LAB_CHANGES = (
 UI04_DISPLAY_CHANGES = ((b'st.markdown("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")', b'st.caption("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")'), (b'st.markdown(f"Total Mass: {sample[\'mass_g\']:.1f} g / 600 mL")', b'st.caption(f"Total Mass: {sample[\'mass_g\']:.1f} g / 600 mL")'), (b'st.markdown(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hours before confirming.")', b'st.caption(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hours before confirming.")'))
 
 def _before_ui04_display(source):
+    from test_round13b_b3_ct_schematic import before_typo01a_display
+    source = before_typo01a_display(source, "phase_7_lab.py")
     for after, before in UI04_DISPLAY_CHANGES:
         if source.count(after):
             assert source.count(after) == 1 and source.count(before) == 0

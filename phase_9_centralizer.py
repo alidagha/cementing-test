@@ -368,7 +368,7 @@ def _render_zones(config, candidates, geometry_ready):
         candidate = next((p for p in candidates if p["product_nr"] == zone.get("product_nr")
                           and p["custom_product_id"] == zone.get("custom_product_id")), None)
         if candidate is not None:
-            with st.expander(f"More Information — Zone {index + 1}"):
+            with st.expander(f"Product specifications — Zone {index + 1}"):
                 p = candidate["product"]
                 st.write({label:p[field] for label,field in (("Manufacturer","manufacturer"),
                     ("Starting Force (lbf)","starting_force_lbf"), ("Running Force (lbf)","running_force_lbf"),
@@ -422,7 +422,7 @@ def render():
         st.markdown("Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.")
     if st.button("Execute Centralizer", type="primary", key="_centralizer_execute"):
         try:
-            with st.spinner("Calculating Centralizer..."):
+            with st.spinner("Calculating centralizer placement…"):
                 execute(st.session_state, products)
         except ValueError:
             pass  # Controlled error is displayed below; no old result remains current.

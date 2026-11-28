@@ -106,7 +106,7 @@ def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
                     args=(slurry, test, "selected", key))
         if not row["selected"]:
             continue
-        st.caption(f"{title}: Temp = {bhst} °F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")
+        st.markdown(f"{title}: Temperature = {bhst} °F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")
         columns = st.columns(len(COMPRESSIVE_TEST_FIELDS[test]))
         for column, (field, label) in zip(columns, COMPRESSIVE_TEST_FIELDS[test]):
             key = prefix + field + "_" + load_sig
@@ -229,7 +229,7 @@ def _render_rheology(slurry, qc, load_sig):
         if not row.get("selected", False):
             continue
         condition = "Surface" if dataset == "surface_down" else f"{st.session_state.get('well_data', {}).get('bhct', st.session_state.get('bhct'))} °F (BHCT)"
-        st.caption(f"{label}: {condition}")
+        st.markdown(f"{label}: {condition}")
         readings = row.setdefault("readings", {})
         for rpm in RPM_ORDER:
             key = prefix + str(rpm) + "_" + load_sig
@@ -620,7 +620,7 @@ def render():
     active_slurries = phase7_lab_fluids(st.session_state, include_mud=True)
     st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."
                 if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)
-                else "Enter Lab QC parameters and inspect auto-calculated API lab test quantities (600 mL cup basis).")
+                else "Enter measured Lab QC results and review calculated API lab quantities on the 600 mL cup basis.")
     
     if not active_slurries:
         st.warning("⚠ No cement slurries were selected in Phase IV.")
@@ -825,7 +825,7 @@ def render():
             st.markdown("---")
             
             st.markdown("#### Test Basic Data — Well References")
-            st.caption(f"BHST: {bhst} °F | BHCT: {bhct} °F | BHSP: {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))} psi")
+            st.markdown(f"BHST: {bhst} °F | BHCT: {bhct} °F | BHSP: {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))} psi")
             if full_lab:
                 st.markdown("#### 2. QC & Core Lab Results")
             rheology, rheology_issues = _render_rheology(slurry, qc, load_sig)
@@ -902,13 +902,13 @@ def render():
                 qc["review_signature"] = lab_review_signature(qc, edited_lab_df)
                 st.rerun()
             elif not masses_valid:
-                st.caption("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")
+                st.markdown("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")
             elif drifted:
-                st.caption("Sync or keep reviewed lab entries before confirming their measured results.")
+                st.markdown("Sync or keep reviewed lab entries before confirming their measured results.")
             elif not temperature_valid:
-                st.caption("Correct BHCT/BHST before confirming the lab results.")
+                st.markdown("Correct BHCT/BHST before confirming the lab results.")
             elif not tt_valid:
-                st.caption("Complete the Thickening Time Test fields before confirming the lab results.")
+                st.markdown("Complete the Thickening Time Test fields before confirming the lab results.")
             else:
                 st.warning("Lab QC has not been confirmed for this slurry; defaults are not measured results.")
 
