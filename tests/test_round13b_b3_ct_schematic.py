@@ -652,8 +652,54 @@ def test_typo01a_current_inverse_rejects_unapproved_mutations(filename, fragment
         assert_typo01a_current_display(bad, filename)
 
 
+# TYPO-01B-R: invert only the Owner-approved ephemeral inventory header map.
+TYPO01BR_PARENT_SHA256 = "e0e12b195ef4499d51067a936c44d2a3a79400e417f7a70093e5b9a9f2379300"
+TYPO01BR_OLD = b'    if recipe["inventory"]:\n        st.table(pd.DataFrame([{"Material": name, **{key: f"{round_half_up(value, 1):.1f}"\n                             for key, value in values.items()}} for name, values in recipe["inventory"].items()]))\n'
+TYPO01BR_NEW = b'    if recipe["inventory"]:\n        inventory_headers = {\n            "available_lb": "Available (lb)",\n            "used_lb": "Used (lb)",\n            "remaining_lb": "Remaining (lb)",\n        }\n        st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"\n                             for key, value in values.items()}} for name, values in recipe["inventory"].items()]))\n'
+
+
+def before_typo01br_display(source, filename):
+    if filename == "phase_6_spacer.py" and TYPO01BR_NEW in source:
+        assert source.count(TYPO01BR_NEW) == 1 and source.count(TYPO01BR_OLD) == 0
+        source = source.replace(TYPO01BR_NEW, TYPO01BR_OLD, 1)
+        assert hashlib.sha256(source).hexdigest() == TYPO01BR_PARENT_SHA256
+    return source
+
+
+def assert_typo01br_current_display(source):
+    assert source.count(TYPO01BR_NEW) == 1 and source.count(TYPO01BR_OLD) == 0
+    return before_typo01br_display(source, "phase_6_spacer.py")
+
+
+def test_typo01br_exact_inverse_retains_fixed_parent_and_original_ui03_pins():
+    current = Path("phase_6_spacer.py").read_bytes()
+    parent = subprocess.check_output(["git", "show", "865fca117dbfb57e00101c68c66fdfaa512d0d66:phase_6_spacer.py"])
+    assert assert_typo01br_current_display(current) == parent
+    assert hashlib.sha256(parent).hexdigest() == TYPO01BR_PARENT_SHA256
+    assert before_typo01br_display(parent, "phase_6_spacer.py") == parent
+    assert before_typo01br_display(current, "phase_5_cement.py") == current
+
+
+@pytest.mark.parametrize("mutation", ["alias", "value", "condition", "missing", "duplicate", "relocated", "extra", "call"])
+def test_typo01br_current_source_rejects_nonapproved_changes(mutation):
+    source = Path("phase_6_spacer.py").read_bytes()
+    bad = {
+        "alias": source.replace(b'Available (lb)', b'Available (kg)', 1),
+        "value": source.replace(b'round_half_up(value, 1)', b'round_half_up(value, 2)', 1),
+        "condition": source.replace(b'if recipe["inventory"]:', b'if True:', 1),
+        "missing": source.replace(TYPO01BR_NEW, TYPO01BR_OLD, 1),
+        "duplicate": source + TYPO01BR_NEW,
+        "relocated": source.replace(TYPO01BR_NEW, b'', 1) + TYPO01BR_NEW,
+        "extra": source + b'\n# unauthorized insertion\n',
+        "call": source.replace(b'st.number_input(', b'st.text_input(', 1),
+    }[mutation]
+    assert bad != source
+    with pytest.raises(AssertionError):
+        assert_typo01br_current_display(bad)
+
+
 def ui03_original_display_source(source, filename="phase_5_cement.py"):
-    source = before_typo01a_display(source, filename)
+    source = before_typo01a_display(before_typo01br_display(source, filename), filename)
     reference = UI03_DISPLAY_PINS[filename]
     if hashlib.sha256(source).hexdigest() == reference:
         return source
@@ -666,7 +712,7 @@ def ui03_original_display_source(source, filename="phase_5_cement.py"):
 
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
-    current = before_typo01a_display(Path(filename).read_bytes(), filename)
+    current = before_typo01a_display(before_typo01br_display(Path(filename).read_bytes(), filename), filename)
     baseline = subprocess.check_output(["git", "show", "84227d6da2b6e36a3ff8bbac785b127577b401e2:" + filename])
     for old, new in UI03_DISPLAY_PAIRS[filename]:
         assert current.count(new) == 1 and current.count(old) == 0

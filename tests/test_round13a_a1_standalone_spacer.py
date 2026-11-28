@@ -531,3 +531,48 @@ def test_parametric_freshwater_recipe_and_finished_sample(mode, density, volume,
 def test_immediately_outside_density_bands_is_rejected(mode, bound):
     with pytest.raises(ValueError, match="target density"):
         sp.calculate_spacer(20, bound, mode, 1, 1500, 5000)
+
+
+@pytest.mark.parametrize("mode,density", [("Limestone + Barite", 110.), ("Limestone", 95.),
+                                         ("Barite", 110.), ("Ferro Bar", 140.)])
+def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
+    source = state(mode, 1.25)
+    source["fluids_config"]["params"]["Spacer"]["density"] = str(density)
+    original = deepcopy(source)
+    recipe = sp.formulation_from_state(source)
+    app = CASE.app(source)
+    CASE.phase(app, "phase6")
+    assert not app.exception
+    assert sp.formulation_from_state(app.session_state) == recipe
+    assert source == original
+    assert list(app.table[0].value.columns) == sp.FIELD_COLUMNS
+    assert len(app.table) == (2 if recipe["inventory"] else 1)
+    if recipe["inventory"]:
+        keys = ["available_lb", "used_lb", "remaining_lb"]
+        headers = ["Material", "Available (lb)", "Used (lb)", "Remaining (lb)"]
+        assert all(list(row) == keys for row in recipe["inventory"].values())
+        assert all(type(v) is float for row in recipe["inventory"].values() for v in row.values())
+        frame = app.table[1].value
+        assert list(frame.columns) == headers and list(frame.index) == [0, 1]
+        assert frame.values.tolist() == [[name, *[f"{et.round_half_up(row[key], 1):.1f}" for key in keys]]
+                                         for name, row in recipe["inventory"].items()]
+        assert frame.values.tolist() == [["Limestone", "1500.0", "1500.0", "0.0"],
+                                          ["Barite", "5000.0", "4928.3", "71.7"]]
+    restored = audit.round_trip(app.session_state.to_dict())
+    assert sp.formulation_from_state(restored) == recipe
+    assert restored[sp.CONFIG_KEY] == app.session_state[sp.CONFIG_KEY]
+    assert all(label not in json.dumps(restored, default=str) for label in
+               ("Available (lb)", "Used (lb)", "Remaining (lb)"))
+
+
+def test_typo01br_shortage_cannot_render_stale_inventory_and_valid_restore_recovers():
+    source = state("Limestone + Barite", 1.25)
+    source[sp.CONFIG_KEY]["barite_available_lb"] = 4000.
+    app = CASE.app(source)
+    CASE.phase(app, "phase6")
+    assert not app.exception and len(app.table) == 0
+    assert any("Barite inventory shortage" in warning.value for warning in app.warning)
+    restored = CASE.app(state("Limestone + Barite", 1.25))
+    CASE.phase(restored, "phase6")
+    assert not restored.exception and len(restored.table) == 2
+    assert restored.table[1].value.iloc[1].tolist() == ["Barite", "5000.0", "4928.3", "71.7"]

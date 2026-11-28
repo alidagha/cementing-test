@@ -90,7 +90,12 @@ def _render_standalone_spacer(load_sig):
     st.markdown("Doses are per bbl fresh water, including Defoamer. "
                "The last column includes Dead Volume for every material.")
     if recipe["inventory"]:
-        st.table(pd.DataFrame([{"Material": name, **{key: f"{round_half_up(value, 1):.1f}"
+        inventory_headers = {
+            "available_lb": "Available (lb)",
+            "used_lb": "Used (lb)",
+            "remaining_lb": "Remaining (lb)",
+        }
+        st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
                              for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
         st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))
     st.info(recipe["note"])
