@@ -566,7 +566,7 @@ def _download_project(project_json, filename):
     # A download starts before a pending editor blur/rerun can finish. Prepare
     # with a regular button first; the modal prevents further source edits
     # while these exact bytes are offered, without another saved-state cache.
-    st.markdown("Your current inputs are ready. Download below, or close to continue editing.")
+    st.markdown("Download the current project file below, or close this dialog to continue editing.")
     if st.download_button(
         label="Download Project (.json)",
         data=project_json,
@@ -601,7 +601,7 @@ else:
                                 serialize_item({"report_date": date.today()}))))
 if _has_unsaved_changes:
     _project_manager_slot.warning("⚠️ You have unsaved changes.")
-    _project_manager_slot.caption("Prepare a download above, then save the file to keep them safe.")
+    _project_manager_slot.caption("Prepare a project download above, then download the file to save your changes.")
 elif st.session_state.get("_saved_from_upload"):
     _project_manager_slot.caption("💾 Project loaded. Download again after editing to save changes.")
 elif st.session_state.get("_saved_at"):

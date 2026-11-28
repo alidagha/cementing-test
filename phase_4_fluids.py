@@ -153,7 +153,7 @@ def render_preflush_material_name() -> None:
 
 def render():
     st.header("Phase IV: Fluids Sequence")
-    st.markdown("Configure fluid train parameters. **Displacement Fluid density is dynamically referenced from Phase II.**")
+    st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here

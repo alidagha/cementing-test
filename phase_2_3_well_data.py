@@ -391,7 +391,7 @@ def render():
 
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
     st.subheader("1. Tubular and Casing Hardware")
-    st.markdown("**Guide:** Double-click any cell to edit. For **Open Hole Size**, Weight is automatically zeroed and ID serves as Bit Size.")
+    st.markdown("**Guide:** Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
     
     # Hold unfinished grid rows separately: an MD entered before Description
     # is a real operator edit, but must not become a hardware/export row yet.
