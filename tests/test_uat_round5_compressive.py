@@ -223,8 +223,14 @@ def test_deselect_reselect_hidden_draft_and_selection_invalidates_review(valid_s
     case = audit.AuditRegressions(); app = case.app(deepcopy(valid_state)); case.phase(app,'phase7')
     before = lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main'])
     app.session_state['_compiled_doc_bytes'] = b'stale'
+    strength = keyed_lab_widget(app, 'number_input', '_comp_main_uca_cs_8_', 'CS @ 08:00')
+    assert strength.value == 100.25
+    strength_key = strength.key
+    def strength_visible():
+        return any(w.key == strength_key for w in app.number_input)
+    assert strength_visible()
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').uncheck().run()
-    assert not any(w.label == 'CS @ 08:00 - Main' for w in app.number_input)
+    assert not strength_visible()
     assert app.session_state['lab_qc_params']['Main']['compressive']['uca']['cs_8'] == 100.25
     assert '_compiled_doc_bytes' not in app.session_state
     assert lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main']) != before

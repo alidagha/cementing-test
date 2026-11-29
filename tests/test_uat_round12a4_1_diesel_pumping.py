@@ -182,12 +182,26 @@ def test_existing_rheology_callback_and_signature_freshness(active):
     if not active: state['fluids_config']['active'].remove('Diesel')
     initial = pumping.source_signature(state)
     mark_document(state)
+    # A retired/unowned widget must not acquire the current measured source.
     state['_edit'] = '169'
+    unowned = pickle.dumps(state)
     with patch.object(phase7.st, 'session_state', state):
         phase7._commit_rheology('Diesel', 'bhct_down', 'readings', '_edit', rpm=300)
+    assert pickle.dumps(state) == unowned
+    owner = phase7.get_slurry_key('Diesel', '').strip('_')
+    load = str(state.get('last_loaded_hash', 'default_project'))
+    key = f'_rheo_{owner}_bhct_down_300_{load}'
+    state[key] = '169'
+    before = pickle.dumps(state)
+    with patch.object(phase7.st, 'session_state', state):
+        phase7._commit_rheology('Diesel', 'bhct_down', 'readings', key, rpm=300)
     assert (pumping.source_signature(state) != initial) == active
-    if active: assert_no_document(state)
-    else: assert state['_compiled_doc_bytes'] == b'old document'
+    if active:
+        assert state['lab_qc_params']['Diesel']['rheology']['bhct_down']['readings']['300'] == '169'
+        assert_no_document(state)
+    else:
+        assert pickle.dumps(state) == before
+        assert state['_compiled_doc_bytes'] == b'old document'
 
 
 @pytest.mark.parametrize('density', ['51-54', 50, 55])

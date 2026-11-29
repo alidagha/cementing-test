@@ -80,9 +80,11 @@ def test_valid_source_edits_retire_download_without_implicit_simulation(built_st
     elif source == "phase4":
         state["fluids_config"]["params"]["Displacement Fluid"]["pump_rate"] = "5-6"
     elif source == "phase7":
-        state["_edit"] = "169"
+        load = str(state.get("last_loaded_hash", "default_project"))
+        key = f"_rheo_main_bhct_down_300_{load}"
+        state[key] = "169"
         with patch.object(phase7.st, "session_state", state):
-            phase7._commit_rheology("Main", "bhct_down", "readings", "_edit", rpm=300)
+            phase7._commit_rheology("Main", "bhct_down", "readings", key, rpm=300)
     else:
         # A legacy Phase IX edit cannot replace the measured Phase VII source.
         assert phase9.result_is_current(state)
@@ -95,9 +97,11 @@ def test_valid_source_edits_retire_download_without_implicit_simulation(built_st
         assert pumping.source_signature(state) == old
         assert phase9.result_is_current(state)
         assert "_compiled_doc_bytes" in state
-        state["_edit"] = "170"
+        load = str(state.get("last_loaded_hash", "default_project"))
+        key = f"_rheo_spacer_behind_bhct_down_300_{load}"
+        state[key] = "170"
         with patch.object(phase7.st, "session_state", state):
-            phase7._commit_rheology("Spacer Behind", "bhct_down", "readings", "_edit", rpm=300)
+            phase7._commit_rheology("Spacer Behind", "bhct_down", "readings", key, rpm=300)
     assert phase9.result_is_current(state)
     assert pumping.source_signature(state) != old
     with patch.object(pumping.fcm, "build_three_charts", side_effect=AssertionError("Rerun executed solver")):
