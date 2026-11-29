@@ -1312,3 +1312,12 @@ def phase5_owner_key(app, slurry, role):
     owner = get_slurry_key(slurry, "slurry")
     job = fingerprint(app.session_state.get("job_type"))[:10]
     return f"_{role}_{owner}_{job}_{app.session_state.get('last_loaded_hash', 'default_project')}"
+
+
+def summary_reference_widget(app, kind, slurry, field, label):
+    """Exact existing revision/owner/field identity, separate from visible text."""
+    import re
+    pattern = r"_summary_[0-9a-f]{16}_" + re.escape(slurry) + "_" + re.escape(field)
+    keys = [w.key for w in getattr(app, kind) if re.fullmatch(pattern, w.key or "")]
+    assert len(keys) == 1, (slurry, field, keys)
+    return presentation_widget(app, kind, keys[0], label)

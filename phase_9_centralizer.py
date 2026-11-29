@@ -339,7 +339,7 @@ def _render_zones(config, candidates, geometry_ready):
             # Reseeding a mounted field can send an older value to the browser.
             if key not in st.session_state:
                 st.session_state[key] = zone.get(field)
-            column.number_input(f"{label} — Zone {index + 1}", min_value=0.,
+            column.number_input(label, min_value=0.,
                 **({"max_value":100.} if field == "target_standoff_pct" else {}),
                 value=None, key=key, on_change=_commit, args=(field, key, index),
                 kwargs={"epoch":epoch},
@@ -348,12 +348,12 @@ def _render_zones(config, candidates, geometry_ready):
         if direct:
             key = f"{prefix}_density"
             st.session_state[key] = zone.get("density")
-            columns[2].selectbox(f"Design Density — Zone {index + 1}", DENSITIES, index=None, key=key,
+            columns[2].selectbox("Design Density", DENSITIES, index=None, key=key,
                                 on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})
         else:
             seed = zone.get("density")
             label = "Saved starting density" if seed != DENSITIES[0] else "Starting density"
-            columns[2].caption(f"{label} — Zone {index + 1}: {seed or 'Not set'}")
+            columns[2].caption(f"{label}: {seed or 'Not set'}")
         selected = (f"official:{zone['product_nr']}" if zone.get("product_nr") is not None
                     else f"custom:{zone['custom_product_id']}" if zone.get("custom_product_id") is not None else None)
         choices = dict(options)
@@ -362,13 +362,13 @@ def _render_zones(config, candidates, geometry_ready):
             st.warning(f"Zone {index + 1}: saved product is not in the current pipe-size candidate list.")
         key = f"{prefix}_product"
         st.session_state[key] = selected
-        st.selectbox(f"Product — Zone {index + 1}", [None, *choices], key=key,
+        st.selectbox("Product", [None, *choices], key=key,
             format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],
             on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})
         candidate = next((p for p in candidates if p["product_nr"] == zone.get("product_nr")
                           and p["custom_product_id"] == zone.get("custom_product_id")), None)
         if candidate is not None:
-            with st.expander(f"Product specifications — Zone {index + 1}"):
+            with st.expander("Product specifications"):
                 p = candidate["product"]
                 st.write({label:p[field] for label,field in (("Manufacturer","manufacturer"),
                     ("Starting Force (lbf)","starting_force_lbf"), ("Running Force (lbf)","running_force_lbf"),

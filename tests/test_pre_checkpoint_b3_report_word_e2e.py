@@ -156,11 +156,11 @@ def test_r17b2_real_word_toggle_download_and_uploaded_restore(r17b2_sources, job
         CASE.phase(app, 'phase10')
         assert not any(w.label.startswith('Volume basis — ') for w in app.selectbox)
         for name in names:
-            for label in ('Excess CSG-OH % override — ', 'Excess CSG-CSG % override — '):
-                assert any(w.label == label + name for w in app.number_input)
+            for field, label in (('excess_csg_oh_pct', 'Excess CSG-OH % override'), ('excess_csg_csg_pct', 'Excess CSG-CSG % override')):
+                assert audit.summary_reference_widget(app, 'number_input', name, field, label) is not None
             if job.startswith('LNR'):
-                assert any(w.label == 'Wet stands — ' + name for w in app.number_input)
-                assert any(w.label == 'Liner lap (m) — ' + name for w in app.number_input)
+                assert audit.summary_reference_widget(app, 'number_input', name, 'wet_stands', 'Wet stands') is not None
+                assert audit.summary_reference_widget(app, 'number_input', name, 'liner_lap_m', 'Liner lap (m)') is not None
         data = r17b2_build(app, sentence, tmp_path / (basis + '.docx'))
         assert app.session_state['_compiled_doc_signature'] != old_sig
         assert r17b2_engineering(app.session_state.to_dict()) == receipt
@@ -1110,3 +1110,82 @@ def test_r16c_native_calendar_objects_render_in_actual_template(r16c_document_so
     actual = r16c_date_paragraphs(Document(target))
     assert actual == {key: f"2026/10/{3+i:02d}" for i, key in enumerate(R16C_DATES)}
     assert {key: ctx[key] for key in R16C_DATES} == values
+
+
+def test_typo02c_same_source_real_context_and_docx_witness(tmp_path):
+    """A real legacy-lane witness; optional artifacts support matched batch review."""
+    import json
+    import os
+    from pathlib import Path
+    from datetime import datetime, timedelta
+    import xml.etree.ElementTree as ET
+    from project_io import decode_project
+
+    stage = os.environ.get("TYPO02C_WITNESS_STAGE", "")
+    folder = Path(os.environ["TYPO02C_EVIDENCE"]) if stage else tmp_path
+    if stage == "after":
+        source = (folder / "before-word-project.json").read_bytes()
+        app = CASE.app(decode_project(source, audit.namespace["deserialize_item"]))
+    else:
+        app = CASE.configured_app(CSG, include_standalone_spacer=False)
+    execute_centralizer(app.session_state)
+    source = save_project(app)
+    window_start = datetime.now()
+    data = build(app)  # Genuine Build admission, solver, renderer and Word pipeline.
+    payload = context(deepcopy(app.session_state.to_dict()))
+    window_end = datetime.now()
+    serialized = json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
+    with ZipFile(BytesIO(data)) as archive:
+        parts = {name: archive.read(name) for name in archive.namelist()}
+    assert "word/document.xml" in parts and "word/styles.xml" in parts
+    text = "\n".join(p.text for p in Document(BytesIO(data)).paragraphs)
+    assert payload["exec_summary"].split("\n\n")[0] in text
+    assert payload["procedure"]
+    if stage:
+        assert stage in ("before", "after")
+        (folder / (stage + "-word.docx")).write_bytes(data)
+        (folder / (stage + "-word-context.json")).write_bytes(serialized)
+        (folder / (stage + "-word-project.json")).write_bytes(source)
+        if stage == "after":
+            assert source == (folder / "before-word-project.json").read_bytes()
+            baseline_context = json.loads((folder / "before-word-context.json").read_bytes())
+            assert set(payload) == set(baseline_context)
+            # The unchanged context records wall-clock metadata; the template does
+            # not consume this key and document_signature already excludes it.
+            suite = next(ET.parse(folder / "word-before.xml").getroot().iter("testsuite"))
+            before_start = datetime.fromisoformat(suite.get("timestamp")).astimezone().replace(tzinfo=None)
+            before_end = before_start + timedelta(seconds=float(suite.get("time")))
+            for value, low, high in ((baseline_context["generated_timestamp"], before_start, before_end),
+                                     (payload["generated_timestamp"], window_start, window_end)):
+                assert datetime.strptime(value, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S") == value
+                assert low.strftime("%Y-%m-%d %H:%M:%S") <= value <= high.strftime("%Y-%m-%d %H:%M:%S")
+            assert {k: v for k, v in payload.items() if k != "generated_timestamp"} == {
+                k: v for k, v in baseline_context.items() if k != "generated_timestamp"}
+            (folder / "volatile-context-metadata.json").write_text(json.dumps({
+                "field": "generated_timestamp", "before": baseline_context["generated_timestamp"],
+                "after": payload["generated_timestamp"], "source": "datetime.now().strftime('%Y-%m-%d %H:%M:%S')",
+                "validated_against_actual_invocation_windows": True, "template_references": 0}, indent=2))
+            with ZipFile(folder / "before-word.docx") as baseline:
+                assert set(parts) == set(baseline.namelist())
+                assert all(value == baseline.read(name) for name, value in parts.items())
+        print("REAL LEGACY WORD WITNESS", stage, len(parts), "uncompressed parts")
+
+
+@pytest.mark.parametrize("job", ['LNR 7"', 'TIE BACK LNR 7"'])
+def test_typo02c_supported_reference_sources(r17b2_sources, job, tmp_path):
+    """Reuse real measured/reviewed repository fixtures, never invented field data."""
+    import os
+    from pathlib import Path
+    state = r17b2_sources(job)
+    assert ps.prepare_calculations(state) == []
+    execute_centralizer(state)
+    assert phase9.result_is_current(state)
+    app = CASE.app(state)
+    raw = save_project(app)
+    assert raw and app.session_state["job_type"] == job
+    folder = Path(os.environ["TYPO02C_EVIDENCE"]) if os.environ.get("TYPO02C_WITNESS_STAGE") else tmp_path
+    target = folder / ("tieback-source.json" if job.startswith("TIE") else "liner-source.json")
+    if os.environ.get("TYPO02C_WITNESS_STAGE") == "after":
+        assert target.read_bytes() == raw
+    else:
+        target.write_bytes(raw)

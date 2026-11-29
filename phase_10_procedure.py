@@ -2042,13 +2042,13 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             record = config.get("per_slurry", {}).get(slurry, {})
             st.markdown(f"**{slurry} report details**")
             for field, label, _ in EXCESS_FIELDS:
-                widget(field, f"{label} override — {slurry}", record, slurry, number=True)
+                widget(field, f"{label} override", record, slurry, number=True)
             if "LNR" in job_type:
-                widget("wet_stands", f"Wet stands — {slurry}", record, slurry, number=True)
-                widget("wet_inside_host_row", f"Wet stands host — {slurry}", record, slurry, tokens=hosts)
+                widget("wet_stands", "Wet stands", record, slurry, number=True)
+                widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)
                 if "TIE BACK" not in job_type:
-                    widget("liner_lap_m", f"Liner lap (m) — {slurry}", record, slurry, number=True)
-                    widget("liner_lap_host_row", f"Liner lap host — {slurry}", record, slurry, tokens=hosts)
+                    widget("liner_lap_m", "Liner lap (m)", record, slurry, number=True)
+                    widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)
 
 
 def render():

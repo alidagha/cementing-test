@@ -904,7 +904,8 @@ def test_uat22b_direct_and_optimize_ui_preserve_legacy_seed_and_optional_target(
     app.radio(key='_centralizer_placement').set_value('optimize').run()
     assert not app.exception
     assert not [box for box in app.selectbox if box.label.startswith('Design Density')]
-    assert any('Saved starting density — Zone 1: 1/1' in c.value for c in app.caption)
+    assert any('Saved starting density: 1/1' in c.value for c in app.caption)
+    assert sum(m.value == '**Zone 1**' for m in app.markdown) == 1
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
     app.button(key='_centralizer_execute').click().run()
     assert not app.exception and any('required for Optimize' in error.value for error in app.error)
@@ -1109,3 +1110,31 @@ def test_uat22c_target_miss_warning_stays_outside_installation_disclosure(catalo
     assert any('Required target standoff was not achieved' in warning.value for warning in app.warning)
     summary = next(table.value for table in app.dataframe if 'Computed Density' in table.value.columns)
     assert summary['Status'].iloc[0] == 'Target missed'
+
+
+def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
+    state = configured(catalog)
+    first = deepcopy(state['centralizer_config']['zones'][0])
+    midpoint = (first['top_md'] + first['bottom_md']) / 2
+    second = {**first, 'top_md': midpoint, 'density': '1/2', 'target_standoff_pct': 71.}
+    second['product_nr'] = next(p['nr'] for p in adapter.filter_official_products(catalog, 9.625)
+                                if p['nr'] != first['product_nr'])
+    first.update(bottom_md=midpoint, target_standoff_pct=69.)
+    state['centralizer_config']['zones'] = [first, second]
+    app = ui_app(state)
+    for index in (0, 1):
+        assert sum(m.value == f'**Zone {index + 1}**' for m in app.markdown) == 1
+        for field, label in (('top_md', 'Top MD (m)'), ('bottom_md', 'Bottom MD (m)'),
+                             ('target_standoff_pct', 'Target Standoff (%)')):
+            widgets = [w for w in app.number_input if w.key == f'_centralizer_zone_0_{index}_{field}']
+            assert len(widgets) == 1 and widgets[0].label == label
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_density').label == 'Design Density'
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_product').label == 'Product'
+    assert len([e for e in app.expander if e.label == 'Product specifications']) == 2
+    app.number_input(key='_centralizer_zone_0_0_bottom_md').set_value(midpoint - 1).run()
+    assert not app.exception
+    assert app.session_state['centralizer_config']['zones'][0]['bottom_md'] == midpoint - 1
+    assert app.session_state['centralizer_config']['zones'][1] == second
+    app.number_input(key='_centralizer_zone_0_1_target_standoff_pct').set_value(72.).run()
+    assert app.session_state['centralizer_config']['zones'][0]['target_standoff_pct'] == 69.
+    assert app.session_state['centralizer_config']['zones'][1]['target_standoff_pct'] == 72.

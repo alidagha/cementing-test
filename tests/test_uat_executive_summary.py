@@ -353,8 +353,8 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         app = self.case.app(deepcopy(self.state))
         self.case.phase(app, 'phase10')
         self.assertFalse([w.label for w in app.selectbox if w.label.startswith('Volume basis — ')])
-        self.assertTrue(any(w.label == 'Excess CSG-OH % override — Main' for w in app.number_input))
-        self.assertTrue(any(w.label == 'Excess CSG-CSG % override — Main' for w in app.number_input))
+        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override'))
+        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_csg_pct', 'Excess CSG-CSG % override'))
 
     def test_summary_metadata_changes_only_summary_source_and_document(self):
         state = deepcopy(self.state)
@@ -402,13 +402,13 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         self.assertEqual(next(w for w in app.selectbox if w.label == 'Volume Basis').value, 'client_request')
         self.assertEqual(app.session_state['executive_summary_config']['volume_basis'], 'client_request')
         self.case.phase(app, 'phase10')
-        next(w for w in app.number_input if w.label == 'Excess CSG-OH % override — Main').set_value(25.).run()
+        audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override').set_value(25.).run()
         self.assertEqual(app.session_state['executive_summary_config']['per_slurry']['Main']['excess_csg_oh_pct'], 25.)
         saved = audit.round_trip(app.session_state.to_dict())
         self.assertFalse(any(key.startswith('_summary') for key in saved))
         fresh = self.case.app(saved); self.case.phase(fresh, 'phase10')
         self.assertEqual(fresh.session_state['executive_summary_config'], saved['executive_summary_config'])
-        self.assertEqual(next(w for w in fresh.number_input if w.label == 'Excess CSG-OH % override — Main').value, 25.)
+        self.assertEqual(audit.summary_reference_widget(fresh, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override').value, 25.)
         self.case.phase(fresh, 'phase2_3')
         self.assertEqual(next(w for w in fresh.selectbox if w.label == 'Volume Basis').value, 'client_request')
 
