@@ -532,7 +532,7 @@ def render():
                 cement_idx = cement_options.index(cur_cement) if cur_cement in cement_options else 0
                 cemb_key = f"_{get_slurry_key(slurry, 'cemb')}_{load_sig}"
                 p["base_cement"] = st.selectbox(
-                    f"Base Cement - {slurry}",
+                    "Base Cement",
                     options=cement_options,
                     index=cement_idx,
                     key=cemb_key,
@@ -546,7 +546,7 @@ def render():
                           f"{st.session_state['material_property_schema']}_{fingerprint(p['base_cement'])[:10]}_"
                           f"{st.session_state.get('_' + get_slurry_key(slurry, 'cmt_sg_revision'), 0)}")
                 p["cmt_sg"] = st.number_input(
-                    f"Cement SG - {slurry}",
+                    "Cement SG",
                     min_value=2.5,
                     max_value=3.5,
                     step=0.01,
@@ -565,7 +565,7 @@ def render():
                 tank_idx = job_tank_options.index(cur_tank) if cur_tank in job_tank_options else 0
                 tank_key = f"_{get_slurry_key(slurry, 'tank_choice')}_{load_sig}"
                 selected_tank = st.selectbox(
-                    f"Mixing Tank - {slurry}",
+                    "Mixing Tank",
                     options=job_tank_options,
                     index=tank_idx,
                     key=tank_key,
@@ -578,7 +578,7 @@ def render():
                 if dv_key not in st.session_state:
                     st.session_state[dv_key] = p["dead_vol"]
                 p["dead_vol"] = st.number_input(
-                    f"Dead Vol (bbl) - {slurry}",
+                    "Dead Volume (bbl)",
                     min_value=0.0,
                     step=1.0,
                     value=None,
@@ -601,7 +601,7 @@ def render():
                         choices = ["2 stages", "3 stages"]
                         choice = {2: "2 stages", 3: "3 stages"}.get(count)
                         st.session_state[stage_key] = choice
-                        st.selectbox("Stage count - Main", choices, index=None,
+                        st.selectbox("Stage count", choices, index=None,
                                      key=stage_key, on_change=_commit_ct_stage_count, args=(stage_key,))
 
             if slurry in materials_db.PLACEMENT_SLURRIES:
@@ -623,7 +623,7 @@ def render():
                                "Engineering placement uses Phase IV volume and explicit Hardware capacity; "
                                "it is theoretical, not measured field TOC.")
                     bottom_key = f"_report_bottom_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
-                    st.number_input(f"Word Bottom override (m MD) - {slurry}", min_value=0.0,
+                    st.number_input("Word Bottom override (m MD)", min_value=0.0,
                                     value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,
                                     on_change=_commit_cement_param,
                                     args=(slurry, "report_bottom_depth", bottom_key),
@@ -650,7 +650,7 @@ def render():
                     ):
                         return
                 mode_key = f"_top_mode_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
-                p["top_mode"] = st.selectbox(f"Top of cement - {slurry}", top_options,
+                p["top_mode"] = st.selectbox("Top of cement", top_options,
                                              index=top_options.index(top_mode), key=mode_key,
                                              on_change=_commit_cement_param,
                                              args=(slurry, "top_mode", mode_key))
@@ -677,7 +677,7 @@ def render():
                                 initial_depth = target - 150.0
                     topd_key = f"_top_depth_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
                     p["top_depth"] = st.number_input(
-                        f"Top of cement depth (m MD) - {slurry}",
+                        "Top of cement depth (m MD)",
                         min_value=0.0, step=1.0, value=float(initial_depth) if initial_depth is not None else None,
                         key=topd_key,
                         on_change=_commit_cement_param,
@@ -697,8 +697,8 @@ def render():
             st.markdown("#### Materials & Additives Formulation")
             st.markdown("**Mix Method Guide:** Choose **'Dry Blend'** for powders pre-blended dry with bulk cement (no dead volume penalty). Choose **'In Mix Water'** for chemicals dissolved in the mixing tank.")
             st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
-            st.markdown("**Name Guide:** Pick a listed commercial brand to auto-set its Material Type & Physical State. Pick **'Other (Custom)'** to enter a material not on the master list, then set Material Type/Physical State yourself.")
-            st.markdown("ℹ️ For a row with a *recognized brand* in Name, Material Type/Physical State are locked to that brand's correct values — if you edit them by hand on such a row, they'll snap back on the next edit. This is intentional (a known brand can't be miscategorized), not a bug. To set Material Type/Physical State freely, change Name to **'Other (Custom)'** first.")
+            st.markdown("**Name Guide:** Select a listed commercial brand to set Material Type and Physical State automatically. For an unlisted material, select **'Other (Custom)'**, then enter Material Type and Physical State.")
+            st.markdown("For a recognized brand in Name, Material Type and Physical State are fixed by the material catalog. Manual edits to these fields are reset to catalog values on the next edit. To enter different values, select **'Other (Custom)'** in Name first.")
             
             # Initialize only when the key is absent: old projects can contain
             # a full table without the newer initialized-slurries marker.
@@ -789,7 +789,7 @@ def render():
                         key = f"_custom_{get_slurry_key(slurry, 'additives')}_{field}_{idx}_{load_sig}_{st.session_state.get(revision_key, 0)}_{fingerprint(value)}"
                         if key not in st.session_state:
                             st.session_state[key] = "" if value == "Other (Custom)" else value
-                        st.text_input(f"Custom {field} - {slurry} row {idx + 1}", key=key,
+                        st.text_input(f"Custom {field} — row {idx + 1}", key=key,
                                       on_change=_commit_custom_identity,
                                       args=(slurry, idx, field, key, revision_key))
 
@@ -837,7 +837,7 @@ def render():
             # MASS BALANCE ENGINE (FROM CMT CALCULATOR 03-3.XLS)
             # -------------------------------------------------------------
             if p["dead_vol"] is None:
-                st.info(f"Enter Dead Vol (bbl) - {slurry} to calculate the cement program; enter 0 if none.")
+                st.info(f"Enter Dead Volume (bbl) for {slurry} to calculate the cement program; enter 0 if none.")
                 continue
             if edited_df["User Input"].isna().any():
                 st.info(f"Complete the concentration for each new {slurry} additive row to calculate the slurry.")
@@ -967,10 +967,10 @@ def render():
             st.session_state[f"cement_calc_{slurry}"] = adds_df
 
             # UI Display
-            st.markdown(f"##### 1. {slurry} Cement Slurry Blend Data (Bulk & Dry Powders)")
+            st.markdown("##### 1. Blend Data (Bulk & Dry Powders)")
             st.table(blend_df)
             
-            st.markdown(f"##### 2. {slurry} Cement Slurry Additives Data (Mix Water Solution)")
+            st.markdown("##### 2. Additives Data (Mix Water Solution)")
             if not adds_df.empty:
                 st.table(adds_df)
             else:

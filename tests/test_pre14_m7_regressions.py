@@ -1,4 +1,5 @@
 """Legacy Top values must reach explicit repair before the Phase V widget."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 import ast
 import hashlib
@@ -42,7 +43,7 @@ def test_legacy_top_requires_explicit_repair_before_mount(reviewed_plug, depth, 
     case.healthy(app)
     repair = next(w for w in app.text_input if w.label.startswith("Correct Top depth - Main"))
     assert app.session_state["cement_params"]["Main"]["top_depth"] == depth
-    assert not [w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main"]
+    assert not [w for w in app.number_input if w.key == phase5_owner_key(app, "Main", "top_depth")]
     # Invalid Apply is non-destructive; entering a correction alone also does
     # not publish it until the operator explicitly applies it.
     repair.set_value("still invalid").run()
@@ -53,7 +54,7 @@ def test_legacy_top_requires_explicit_repair_before_mount(reviewed_plug, depth, 
     assert app.session_state["cement_params"]["Main"]["top_depth"] == depth
     next(b for b in app.button if b.label == "Apply corrected values").click().run()
     case.healthy(app)
-    assert next(w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main").value == 1250.25
+    assert presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).value == 1250.25
     assert app.session_state["cement_params"]["Main"]["top_depth"] == 1250.25
     case.phase(app, "phase2_3")
     case.phase(app, "phase5")
@@ -83,8 +84,9 @@ def test_top_controls_respect_effective_mode_and_job(reviewed_plug, mode, depth,
 
 
 def test_phase5_literal_pins_reject_one_changed_byte_in_memory():
-    from test_round13b_b3_ct_schematic import ui03_original_display_source
-    source = Path("phase_5_cement.py").read_bytes()
+    from test_round13b_b3_ct_schematic import before_typo02b_display, ui03_original_display_source
+    # Mutate the historical layer, independently of the strict new display inverse.
+    source = before_typo02b_display(Path("phase_5_cement.py").read_bytes(), "phase_5_cement.py")
     changed = bytes([source[0] ^ 1]) + source[1:]
     digests = set()
     for path, name in (

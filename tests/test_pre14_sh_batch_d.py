@@ -1,3 +1,5 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """One default-aware comparison protects all serializable project work."""
 from copy import deepcopy
 import hashlib
@@ -307,7 +309,7 @@ def test_saved_unfinished_active_sources_mount_only_verified_empty_defaults(down
     assert len(set(signatures)) == len(signatures)  # Empty/zero/absent/type distinctions survive.
     assert save_project(app) == saved  # Comparison never rewrites offered JSON.
     CASE.phase(app, 'phase5')
-    next(w for w in app.number_input if w.label == 'Dead Vol (bbl) - Main').set_value(0.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(0.)
     CASE.phase(app, 'phase1')
     assert app.session_state['cement_params']['Main']['dead_vol'] == 0.
     assert_replacement_guard(app)
@@ -353,8 +355,8 @@ def test_valid_main_navigation_recognizes_only_exact_automatic_lab_initializatio
         app.session_state['lab_grid_dfs']['Main'].loc[0, 'Mass'] = '777.8'
     elif manual == 'lab_reading':
         CASE.phase(app, 'phase7')
-        next(w for w in app.checkbox if w.label == 'BHCT — Ramp-Down - Main').check().run()
-        next(w for w in app.text_input if w.label == '300 RPM - BHCT — Ramp-Down - Main').set_value('169')
+        next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_bhct_down_300_') and w.label == '300 RPM').set_value('169')
         CASE.phase(app, 'phase1')
     else:
         with upload(app, INCOMING):
@@ -392,7 +394,7 @@ def test_preflush_legacy_measurement_migration_is_clean_but_real_reading_edit_is
     CASE.phase(app, 'phase7')
     assert 'Pre Flush' in app.session_state['lab_qc_params']
     assert not dirty(app)
-    next(w for w in app.text_input if w.label == '300 RPM - BHCT — Ramp-Down - Pre Flush').set_value('169')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM').set_value('169')
     CASE.phase(app, 'phase1')
     assert app.session_state['centralizer_config']['aux_rheology'] == aux
     assert_replacement_guard(app)

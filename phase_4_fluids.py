@@ -139,11 +139,11 @@ def render_preflush_material_name() -> None:
     choice_key, text_key = "_w_preflush_name_choice", "_w_preflush_name_custom"
     # Callbacks commit before rerouting; seed from canonical state before mount.
     st.session_state[choice_key] = mode
-    st.selectbox("Material Name - Pre Flush", options, key=choice_key,
+    st.selectbox("Material Name", options, key=choice_key,
                  on_change=_commit_preflush_name, args=(choice_key, True))
     if mode == "Custom":
         st.session_state[text_key] = name if isinstance(name, str) and name != "Custom" else ""
-        st.text_input("Custom Material Name - Pre Flush", key=text_key,
+        st.text_input("Custom Material Name", key=text_key,
                       on_change=_commit_preflush_name, args=(text_key,))
     try:
         require_preflush_material_name(name)
@@ -153,7 +153,7 @@ def render_preflush_material_name() -> None:
 
 def render():
     st.header("Phase IV: Fluids Sequence")
-    st.markdown("Configure fluid train parameters. **Displacement Fluid density is dynamically referenced from Phase II.**")
+    st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here
@@ -314,7 +314,7 @@ def render():
             widget_key = f"matname_{fluid}"
             st.session_state[widget_key] = "" if material_name is None else str(material_name)
             entered_name = st.text_input(
-                f"Material Name - {fluid}",
+                "Material Name",
                 help="Descriptive fluid name shown in the 'Name' column (e.g. 'Cement Slurry', 'Salt Saturated Water', 'Mud').",
                 key=f"matname_{fluid}",
                 on_change=_commit_fluid_widget,
@@ -329,7 +329,7 @@ def render():
         # Volume Input
         with col1:
             p["volume"] = st.number_input(
-                f"Volume (bbl) - {fluid}",
+                "Volume (bbl)",
                 min_value=0.0,
                 step=1.0,
                 value=float(p.get("volume", 0.0)),
@@ -342,7 +342,7 @@ def render():
         with col2:
             if fluid == "Displacement Fluid":
                 st.text_input(
-                    f"Density (pcf) - {fluid}",
+                    "Density (pcf)",
                     value=disp_density_text if _mud_density_set else "Not set in Phase II & III",
                     disabled=True,
                     help=(f"Dynamic reference to Phase II (Effective: {disp_effective_density:.2f} pcf)"
@@ -352,7 +352,7 @@ def render():
                 )
             else:
                 p["density"] = st.text_input(
-                    f"Density (pcf) - {fluid}",
+                    "Density (pcf)",
                     value=disp_density_text,
                     help=("Enter a single density between 51 and 54 pcf; ranges are not accepted."
                           if fluid == "Diesel" else "Enter one positive finite density in pcf; ranges are not accepted."
@@ -400,7 +400,7 @@ def render():
         # Pump Rate Input
         with col3:
             p["pump_rate"] = st.text_input(
-                f"Rate (bpm) - {fluid}",
+                "Rate (bpm)",
                 value=str(p.get("pump_rate", "")),
                 help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",
                 key=f"rate_{fluid}",

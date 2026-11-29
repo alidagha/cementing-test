@@ -364,7 +364,7 @@ def test_m4_diesel_fixed_authority_and_blank_standalone_spacer_are_unchanged(rev
     assert state['fluid_data']['Spacer']['material_name'] == ''
     app = CASE.app(audit.round_trip(state))
     CASE.phase(app, 'phase4')
-    assert not any(w.label=='Material Name - Diesel' for w in app.text_input)
+    assert not any(w.key=='matname_Diesel' for w in app.text_input)
     assert app.session_state['fluids_config']['params']['Diesel']['material_name'] == 'Diesel'
     assert app.text_input(key='matname_Spacer').value == ''
 

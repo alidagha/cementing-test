@@ -1,4 +1,5 @@
 """Round 3 Batch 2: shared Pre-flush names and ordinary Spacer choices."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 import unittest
@@ -42,10 +43,10 @@ class Round3FluidsUAT(unittest.TestCase):
                 "preflush_config": {"type": FORMULATIONS[-1], "nacl_multiplier": 126., "wash_multiplier": 3.}}
 
     def selector(self, app):
-        return next(w for w in app.selectbox if w.label == "Material Name - Pre Flush")
+        return presentation_widget(app, 'selectbox', '_w_preflush_name_choice', 'Material Name', prefix=False)
 
     def custom(self, app):
-        return next(w for w in app.text_input if w.label == "Custom Material Name - Pre Flush")
+        return presentation_widget(app, 'text_input', '_w_preflush_name_custom', 'Custom Material Name', prefix=False)
 
     def name(self, app):
         return app.session_state["fluids_config"]["params"]["Pre Flush"]["material_name"]
@@ -63,7 +64,7 @@ class Round3FluidsUAT(unittest.TestCase):
                             "nacl_multiplier": salt_ratio, "wash_multiplier": wash_ratio}
                 cfg = {"type": kind, "nacl_multiplier": 126., "wash_multiplier": 3.}
                 self.assertEqual(spacer.compute_preflush_payload(cfg, info), expected)
-                next(w for w in app.selectbox if w.label == "Pre-flush Fluid Type").set_value(kind).run()
+                presentation_widget(app, 'selectbox', lab_widget_key(app, '_pf_type_select_'), 'Fluid Type', prefix=False).set_value(kind).run()
                 self.assertEqual(app.session_state["preflush_calc"], expected)
                 self.assertEqual(self.name(app), "Salt Saturated Water")
 
@@ -105,7 +106,7 @@ class Round3FluidsUAT(unittest.TestCase):
         self.phase(app, "phase6")
         self.assertEqual(app.session_state["preflush_calc"], before)
         self.assertEqual(app.session_state["preflush_config"], self.project()["preflush_config"])
-        next(w for w in app.selectbox if w.label == "Pre-flush Fluid Type").set_value(FORMULATIONS[0]).run()
+        presentation_widget(app, 'selectbox', lab_widget_key(app, '_pf_type_select_'), 'Fluid Type', prefix=False).set_value(FORMULATIONS[0]).run()
         self.assertEqual(self.name(app), NAME_OPTIONS[2])
         for name in ("Field Wash Alpha", "  Field Wash ALPHA  "):
             with self.subTest(name=name):
@@ -174,7 +175,7 @@ class Round3FluidsUAT(unittest.TestCase):
         mode = next(w for w in app.selectbox if w.label == "Weighting Agent Mode")
         self.assertEqual(mode.options, ["Limestone", "Barite", "Ferro Bar", "Limestone + Barite"])
         self.assertIsNone(mode.value)
-        self.assertIsNone(next(w for w in app.number_input if w.label == "Dead Volume (bbl) - Spacer").value)
+        self.assertIsNone(presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value)
         self.assertNotIn("Spacer", app.session_state["spacer_dfs"])
 
     def test_spacer_first_rows_navigation_and_current_restore_preserve_exact_text(self):
@@ -194,12 +195,12 @@ class Round3FluidsUAT(unittest.TestCase):
                     self.phase(app, "phase4")
         self.phase(app, "phase6")
         audit.configure_standalone_spacer(app, mode="Barite")
-        tank = next(w for w in app.selectbox if w.label == "Mixing Tank - Spacer")
+        tank = presentation_widget(app, 'selectbox', lab_widget_key(app, '_standalone_spacer_tank_name_'), 'Mixing Tank', prefix=False)
         self.assertEqual(tank.options, materials_db.get_available_tanks(app.session_state["job_type"]))
         tank.set_value(tank.options[-1]).run()
         for dead in (.5, 1.25):
             with self.subTest(standalone_dead_volume=dead):
-                next(w for w in app.number_input if w.label == "Dead Volume (bbl) - Spacer").set_value(dead)
+                presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(dead)
                 self.phase(app, "phase4"); self.phase(app, "phase6")
                 self.assertEqual(app.session_state[standalone.CONFIG_KEY]["dead_vol"], dead)
                 self.assertEqual(standalone.formulation_from_state(app.session_state)["pumped_volume_bbl"], 25.)

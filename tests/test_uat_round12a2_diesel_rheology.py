@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 12A-2: Diesel uses shared rheology, never the cement-lab pipeline."""
 from copy import deepcopy
 import json
@@ -134,13 +135,13 @@ def test_exact_existing_datasets_rpms_gels_and_math_are_used():
     with patch.object(rheology, "calculate_cemcade_bingham", side_effect=capture):
         CASE.phase(app, "phase7")
     for key, label in rheology.RHEOLOGY_DATASETS:
-        assert element(app, "checkbox", f"{label} - Diesel").value == (key != "bhct_up")
+        assert keyed_lab_widget(app, 'checkbox', f'_rheo_diesel_{key}_selected_', f'{label}').value == (key != "bhct_up")
         if key == "bhct_up":
             continue
         assert [int(w.label.split(" RPM")[0]) for w in app.text_input
-                if w.label.endswith(f"RPM - {label} - Diesel")] == list(rheology.RPM_ORDER)
-        for gel in ("10 Sec Gel", "10 Min Gel"):
-            assert element(app, "text_input", f"{gel} - {label} - Diesel")
+                if w.key in {lab_widget_key(app, f'_rheo_diesel_{key}_{rpm}_') for rpm in rheology.RPM_ORDER}] == list(rheology.RPM_ORDER)
+        for field, gel in (("gel_10_sec", "10 Sec Gel"), ("gel_10_min", "10 Min Gel")):
+            assert keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{key}_{field}_', f'{gel}')
     expected = [(rpm, float(qc_source()["rheology"]["bhct_down"]["readings"][str(rpm)]))
                 for rpm in rheology.RPM_ORDER]
     assert observed and all(points == expected for points in observed)
@@ -254,11 +255,11 @@ def test_active_first_edit_navigation_invalidates_and_survives_roundtrip(field, 
     CASE.phase(app, "phase7")
     label = dict(rheology.RHEOLOGY_DATASETS)[dataset]
     if field == "selected":
-        widget, value = element(app, "checkbox", f"{label} - Diesel"), True
+        widget, value = keyed_lab_widget(app, 'checkbox', f'_rheo_diesel_{dataset}_selected_', f'{label}'), True
     elif field == "readings":
-        widget, value = element(app, "text_input", f"300 RPM - {label} - Diesel"), "170"
+        widget, value = keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_300_', '300 RPM'), "170"
     else:
-        widget, value = element(app, "text_input", f"10 Min Gel - {label} - Diesel"), "14"
+        widget, value = keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_gel_10_min_', '10 Min Gel'), "14"
     mark_document(app.session_state)
     widget.set_value(value)
     CASE.phase(app, "phase1")
@@ -268,7 +269,9 @@ def test_active_first_edit_navigation_invalidates_and_survives_roundtrip(field, 
     saved = audit.round_trip(app.session_state.to_dict())
     restored = CASE.app(saved)
     CASE.phase(restored, "phase7")
-    assert element(restored, "checkbox" if field == "selected" else "text_input", widget.label).value == value
+    cell = "300" if field == "readings" else field
+    assert keyed_lab_widget(restored, "checkbox" if field == "selected" else "text_input",
+                            f"_rheo_diesel_{dataset}_{cell}_", widget.label).value == value
     assert_no_cement_diesel(saved)
 
 
@@ -302,9 +305,11 @@ def test_inactive_draft_and_stale_callback_do_not_invalidate_current_document():
     state = project(active=False)
     state["_stale_diesel_rpm"] = "170"
     mark_document(state)
+    before = deepcopy(state)
     with patch.object(lab.st, "session_state", state):
         lab._commit_rheology("Diesel", "bhct_down", "readings", "_stale_diesel_rpm", 300)
-    assert state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"] == "170"
+    assert state == before
+    assert state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"] == before["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"]
     assert state["_compiled_doc_bytes"] == b"old document"
     assert status(state)["level"] == "empty"
 
@@ -343,9 +348,9 @@ def test_r16a_fresh_diesel_gels_default_to_dash_in_every_dataset():
     app = CASE.app(state)
     CASE.phase(app, 'phase7')
     for dataset, label in rheology.RHEOLOGY_DATASETS:
-        element(app, 'checkbox', f'{label} - Diesel').set_value(True).run()
+        keyed_lab_widget(app, 'checkbox', f'_rheo_diesel_{dataset}_selected_', f'{label}').set_value(True).run()
         for field, title in (('gel_10_sec', '10 Sec Gel'), ('gel_10_min', '10 Min Gel')):
-            assert element(app, 'text_input', f'{title} - {label} - Diesel').value == '-'
+            assert keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_{field}_', f'{title}').value == '-'
             assert app.session_state['lab_qc_params']['Diesel']['rheology'][dataset][field] == '-'
 
 
@@ -355,20 +360,20 @@ def test_r16a_existing_gel_text_survives_navigation_restore_and_validation(value
     CASE.phase(app, 'phase7')
     # Use the live dataset label from the registered renderer, never guessed keys.
     label = '10 Min Gel - ' + dict(rheology.RHEOLOGY_DATASETS)['bhct_down'] + ' - Diesel'
-    element(app, 'text_input', label).set_value(value).run()
+    keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').set_value(value).run()
     assert app.session_state['lab_qc_params']['Diesel']['rheology']['bhct_down']['gel_10_min'] == value
     CASE.phase(app, 'phase1')
     if value in ('bad', 'inf'):
         with pytest.raises(ValueError, match='Rheology readings must be finite'):
             audit.round_trip(app.session_state.to_dict())
         CASE.phase(app, 'phase7')
-        assert element(app, 'text_input', label).value == value
+        assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == value
         with pytest.raises(ValueError, match='Rheology readings must be finite'):
             et.validate_lab_rheology(app.session_state['lab_qc_params']['Diesel'], 'Diesel')
         return
     app = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(app, 'phase7')
-    assert element(app, 'text_input', label).value == value
+    assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == value
     row = app.session_state['lab_qc_params']['Diesel']['rheology']['bhct_down']
     assert row['gel_10_min'] == value
     if value in ('-', '2.75', '0'):

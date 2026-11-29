@@ -1,4 +1,5 @@
 """Gate A1: fixed-20°C balances, input ownership and unfinished-export safety."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from decimal import Decimal, localcontext
 from unittest.mock import patch
@@ -236,8 +237,8 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     s["fluids_config"]["params"]["Spacer"]["density"] = str(density)
     app = CASE.app(s)
     CASE.phase(app, "phase6")
-    widget(app, "selectbox", "Mixing Tank - Spacer").set_value("Cement Unit Tanks").run()
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(2.)
+    presentation_widget(app, 'selectbox', lab_widget_key(app, '_standalone_spacer_tank_name_'), 'Mixing Tank', prefix=False).set_value("Cement Unit Tanks").run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(2.)
     widget(app, "button", "Prepare project download").click().run()
     assert offered
     raw = offered[-1]["data"].encode()
@@ -249,7 +250,7 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     restored = restore_project(raw)
     CASE.phase(restored, "phase6")
     assert sp.formulation_from_state(restored.session_state) == expected
-    assert widget(restored, "number_input", "Dead Volume (bbl) - Spacer").value == 2.
+    assert presentation_widget(restored, 'number_input', lab_widget_key(restored, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value == 2.
     assert list(restored.table[0].value.columns) == sp.FIELD_COLUMNS
     if mode == "Limestone + Barite":
         stocks = {k: decoded[sp.CONFIG_KEY][k] for k in ("limestone_available_lb", "barite_available_lb")}
@@ -327,7 +328,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert len(app.get("data_editor")) == 0
     assert any("18.4 bbl" in note.value for note in app.info)
     app.session_state["_compiled_doc_bytes"] = b"old"
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(6.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(6.)
     CASE.phase(app, "phase1")  # last edit commits in callback before phase disposal
     assert app.session_state[sp.CONFIG_KEY]["dead_vol"] == 6.
     assert "_compiled_doc_bytes" not in app.session_state
@@ -393,9 +394,9 @@ def test_incomplete_draft_readiness_restore_and_no_legacy_recipe_authority():
     app = CASE.app(restored)
     CASE.phase(app, "phase6")
     assert widget(app, "selectbox", "Weighting Agent Mode").value is None
-    assert widget(app, "number_input", "Dead Volume (bbl) - Spacer").value is None
+    assert presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value is None
     widget(app, "selectbox", "Weighting Agent Mode").set_value("Barite").run()
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(0.).run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(0.).run()
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] == "ok"
 
 
@@ -531,3 +532,48 @@ def test_parametric_freshwater_recipe_and_finished_sample(mode, density, volume,
 def test_immediately_outside_density_bands_is_rejected(mode, bound):
     with pytest.raises(ValueError, match="target density"):
         sp.calculate_spacer(20, bound, mode, 1, 1500, 5000)
+
+
+@pytest.mark.parametrize("mode,density", [("Limestone + Barite", 110.), ("Limestone", 95.),
+                                         ("Barite", 110.), ("Ferro Bar", 140.)])
+def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
+    source = state(mode, 1.25)
+    source["fluids_config"]["params"]["Spacer"]["density"] = str(density)
+    original = deepcopy(source)
+    recipe = sp.formulation_from_state(source)
+    app = CASE.app(source)
+    CASE.phase(app, "phase6")
+    assert not app.exception
+    assert sp.formulation_from_state(app.session_state) == recipe
+    assert source == original
+    assert list(app.table[0].value.columns) == sp.FIELD_COLUMNS
+    assert len(app.table) == (2 if recipe["inventory"] else 1)
+    if recipe["inventory"]:
+        keys = ["available_lb", "used_lb", "remaining_lb"]
+        headers = ["Material", "Available (lb)", "Used (lb)", "Remaining (lb)"]
+        assert all(list(row) == keys for row in recipe["inventory"].values())
+        assert all(type(v) is float for row in recipe["inventory"].values() for v in row.values())
+        frame = app.table[1].value
+        assert list(frame.columns) == headers and list(frame.index) == [0, 1]
+        assert frame.values.tolist() == [[name, *[f"{et.round_half_up(row[key], 1):.1f}" for key in keys]]
+                                         for name, row in recipe["inventory"].items()]
+        assert frame.values.tolist() == [["Limestone", "1500.0", "1500.0", "0.0"],
+                                          ["Barite", "5000.0", "4928.3", "71.7"]]
+    restored = audit.round_trip(app.session_state.to_dict())
+    assert sp.formulation_from_state(restored) == recipe
+    assert restored[sp.CONFIG_KEY] == app.session_state[sp.CONFIG_KEY]
+    assert all(label not in json.dumps(restored, default=str) for label in
+               ("Available (lb)", "Used (lb)", "Remaining (lb)"))
+
+
+def test_typo01br_shortage_cannot_render_stale_inventory_and_valid_restore_recovers():
+    source = state("Limestone + Barite", 1.25)
+    source[sp.CONFIG_KEY]["barite_available_lb"] = 4000.
+    app = CASE.app(source)
+    CASE.phase(app, "phase6")
+    assert not app.exception and len(app.table) == 0
+    assert any("Barite inventory shortage" in warning.value for warning in app.warning)
+    restored = CASE.app(state("Limestone + Barite", 1.25))
+    CASE.phase(restored, "phase6")
+    assert not restored.exception and len(restored.table) == 2
+    assert restored.table[1].value.iloc[1].tolist() == ["Barite", "5000.0", "4928.3", "71.7"]

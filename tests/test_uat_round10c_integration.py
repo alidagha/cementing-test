@@ -1,4 +1,5 @@
 """Round 10C: real Build / project trust-boundary / fresh Build integration."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 import ast
 from copy import deepcopy
 from io import BytesIO
@@ -43,8 +44,8 @@ def projects():
             app.text_input(key="den_Scavenger").set_value("118").run()
             app.text_input(key="rate_Scavenger").set_value("3-5").run()
             case.phase(app, "phase5")
-            next(w for w in app.number_input if w.label == "Cement SG - Scavenger").set_value(3.20).run()
-            next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Scavenger").set_value(2.).run()
+            presentation_widget(app, 'number_input', lab_widget_key(app, '_sg_scavenger_') + '_', 'Cement SG', prefix=True).set_value(3.20).run()
+            presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).set_value(2.).run()
             app.session_state["lab_qc_params"]["Scavenger"] = {"rheology": audit.valid_export_rheology_fixture()}
             case.phase(app, "phase7")
             next(b for b in app.button if b.label == "Confirm measured lab results").click().run()

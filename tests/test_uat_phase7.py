@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Manual UAT Round 1: measured BHCT, collection angles and surface hardening."""
 from copy import deepcopy
 from io import BytesIO
@@ -41,13 +42,13 @@ class Phase7UAT(unittest.TestCase):
                                 "fluids_config": {"active": [fluid], "params": {
                                     fluid: {"volume": 50., "pump_rate": "5"}}}})
                 self.phase(app, "phase7")
-                next(w for w in app.checkbox if w.label == "BHCT — Ramp-Down - Displacement Fluid").check().run()
+                next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
                 app.text_input(key=names[200]).set_value("58").run()
                 app.text_input(key=names[300]).set_value("41").run()
                 app.text_input(key=names[200]).set_value(first)
                 app.text_input(key=names[300]).set_value(second)
                 if not selected:
-                    next(w for w in app.checkbox if w.label == "BHCT — Ramp-Down - Displacement Fluid").uncheck()
+                    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').uncheck()
                 with patch.object(SessionState, "_widget_changed", interrupted):
                     self.phase(app, "phase1")
                 saved = audit.round_trip(app.session_state.to_dict())
@@ -108,9 +109,9 @@ class Phase7UAT(unittest.TestCase):
     def test_legacy_main_150_and_90_angle_preserved(self):
         app = self.lab(qc={"Main": {"free_water": 1.5}}, bhct=150)
         self.assertEqual(app.session_state["bhct"], 150)
-        self.assertEqual(self.input(app, "Free Water Collected (90° angle) (ml) - Main").value, 1.5)
-        self.assertIsNone(self.input(app, "Free Water Collected (45° angle) (ml) - Main").value)
-        self.assertIsNone(self.input(app, "Surface Sample Hours - Main").value)
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)').value, 1.5)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)').value)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value)
         self.phase(app, "phase10")
         self.phase(app, "phase7")
         project = audit.round_trip(app.session_state.to_dict())
@@ -149,31 +150,31 @@ class Phase7UAT(unittest.TestCase):
     def test_free_water_angles_first_edits_navigation_and_restore(self):
         app = self.lab()
         for angle, value in ((90, 1.5), (45, 2.5)):
-            self.input(app, f"Free Water Collected ({angle}° angle) (ml) - Main").set_value(value)
+            keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free Water Collected ({angle}° angle) (ml)').set_value(value)
             self.phase(app, "phase1")
             self.phase(app, "phase7")
-            self.assertEqual(self.input(app, f"Free Water Collected ({angle}° angle) (ml) - Main").value, value)
+            self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free Water Collected ({angle}° angle) (ml)').value, value)
         restored = self.app(audit.round_trip(app.session_state.to_dict()))
         self.phase(restored, "phase7")
-        self.assertEqual(self.input(restored, "Free Water Collected (90° angle) (ml) - Main").value, 1.5)
-        self.assertEqual(self.input(restored, "Free Water Collected (45° angle) (ml) - Main").value, 2.5)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)').value, 1.5)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)').value, 2.5)
         self.assertEqual(restored.session_state["lab_qc_params"]["Main"]["free_water"], 1.5)
 
     def test_surface_hours_independent_first_entry_and_restore(self):
         app = self.lab()
-        self.assertIsNone(self.input(app, "Surface Sample Hours - Main").value)
-        self.input(app, "Surface Sample Hours - Main").set_value(8.25)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value)
+        keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').set_value(8.25)
         self.phase(app, "phase1")
         self.phase(app, "phase7")
-        self.assertEqual(self.input(app, "Surface Sample Hours - Main").value, 8.25)
-        tt = next(w for w in app.text_input if w.label == "70 Bc (HH:MM) - Main")
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
+        tt = next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)')
         tt.set_value("03:30").run()  # Explicit measured setup, no implicit lab time.
         self.assertEqual(tt.value, "03:30")
         tt.set_value("04:45").run()
-        self.assertEqual(self.input(app, "Surface Sample Hours - Main").value, 8.25)
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
         restored = self.app(audit.round_trip(app.session_state.to_dict()))
         self.phase(restored, "phase7")
-        self.assertEqual(self.input(restored, "Surface Sample Hours - Main").value, 8.25)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
         self.assertEqual(restored.session_state["lab_qc_params"]["Main"]["thickening_time"], "04:45")
 
     def test_collection_validation_finite_nonnegative_and_missing(self):
@@ -207,13 +208,13 @@ class Phase7UAT(unittest.TestCase):
         valid = self.configured_app(audit.BATCH1_JOBS[0])
         self.export(valid)
         saved = valid.session_state.to_dict()
-        for field, label, value in (("free_water", "Free Water Collected (90° angle) (ml) - Main", 1.5),
-                                    ("free_water_45", "Free Water Collected (45° angle) (ml) - Main", 2.5),
-                                    ("surface_hardened_hours", "Surface Sample Hours - Main", 9.25)):
+        for field, prefix, label, value in (("free_water", '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)', 1.5),
+                                    ("free_water_45", '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 2.5),
+                                    ("surface_hardened_hours", '_qc_surface_hours_in_main_', 'Surface Sample Hours', 9.25)):
             with self.subTest(field=field):
                 app = self.app(deepcopy(saved))
                 self.phase(app, "phase7")
-                self.input(app, label).set_value(value)
+                keyed_lab_widget(app, 'number_input', prefix, label).set_value(value)
                 self.phase(app, "phase1")
                 qc = app.session_state["lab_qc_params"]["Main"]
                 self.assertNotEqual(qc["review_signature"], lab_review_signature(qc, app.session_state["lab_grid_dfs"]["Main"]))
@@ -276,10 +277,10 @@ class Phase7UAT(unittest.TestCase):
         for job in audit.BATCH1_JOBS:
             with self.subTest(job=job):
                 app = self.configured_app(job)
-                for label, value in (("Free Water Collected (90° angle) (ml) - Main", 1.5),
-                                     ("Free Water Collected (45° angle) (ml) - Main", 2.5),
-                                     ("Surface Sample Hours - Main", 8.0)):
-                    self.input(app, label).set_value(value).run()
+                for prefix, label, value in (('_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)', 1.5),
+                                     ('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 2.5),
+                                     ('_qc_surface_hours_in_main_', 'Surface Sample Hours', 8.0)):
+                    keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
                 app.session_state["lab_qc_params"]["Main"]["thickening_endpoint"] = "100 Bc"
                 app.run()  # Obsolete state cannot choose the report endpoint.
                 next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
@@ -340,3 +341,85 @@ def test_r16c_note_change_is_only_approved_body_with_mutation_controls():
         elif mutation == "order": changed["all_notes"][0:2] = reversed(changed["all_notes"][0:2])
         else: changed["slurries"][0]["lab"]["note_thickening"] = old["slurries"][0]["lab"]["note_thickening"]
         assert changed != expected, mutation
+
+
+@pytest.mark.parametrize("fault", ["missing", "old_present", "same_file_replace", "inactive", "unselected", "wrong_key"])
+def test_typo02ar_stale_rheology_callback_preserves_destination(fault):
+    import pickle
+    import phase_7_lab as lab
+    from test_round13a_a2_spacer_lab import hydraulic_lab_state
+    from rheology import new_rheology_dataset
+    state = hydraulic_lab_state()
+    row = new_rheology_dataset()
+    row.update(selected=True, readings={"300": "168"})
+    state.update(last_loaded_hash="new-source", lab_qc_params={"Spacer": {"rheology": {"surface_down": row}, "reviewed": True}},
+                 lab_payload_Spacer={"preserve": True}, _compiled_doc_bytes=b"destination")
+    key = "_rheo_spacer_surface_down_300_new-source"
+    state[key] = "171.25"
+    if fault == "missing":state.pop(key)
+    elif fault == "old_present":key = "_rheo_spacer_surface_down_300_old-source";state[key] = "999"
+    elif fault == "same_file_replace":state["_reset_navigation_to_phase1"] = True
+    elif fault == "inactive":state["fluids_config"]["active"] = []
+    elif fault == "unselected":row["selected"] = False
+    else:key = "_rheo_spacer_surface_down_200_new-source";state[key] = "999"
+    before = pickle.dumps(state)
+    with patch.object(lab.st, "session_state", state):lab._commit_rheology("Spacer", "surface_down", "readings", key, 300)
+    assert pickle.dumps(state) == before
+
+
+@pytest.mark.parametrize("value", ["171.25", "", "0", "-", " 9.5000000001 "])
+def test_typo02ar_current_rheology_callback_retains_genuine_edits(value):
+    import phase_7_lab as lab
+    from test_round13a_a2_spacer_lab import hydraulic_lab_state
+    from rheology import new_rheology_dataset
+    state = hydraulic_lab_state();row = new_rheology_dataset();row.update(selected=True, readings={"300": "168"})
+    state.update(last_loaded_hash="current", lab_qc_params={"Spacer": {"rheology": {"surface_down": row}, "reviewed": True}},
+                 lab_payload_Spacer={"stale": True}, _compiled_doc_bytes=b"stale", _app_mode_key="phase1")
+    key = "_rheo_spacer_surface_down_300_current";state[key] = value
+    with patch.object(lab.st, "session_state", state):lab._commit_rheology("Spacer", "surface_down", "readings", key, 300)
+    assert row["readings"]["300"] == value
+    assert not state["lab_qc_params"]["Spacer"]["reviewed"]
+    assert "lab_payload_Spacer" not in state and "_compiled_doc_bytes" not in state
+
+
+@pytest.mark.parametrize("kind", ["qc", "compressive"])
+@pytest.mark.parametrize("fault", ["missing", "old_present", "replacement", "inactive", "wrong_key"])
+def test_typo02ar_all_measurement_callbacks_reject_stale_destination(kind, fault):
+    import pickle
+    import phase_7_lab as lab
+    state = {"job_type": 'CSG 9 5/8"', "last_loaded_hash": "incoming",
+             "fluids_config": {"active": ["Main"], "params": {"Main": {"volume": 40., "density": "118", "pump_rate": "4"}}},
+             "lab_qc_params": {"Main": {"thickening_test_start": "23:59", "reviewed": True,
+                 "compressive": {"uca": {"selected": True, "cs_8": 123.456789}}}},
+             "_compiled_doc_bytes": b"incoming document"}
+    key = "_qc_thickening_test_start_in_main_incoming" if kind == "qc" else "_comp_main_uca_cs_8_incoming"
+    state[key] = "01:23" if kind == "qc" else 987.654321
+    if fault == "missing":state.pop(key)
+    elif fault == "old_present":key=key.removesuffix("incoming")+"outgoing";state[key]="obsolete"
+    elif fault == "replacement":state["_reset_navigation_to_phase1"] = True
+    elif fault == "inactive":state["fluids_config"]["active"] = []
+    else:key="unowned";state[key]="obsolete"
+    before = pickle.dumps(state)
+    with patch.object(lab.st, "session_state", state):
+        if kind == "qc":lab._commit_lab_qc("Main", "thickening_test_start", key)
+        else:lab._commit_compressive("Main", "uca", "cs_8", key)
+    assert pickle.dumps(state) == before
+
+
+@pytest.mark.parametrize("kind,value", [("qc", "01:23"), ("qc", ""), ("compressive", None),
+                                        ("compressive", 0.), ("compressive", 987.654321)])
+def test_typo02ar_current_qc_and_compressive_edits_preserve_navigation(kind, value):
+    import phase_7_lab as lab
+    state = {"job_type": 'CSG 9 5/8"', "last_loaded_hash": "current", "_app_mode_key": "phase1",
+             "fluids_config": {"active": ["Main"], "params": {"Main": {"volume": 40., "density": "118", "pump_rate": "4"}}},
+             "lab_qc_params": {"Main": {"thickening_test_start": "23:59", "reviewed": True,
+                 "compressive": {"uca": {"selected": True, "cs_8": 123.456789}}}},
+             "_compiled_doc_bytes": b"stale"}
+    key = "_qc_thickening_test_start_in_main_current" if kind == "qc" else "_comp_main_uca_cs_8_current"
+    state[key] = value
+    with patch.object(lab.st, "session_state", state):
+        if kind == "qc":lab._commit_lab_qc("Main", "thickening_test_start", key)
+        else:lab._commit_compressive("Main", "uca", "cs_8", key)
+    actual = state["lab_qc_params"]["Main"]["thickening_test_start"] if kind == "qc" else state["lab_qc_params"]["Main"]["compressive"]["uca"]["cs_8"]
+    assert actual == value
+    assert "_compiled_doc_bytes" not in state

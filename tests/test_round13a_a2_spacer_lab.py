@@ -1,3 +1,5 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Gate A2: finished-Spacer cup, shared measured rheology and review lifecycle."""
 from copy import deepcopy
 from types import SimpleNamespace
@@ -235,16 +237,16 @@ def test_first_manual_edits_navigation_confirmation_and_actual_project_restore()
     assert all(columns[name]["disabled"] for name in ("Material", "Concentration", "Unit", "Mass"))
     assert not columns["Lot No"].get("disabled", False)
     assert widget(app, "button", "Confirm measured lab results").disabled
-    widget(app, "checkbox", "BHCT — Ramp-Down - Spacer").check().run()
+    keyed_lab_widget(app, 'checkbox', '_rheo_spacer_bhct_down_selected_', 'BHCT — Ramp-Down').check().run()
     assert widget(app, "button", "Confirm measured lab results").disabled
     readings = audit.valid_export_rheology_fixture()["bhct_down"]
     for rpm in rheology.RPM_ORDER:
-        widget(app, "text_input", f"{rpm} RPM - BHCT — Ramp-Down - Spacer").set_value(readings["readings"][str(rpm)])
+        keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{rpm}_', f'{rpm} RPM').set_value(readings["readings"][str(rpm)])
         CASE.phase(app, "phase1")
         CASE.phase(app, "phase7")
-        assert widget(app, "text_input", f"{rpm} RPM - BHCT — Ramp-Down - Spacer").value == readings["readings"][str(rpm)]
-    for label, value in (("10 Sec Gel", "8"), ("10 Min Gel", "12")):
-        widget(app, "text_input", f"{label} - BHCT — Ramp-Down - Spacer").set_value(value).run()
+        assert keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{rpm}_', f'{rpm} RPM').value == readings["readings"][str(rpm)]
+    for field, label, value in (("gel_10_sec", "10 Sec Gel", "8"), ("gel_10_min", "10 Min Gel", "12")):
+        keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{field}_', f'{label}').set_value(value).run()
     edit_lot_with_navigation(app, 0, "Water lot α & <1>")
     CASE.phase(app, "phase7")
     assert app.session_state["lab_grid_dfs"]["Spacer"].iloc[0]["Lot No"] == "Water lot α & <1>"
@@ -260,7 +262,7 @@ def test_first_manual_edits_navigation_confirmation_and_actual_project_restore()
     assert restored.session_state["lab_qc_params"]["Spacer"] == expected
     assert restored.session_state["lab_grid_dfs"]["Spacer"].iloc[0]["Lot No"] == "Water lot α & <1>"
     assert et.compute_phase_status(restored.session_state)["phase7"]["level"] == "ok"
-    widget(restored, "text_input", "300 RPM - BHCT — Ramp-Down - Spacer").set_value("169")
+    keyed_lab_widget(restored, 'text_input', '_rheo_spacer_bhct_down_300_', '300 RPM').set_value("169")
     CASE.phase(restored, "phase1")
     assert restored.session_state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     assert not restored.session_state["lab_qc_params"]["Spacer"]["reviewed"]
@@ -357,17 +359,17 @@ def test_real_phase_iv_order_tabs_and_manual_sources_stay_independent():
     CASE.phase(app, "phase7")
     assert [tab.label for tab in app.tabs] == ["Diesel", "Spacer", "Spacer Ahead", "Main", "Spacer Behind"]
     for fluid in ("Spacer Ahead", "Spacer Behind"):
-        widget(app, "checkbox", "BHCT — Ramp-Down - " + fluid).check().run()
-        assert widget(app, "text_input", "300 RPM - BHCT — Ramp-Down - " + fluid)
-        assert widget(app, "text_input", "10 Sec Gel - BHCT — Ramp-Down - " + fluid)
-        assert widget(app, "text_input", "10 Min Gel - BHCT — Ramp-Down - " + fluid)
+        keyed_lab_widget(app, 'checkbox', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_selected_", 'BHCT — Ramp-Down').check().run()
+        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_300_", '300 RPM')
+        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_sec_", '10 Sec Gel')
+        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_min_", '10 Min Gel')
     before = deepcopy(app.session_state["lab_qc_params"]["Diesel"])
-    widget(app, "checkbox", "Surface — Ramp-Down - Spacer").check().run()
-    widget(app, "text_input", "300 RPM - Surface — Ramp-Down - Spacer").set_value("168")
+    keyed_lab_widget(app, 'checkbox', '_rheo_spacer_surface_down_selected_', 'Surface — Ramp-Down').check().run()
+    keyed_lab_widget(app, 'text_input', '_rheo_spacer_surface_down_300_', '300 RPM').set_value("168")
     CASE.phase(app, "phase6")
     assert app.session_state["lab_qc_params"]["Diesel"] == before
     CASE.phase(app, "phase7")
-    assert widget(app, "text_input", "300 RPM - Surface — Ramp-Down - Spacer").value == "168"
+    assert keyed_lab_widget(app, 'text_input', '_rheo_spacer_surface_down_300_', '300 RPM').value == "168"
 
 
 def test_mode_and_inventory_ui_changes_rebuild_current_cup_with_metadata():
@@ -376,7 +378,7 @@ def test_mode_and_inventory_ui_changes_rebuild_current_cup_with_metadata():
     manual = deepcopy(app.session_state["lab_qc_params"]["Spacer"]["rheology"])
     edit_lot_with_navigation(app, 0, "Water retained")
     CASE.phase(app, "phase6")
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(1.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(1.)
     CASE.phase(app, "phase7")
     grid_d = app.session_state["lab_grid_dfs"]["Spacer"].copy()
     assert grid_d.iloc[0]["Lot No"] == "Water retained"

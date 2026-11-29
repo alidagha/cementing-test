@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 5-2: canonical Thickening Test inputs and protected FLC/Free Water."""
 from copy import deepcopy
 from io import BytesIO
@@ -54,10 +55,10 @@ def test_six_independent_thickening_inputs():
     for field, label in LABELS.items():
         widgets = app.number_input if field == 'thickening_cell' else app.text_input
         if field == 'thickening_enter_time':
-            assert not any(w.label == label + ' - Main' for w in widgets)
+            assert not any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets)
         else:
-            assert any(w.label == label + ' - Main' for w in widgets), label
-    hours = [w for w in app.number_input if w.label == 'Surface Sample Hours - Main']
+            assert any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets), label
+    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
 
 
@@ -212,7 +213,7 @@ def test_first_edit_immediate_navigation_review_invalidation_and_fresh_restore()
         before = lab_review_signature(qc, app.session_state['lab_grid_dfs']['Main'])
         app.session_state['_compiled_doc_bytes'] = b'stale'
         widgets = app.number_input if field == 'thickening_cell' else app.text_input
-        next(w for w in widgets if w.label == LABELS[field] + ' - Main').set_value(value)
+        next(w for w in widgets if w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == LABELS[field]).set_value(value)
         case.phase(app, 'phase1')
         assert app.session_state['lab_qc_params']['Main'][field] == value
         assert '_compiled_doc_bytes' not in app.session_state
@@ -220,7 +221,7 @@ def test_first_edit_immediate_navigation_review_invalidation_and_fresh_restore()
         assert compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
         case.phase(app, 'phase7')
         widgets = app.number_input if field == 'thickening_cell' else app.text_input
-        assert next(w for w in widgets if w.label == LABELS[field] + ' - Main').value == value
+        assert next(w for w in widgets if w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == LABELS[field]).value == value
     next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
     saved = audit.round_trip(app.session_state.to_dict())
     fresh = case.app(saved)
@@ -231,7 +232,7 @@ def test_first_edit_immediate_navigation_review_invalidation_and_fresh_restore()
     case.phase(fresh, 'phase7')
     for field, value in edited.items():
         widgets = fresh.number_input if field == 'thickening_cell' else fresh.text_input
-        assert next(w for w in widgets if w.label == LABELS[field] + ' - Main').value == value
+        assert next(w for w in widgets if w.key == lab_widget_key(fresh, f'_qc_{field}_in_main_') and w.label == LABELS[field]).value == value
 
 
 def test_legacy_70bc_and_stale_endpoint_survive_as_draft_without_authority():
@@ -247,7 +248,7 @@ def test_legacy_70bc_and_stale_endpoint_survive_as_draft_without_authority():
     case = audit.AuditRegressions()
     app = case.app(restored)
     case.phase(app, 'phase7')
-    assert next(w for w in app.text_input if w.label == '70 Bc (HH:MM) - Main').value == '03:30'
+    assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').value == '03:30'
     assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
     assert not any('Endpoint' in w.label for w in app.selectbox)
     case.assert_export_blocked(app)

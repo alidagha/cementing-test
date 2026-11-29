@@ -1,3 +1,5 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """B4 consumes canonical CT placement, stages and current measured lab sources."""
 from copy import deepcopy
 from io import BytesIO
@@ -28,9 +30,9 @@ def valid_ct():
     CASE.phase(app,'phase5')
     app.session_state['lab_qc_params']={'Main':{'rheology':audit.rheology_fixture(),**audit.thickening_fixture(),**audit.compressive_fixture()}}
     CASE.phase(app,'phase7')
-    for label,value in [('Free Water Collected (45° angle) (ml) - Main',0.),('Surface Sample Hours - Main',8.)]:
-        next(w for w in app.number_input if w.label==label).set_value(value).run()
-    next(w for w in app.text_input if w.label=='70 Bc (HH:MM) - Main').set_value('03:30').run()
+    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hours',8.)]:
+        keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
     button=next(w for w in app.button if w.label=='Confirm measured lab results')
     assert not button.disabled, [w.value for w in app.warning]+[w.value for w in app.error]+[w.value for w in app.caption]
     button.click().run()
@@ -340,7 +342,7 @@ def test_uat21_b_repeated_word_and_source_edits_retire_stale_note(valid_ct):
     CASE.phase(app, 'phase5')
     before = ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                              app.session_state['lab_qc_params']])
-    next(w for w in app.selectbox if w.label == 'Stage count - Main').set_value('3 stages').run()
+    presentation_widget(app, 'selectbox', '_ct_stage_count_', 'Stage count', prefix=True).set_value('3 stages').run()
     assert '_compiled_doc_bytes' not in app.session_state
     assert ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                            app.session_state['lab_qc_params']]) == before
@@ -349,7 +351,7 @@ def test_uat21_b_repeated_word_and_source_edits_retire_stale_note(valid_ct):
     assert resplit[1] != first[1] and resplit[2] != first[2]
 
     CASE.phase(app, 'phase5')
-    dead_volume = next(w for w in app.number_input if w.label == 'Dead Vol (bbl) - Main')
+    dead_volume = presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False)
     dead_volume.set_value(3.).run()
     assert '_compiled_doc_bytes' not in app.session_state
     refilled = build_word()
@@ -615,7 +617,7 @@ def test_ct_ui_build_restore_and_operational_edits_retire_download(valid_ct,tmp_
     assert all(app.checkbox(key='chk_fluid_'+name).value for name in ('Pre Flush','Spacer Ahead'))
     CASE.phase(app,'phase6')
     assert not any('_editor_spacer_' in e.proto.id for e in app.dataframe)
-    assert any(w.label=='Pre-flush Fluid Type' for w in app.selectbox)
+    assert presentation_widget(app, 'selectbox', lab_widget_key(app, '_pf_type_select_'), 'Fluid Type') is not None
     saved=save_project(app);app=restore_project(saved)
     CASE.phase(app,'phase7')
     # The established Main review survives compatible operational-only edits.

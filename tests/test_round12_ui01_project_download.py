@@ -108,3 +108,53 @@ def test_uat20_project_name_matches_word_with_no_word_build(downloads, job, fiel
     prepare(second)
     assert downloads[-1]["file_name"] == offered["file_name"]
     assert downloads[-1]["data"] == offered["data"]
+
+
+# TYPO-01C: fixed accepted-feature references; reverse only six independent
+# display fragments. No serializer/state/widget/engineering changes permitted.
+TYPO01C_SOURCE_PINS = {'main.py': '1f00f80fa9ebebe5f64915b7e3cae660b8eac231e498a16ed2acaa8ce65e8c00', 'phase_1_doc_control.py': '312aeb789475379376b068d63f57ae459842ac8c04cd1d47493a99c12a7cc2c4', 'phase_2_3_well_data.py': '4bcabc7e18f34483821c19ffb48d7bdf7b3b5cff6f1d6e5ba3d096ea2e587293', 'phase_4_fluids.py': 'bf5e22f30b1f51fd82612f1c37ec3223e6bf79c11b2b3e0bb8c489c9f660a2db'}
+TYPO01C_DISPLAY_PAIRS = {'main.py': [(b'st.markdown("Your current inputs are ready. Download below, or close to continue editing.")', b'st.markdown("Download the current project file below, or close this dialog to continue editing.")'), (b'_project_manager_slot.caption("Prepare a download above, then save the file to keep them safe.")', b'_project_manager_slot.caption("Prepare a project download above, then download the file to save your changes.")')], 'phase_1_doc_control.py': [(b'st.markdown("Enter primary operational metadata for the cementing program compliant with NIDC standards.")', b'st.markdown("Enter the operational metadata for the cementing program in accordance with NIDC standards.")'), (b'st.markdown(f"\xe2\x86\xb3 Default for {st.session_state[\'job_type\']}: {materials_db.DEFAULT_HOLE_SIZES.get(st.session_state[\'job_type\'], \'\xe2\x80\x94\')} (your own value is kept once edited)")', b'st.markdown(f"\xe2\x86\xb3 Default for {st.session_state[\'job_type\']}: {materials_db.DEFAULT_HOLE_SIZES.get(st.session_state[\'job_type\'], \'\xe2\x80\x94\')} (your edited value is retained)")')], 'phase_2_3_well_data.py': [(b'st.markdown("**Guide:** Double-click any cell to edit. For **Open Hole Size**, Weight is automatically zeroed and ID serves as Bit Size.")', b'st.markdown("**Guide:** Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")')], 'phase_4_fluids.py': [(b'st.markdown("Configure fluid train parameters. **Displacement Fluid density is dynamically referenced from Phase II.**")', b'st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")')]}
+
+
+def _assert_typo01c_display_source(source, filename):
+    from test_round13b_b3_ct_schematic import before_typo02b_display
+    source = before_typo02b_display(source, filename)
+    for before, after in TYPO01C_DISPLAY_PAIRS[filename]:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == TYPO01C_SOURCE_PINS[filename]
+    return source
+
+
+def test_typo01c_six_literals_restore_fixed_feature_and_control_identity():
+    import ast
+    import subprocess
+    for filename in TYPO01C_SOURCE_PINS:
+        from test_round13b_b3_ct_schematic import before_typo02b_display
+        source = before_typo02b_display((audit.ROOT / filename).read_bytes(), filename)
+        original = subprocess.check_output([
+            "git", "show", "a89abe0f215f153ee3d3d08c0d7a11610e4c736f:" + filename])
+        assert _assert_typo01c_display_source(source, filename) == original
+        before_calls = [n for n in ast.walk(ast.parse(original)) if isinstance(n, ast.Call)]
+        after_calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)]
+        assert len(before_calls) == len(after_calls)
+
+
+@pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "interpolation"])
+def test_typo01c_inverse_rejects_every_unapproved_fragment_mutation(mutation):
+    for filename, pairs in TYPO01C_DISPLAY_PAIRS.items():
+        from test_round13b_b3_ct_schematic import before_typo02b_display
+        source = before_typo02b_display((audit.ROOT / filename).read_bytes(), filename)
+        for before, after in pairs:
+            bad = {
+                "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),
+                "missing": source.replace(after, before, 1),
+                "duplicate": source + b"\n" + after,
+                "relocated": source.replace(after, b"", 1) + b"\n" + after,
+                "extra": source + b"\n# unapproved bytes\n",
+                "interpolation": source.replace(b"DEFAULT_HOLE_SIZES.get", b"DEFAULT_HOLE_SIZES.pop", 1)
+                    if b"DEFAULT_HOLE_SIZES.get" in source else source + b"\nst.button('unapproved')\n",
+            }[mutation]
+            assert bad != source
+            with pytest.raises(AssertionError):
+                _assert_typo01c_display_source(bad, filename)

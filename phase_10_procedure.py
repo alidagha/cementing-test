@@ -2042,13 +2042,13 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             record = config.get("per_slurry", {}).get(slurry, {})
             st.markdown(f"**{slurry} report details**")
             for field, label, _ in EXCESS_FIELDS:
-                widget(field, f"{label} override — {slurry}", record, slurry, number=True)
+                widget(field, f"{label} override", record, slurry, number=True)
             if "LNR" in job_type:
-                widget("wet_stands", f"Wet stands — {slurry}", record, slurry, number=True)
-                widget("wet_inside_host_row", f"Wet stands host — {slurry}", record, slurry, tokens=hosts)
+                widget("wet_stands", "Wet stands", record, slurry, number=True)
+                widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)
                 if "TIE BACK" not in job_type:
-                    widget("liner_lap_m", f"Liner lap (m) — {slurry}", record, slurry, number=True)
-                    widget("liner_lap_host_row", f"Liner lap host — {slurry}", record, slurry, tokens=hosts)
+                    widget("liner_lap_m", "Liner lap (m)", record, slurry, number=True)
+                    widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)
 
 
 def render():
@@ -2060,7 +2060,7 @@ def render():
         except ValueError as exc:
             st.warning(str(exc))
             return
-    st.markdown("Review official executive summary and execution instructions, then export the complete engineering dossier to Word.")
+    st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")
 
     # FIX (requested): before this, the first sign of an incomplete project
     # (e.g. a slurry picked in Phase IV with no additives ever set in Phase
@@ -2111,7 +2111,7 @@ def render():
             st.error(issue)
         _rescue_phases = sorted({_phase_for_issue(issue) for issue in issues} - {None})
         if _rescue_phases:
-            st.markdown("Jump to the responsible phase to fix the problem — the controls below stay available in the meantime.")
+            st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")
             _rescue_cols = st.columns(len(_rescue_phases))
             for _col, _phase_key in zip(_rescue_cols, _rescue_phases):
                 with _col:
@@ -2231,7 +2231,7 @@ def render():
 
     # 4. Document Generation & In-Memory Streaming
     st.subheader("4. Document Generation (.docx)")
-    st.markdown("Injects all project phases, tables, executive summary, and notes into `master_template.docx` via DocxTemplate engine.")
+    st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")
     if DocxTemplate is None:
         invalidate_document(st.session_state)
         st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
@@ -2263,7 +2263,7 @@ def render():
                 invalidate_document(st.session_state)
                 pumping = None
                 try:
-                    with st.spinner("Compiling full engineering dossier..."):
+                    with st.spinner("Preparing the engineering report…"):
                         pumping = pumping_simulation.run_pumping_simulation(st.session_state)
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)
                         schematic = prepare_schematic(st.session_state)

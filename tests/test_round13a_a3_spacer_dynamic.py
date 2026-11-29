@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """A3: reviewed Phase-VII Spacer is the sole hydraulic rheology source."""
 from copy import deepcopy
 import pickle
@@ -86,7 +87,7 @@ def test_phase9_has_no_spacer_editor_but_keeps_preflush():
     assert "Pre Flush" in [tab.label for tab in app.tabs]
     row = app.session_state["lab_qc_params"]["Pre Flush"]["rheology"]["bhct_down"]
     assert row["selected"] and row["readings"] == historical
-    assert len([w for w in app.text_input if "RPM - BHCT — Ramp-Down - Pre Flush" in w.label]) == 7
+    assert len([w for w in app.text_input if w.key in {lab_widget_key(app, f'_rheo_pre_flush_bhct_down_{rpm}_') for rpm in (300,200,100,60,30,6,3)} and w.label in {f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)}]) == 7
     assert ca._dynamic_fann(ca.preflush_readings(app.session_state), "Pre Flush") == before
     restored = restore_project(save_project(app))
     assert restored.session_state["lab_qc_params"]["Pre Flush"]["rheology"]["bhct_down"] == row
@@ -221,7 +222,7 @@ def test_phase7_edit_navigation_restore_and_explicit_review_drive_phase9_current
     app.button(key="_centralizer_execute").click().run()
     assert p9.result_is_current(app.session_state)
     case.phase(app, "phase7")
-    next(w for w in app.text_input if w.label == "300 RPM - BHCT — Ramp-Down - Spacer").set_value("169")
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_spacer_bhct_down_300_') and w.label == '300 RPM').set_value("169")
     case.phase(app, "phase9")
     assert not p9.result_is_current(app.session_state)
     assert app.session_state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["readings"]["300"] == "169"

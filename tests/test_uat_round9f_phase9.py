@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 9F project-owned Phase IX inputs; Word readiness remains advisory."""
 from copy import deepcopy
 import importlib.util
@@ -626,9 +627,9 @@ def test_auxiliary_widgets_are_single_phase7_inputs_in_both_modes_and_persist(ca
     readings = [widget for widget in app.number_input if (widget.key or "").startswith("_centralizer_aux_")]
     assert not readings
     app.radio(key="_app_mode_key").set_value("phase7").run()
-    next(w for w in app.checkbox if w.label=="BHCT — Ramp-Down - Spacer Ahead").check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_spacer_ahead_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip(phase9().rheology.RPM_ORDER,(169,116,64,41,24,8,6)):
-        next(w for w in app.text_input if w.label==f"{rpm} RPM - BHCT — Ramp-Down - Spacer Ahead").set_value(str(value)).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_spacer_ahead_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(str(value)).run()
     assert not app.exception
     assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     app.radio(key="_app_mode_key").set_value("phase9").run()
@@ -782,7 +783,7 @@ def test_restored_finite_out_of_widget_bounds_draft_remains_editable(catalog,fie
     assert app.session_state["centralizer_config"] == restored["centralizer_config"]
     if field=="aux":
         app.radio(key="_app_mode_key").set_value("phase7").run()
-        next(w for w in app.text_input if w.label=="300 RPM - BHCT — Ramp-Down - Spacer Ahead").set_value("10").run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_spacer_ahead_bhct_down_300_') and w.label == '300 RPM').set_value("10").run()
         assert not app.exception
         assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "10"
         assert app.session_state["centralizer_config"]["aux_rheology"]["Spacer Ahead"]["300"] == value
@@ -903,7 +904,8 @@ def test_uat22b_direct_and_optimize_ui_preserve_legacy_seed_and_optional_target(
     app.radio(key='_centralizer_placement').set_value('optimize').run()
     assert not app.exception
     assert not [box for box in app.selectbox if box.label.startswith('Design Density')]
-    assert any('Saved starting density — Zone 1: 1/1' in c.value for c in app.caption)
+    assert any('Saved starting density: 1/1' in c.value for c in app.caption)
+    assert sum(m.value == '**Zone 1**' for m in app.markdown) == 1
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
     app.button(key='_centralizer_execute').click().run()
     assert not app.exception and any('required for Optimize' in error.value for error in app.error)
@@ -1108,3 +1110,31 @@ def test_uat22c_target_miss_warning_stays_outside_installation_disclosure(catalo
     assert any('Required target standoff was not achieved' in warning.value for warning in app.warning)
     summary = next(table.value for table in app.dataframe if 'Computed Density' in table.value.columns)
     assert summary['Status'].iloc[0] == 'Target missed'
+
+
+def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
+    state = configured(catalog)
+    first = deepcopy(state['centralizer_config']['zones'][0])
+    midpoint = (first['top_md'] + first['bottom_md']) / 2
+    second = {**first, 'top_md': midpoint, 'density': '1/2', 'target_standoff_pct': 71.}
+    second['product_nr'] = next(p['nr'] for p in adapter.filter_official_products(catalog, 9.625)
+                                if p['nr'] != first['product_nr'])
+    first.update(bottom_md=midpoint, target_standoff_pct=69.)
+    state['centralizer_config']['zones'] = [first, second]
+    app = ui_app(state)
+    for index in (0, 1):
+        assert sum(m.value == f'**Zone {index + 1}**' for m in app.markdown) == 1
+        for field, label in (('top_md', 'Top MD (m)'), ('bottom_md', 'Bottom MD (m)'),
+                             ('target_standoff_pct', 'Target Standoff (%)')):
+            widgets = [w for w in app.number_input if w.key == f'_centralizer_zone_0_{index}_{field}']
+            assert len(widgets) == 1 and widgets[0].label == label
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_density').label == 'Design Density'
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_product').label == 'Product'
+    assert len([e for e in app.expander if e.label == 'Product specifications']) == 2
+    app.number_input(key='_centralizer_zone_0_0_bottom_md').set_value(midpoint - 1).run()
+    assert not app.exception
+    assert app.session_state['centralizer_config']['zones'][0]['bottom_md'] == midpoint - 1
+    assert app.session_state['centralizer_config']['zones'][1] == second
+    app.number_input(key='_centralizer_zone_0_1_target_standoff_pct').set_value(72.).run()
+    assert app.session_state['centralizer_config']['zones'][0]['target_standoff_pct'] == 69.
+    assert app.session_state['centralizer_config']['zones'][1]['target_standoff_pct'] == 72.

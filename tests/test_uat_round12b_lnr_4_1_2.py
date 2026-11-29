@@ -1,4 +1,5 @@
 """Round 12B: register one standalone liner size through existing authorities."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 import json
@@ -420,7 +421,7 @@ def test_real_new_job_phase_navigation_reuses_existing_iv_through_vii_ui(word_pr
     assert app.checkbox(key='chk_fluid_Diesel').value
     assert app.number_input(key='vol_Diesel').value == 20.
     case.phase(app, 'phase5')
-    tank = next(w for w in app.selectbox if w.label == 'Mixing Tank - Main')
+    tank = presentation_widget(app, 'selectbox', lab_widget_key(app, '_tank_choice_main_'), 'Mixing Tank', prefix=False)
     assert tank.options == db.get_available_tanks('LNR 5"')
     case.phase(app, 'phase6')
     assert 'Diesel' not in app.session_state.get('spacer_dfs', {})

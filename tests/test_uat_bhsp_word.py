@@ -1,3 +1,4 @@
+from test_round13b_b3_ct_schematic import before_typo02a_display, before_typo02ar_repair
 """Whole-psi Word presentation without changing measured/automatic state."""
 from copy import deepcopy
 from io import BytesIO
@@ -60,10 +61,12 @@ def test_normal_review_fresh_restore_direct_export_all_pressure_consumers(manual
         case.phase(app, "phase7")
         next(b for b in app.button if b.label == "Sync with Phase V").click().run()
     case.phase(app, "phase7")
-    assert any(f"BHSP: {expected} psi" in caption.value for caption in app.caption)
-    next(w for w in app.checkbox if w.label == "UCA - Main").check().run()
-    for label in ("CS @ 08:00", "CS @ 12:00", "CS @ 24:00"):
-        next(w for w in app.number_input if w.label == label + " - Main").set_value(100.0).run()
+    assert any(f"BHSP: {expected} psi" in paragraph.value for paragraph in app.markdown)
+    audit.keyed_lab_widget(app, "checkbox", "_comp_main_uca_selected_", "UCA").check().run()
+    for field, label in (("cs_8", "CS @ 08:00"), ("cs_12", "CS @ 12:00"), ("cs_24", "CS @ 24:00")):
+        audit.keyed_lab_widget(app, "number_input", f"_comp_main_uca_{field}_", label).set_value(100.0).run()
+    assert all(app.session_state["lab_qc_params"]["Main"]["compressive"]["uca"][field] == 100.0
+               for field in ("cs_8", "cs_12", "cs_24"))
     next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
     saved = audit.round_trip(app.session_state.to_dict())
     raw = saved["well_data"]["bhsp"]
@@ -341,6 +344,8 @@ UI_PERSISTENCE_A_LAB_CHANGES = (
 UI04_DISPLAY_CHANGES = ((b'st.markdown("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")', b'st.caption("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")'), (b'st.markdown(f"Total Mass: {sample[\'mass_g\']:.1f} g / 600 mL")', b'st.caption(f"Total Mass: {sample[\'mass_g\']:.1f} g / 600 mL")'), (b'st.markdown(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hours before confirming.")', b'st.caption(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hours before confirming.")'))
 
 def _before_ui04_display(source):
+    from test_round13b_b3_ct_schematic import before_typo01a_display
+    source = before_typo01a_display(before_typo02ar_repair(before_typo02a_display(source)), "phase_7_lab.py")
     for after, before in UI04_DISPLAY_CHANGES:
         if source.count(after):
             assert source.count(after) == 1 and source.count(before) == 0
@@ -358,13 +363,13 @@ def _assert_ui04_lab_display(source):
 
 
 def test_ui04_display_inverse_preserves_fixed_historical_pin():
-    _assert_ui04_lab_display(Path('phase_7_lab.py').read_bytes())
+    _assert_ui04_lab_display(before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes())))
 
 
 @pytest.mark.parametrize('fragment', range(3))
 @pytest.mark.parametrize('mutation', ['changed','missing','duplicated','relocated'])
 def test_ui04_display_inverse_rejects_unapproved_mutations(fragment, mutation):
-    source = Path('phase_7_lab.py').read_bytes()
+    source = before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
     after, before = UI04_DISPLAY_CHANGES[fragment]
     bad = {
         'changed': source.replace(after, after.replace(b'st.markdown', b'st.write', 1), 1),
@@ -427,7 +432,7 @@ def _original_lab_source(source):
 def test_mud_rpm_recovery_inverse_preserves_fixed_history(after, before):
     import hashlib
 
-    source = Path("phase_7_lab.py").read_bytes()
+    source = before_typo02ar_repair(before_typo02a_display(Path("phase_7_lab.py").read_bytes()))
     expected = "f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert source.count(after) == 1
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest() == expected
@@ -459,7 +464,7 @@ def test_r15cd_caption_source_compatibility_rejects_other_changes(old,new):
 def test_uat20_water_inverse_preserves_the_historical_pin(after, before, mutation):
     import hashlib
 
-    source = Path("phase_7_lab.py").read_bytes()
+    source = before_typo02ar_repair(before_typo02a_display(Path("phase_7_lab.py").read_bytes()))
     expected = "f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert source.count(after) == 1
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest() == expected
@@ -477,7 +482,7 @@ def test_uat20_water_inverse_preserves_the_historical_pin(after, before, mutatio
 @pytest.mark.parametrize('mutation', ['changed','missing','duplicated','relocated'])
 def test_b1m_exact_mud_inverse_rejects_changed_missing_duplicate_or_relocated_fragment(fragment,mutation):
     import hashlib
-    source=Path('phase_7_lab.py').read_bytes();after,before=B1M_PHASE7_CHANGES[fragment]
+    source=before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()));after,before=B1M_PHASE7_CHANGES[fragment]
     expected='f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest()==expected
     source = _before_mud_rpm_recovery(source)
@@ -496,7 +501,7 @@ def test_b1m_exact_mud_inverse_rejects_changed_missing_duplicate_or_relocated_fr
     (b'"bhsp": well_data.get("bhsp", ""),',b'"bhsp": 99.,')])
 def test_b1m_mud_normalizer_never_hides_unrelated_source_or_bingham_display_changes(old,new):
     import hashlib
-    source=Path('phase_7_lab.py').read_bytes()
+    source=before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
     assert old in source
     with pytest.raises(AssertionError):
         assert hashlib.sha256(r15cd_original_lab_source(source.replace(old,new,1))).hexdigest()=='f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
@@ -506,7 +511,7 @@ def test_b1m_mud_normalizer_never_hides_unrelated_source_or_bingham_display_chan
                                       'duplicated', 'relocated', 'inserted'])
 def test_b2_gel_inverse_preserves_fixed_history_and_rejects_widget_mutations(mutation):
     import hashlib
-    live_source = Path('phase_7_lab.py').read_bytes()
+    live_source = before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
     source = _before_mud_rpm_recovery(live_source)
     mud_editor = B1M_PHASE7_CHANGES[2][0]
     # Accepted B2 editor, including its following function boundary; never pin arbitrary current bytes.
