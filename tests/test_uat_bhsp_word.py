@@ -62,9 +62,11 @@ def test_normal_review_fresh_restore_direct_export_all_pressure_consumers(manual
         next(b for b in app.button if b.label == "Sync with Phase V").click().run()
     case.phase(app, "phase7")
     assert any(f"BHSP: {expected} psi" in paragraph.value for paragraph in app.markdown)
-    next(w for w in app.checkbox if w.label == "UCA - Main").check().run()
-    for label in ("CS @ 08:00", "CS @ 12:00", "CS @ 24:00"):
-        next(w for w in app.number_input if w.label == label + " - Main").set_value(100.0).run()
+    audit.keyed_lab_widget(app, "checkbox", "_comp_main_uca_selected_", "UCA").check().run()
+    for field, label in (("cs_8", "CS @ 08:00"), ("cs_12", "CS @ 12:00"), ("cs_24", "CS @ 24:00")):
+        audit.keyed_lab_widget(app, "number_input", f"_comp_main_uca_{field}_", label).set_value(100.0).run()
+    assert all(app.session_state["lab_qc_params"]["Main"]["compressive"]["uca"][field] == 100.0
+               for field in ("cs_8", "cs_12", "cs_24"))
     next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
     saved = audit.round_trip(app.session_state.to_dict())
     raw = saved["well_data"]["bhsp"]
