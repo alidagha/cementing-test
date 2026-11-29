@@ -213,6 +213,8 @@ def render_chart_png(payload):
         outer.tick_params(direction="out", length=4, color=FRAME, labelsize=10)
         outer.spines["left"].set_color(FRAME)
         output = BytesIO()
+        from chart_fonts import apply_arial
+        apply_arial(figure, dpi=200)
         figure.savefig(output, format="png", dpi=200, facecolor="white")
         return output.getvalue()
     finally:

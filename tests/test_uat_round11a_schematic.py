@@ -1367,7 +1367,11 @@ def assert_operation_green_pixels_only(before, after):
     changed = new[:, :, 1] != old[:, :, 1]
     assert changed.any()
     assert np.all(new[:, :, 1][changed] > old[:, :, 1][changed])
-    assert np.any(np.all(new[:, :, :3][changed] == (0, 128, 0), axis=1))
+    # Arial's thin glyphs need not contain a fully opaque pixel at low DPI.
+    # Verify every changed pixel is the exact black→#008000 alpha composite.
+    coverage = 255 - old[:, :, 0][changed].astype(float)
+    expected_green = old[:, :, 1][changed].astype(float) + coverage * 128 / 255
+    assert np.all(np.abs(new[:, :, 1][changed].astype(float) - expected_green) <= 1)
 
 
 @pytest.mark.parametrize("variant,operations", [

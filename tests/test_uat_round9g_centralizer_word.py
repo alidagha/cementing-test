@@ -618,3 +618,31 @@ def test_uat22_integration_unsampled_zone_cannot_supply_numeric_word_row(catalog
          pytest.raises(ValueError, match='Word requires an evaluated minimum standoff for Zone 2'):
         bridge().prepare_report(state)
     assert state['_centralizer_result'] == original and phase9.result_is_current(state, catalog)
+
+
+def test_arial_internal_save_faces_and_concurrent_schematic_isolation(catalog, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from matplotlib.figure import Figure
+    from matplotlib.text import Text
+    from matplotlib.ft2font import FT2Font
+    from matplotlib import rcParams
+    import well_schematic_engine as schematic
+    captures = []
+    original = Figure.savefig
+    def capture(figure, *args, **kwargs):
+        for text in figure.findobj(Text):
+            assert FT2Font(text.get_fontproperties().get_file()).family_name == 'Arial'
+        captures.append(len(figure.axes))
+        return original(figure, *args, **kwargs)
+    monkeypatch.setattr(Figure, 'savefig', capture)
+    state = configured(catalog); phase9.execute(state, catalog)
+    prepared = bridge().prepare_report(state)
+    before = dict(rcParams)
+    # Companion lock remains intact; schematic has no global font context.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pipe = pool.submit(bridge().render_chart_png, prepared)
+        well = pool.submit(schematic.render_well_schematic,
+                           schematic.get_preset_schematic_data('tieback_7in'), str(tmp_path/'well.png'), dpi=90)
+        assert pipe.result().startswith(b'\x89PNG')
+        assert Path(well.result()).read_bytes().startswith(b'\x89PNG')
+    assert len(captures) == 2 and dict(rcParams) == before

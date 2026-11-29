@@ -929,4 +929,5 @@ def _render_native_charts(evidence, *, stop=None):
         acquired_pressure=None,back_pressure=None,acquired_q_in=None,acquired_q_out=None,
         depth_m=r.pressure_station_md,depth_unit='m',event_times=green,marker_time=marker,
         axis_x=axes[0],axis_y1=axes[1],axis_y2=axes[2],axis_y3=axes[3])
-    return render_three_charts(spec)
+    from chart_fonts import apply_arial
+    return apply_arial(render_three_charts(spec), dpi=200)

@@ -337,5 +337,9 @@ def run_pumping_simulation(state):
     if prepared.get('prediction'):
         return _run_prediction(state)
     figure, result, warnings = fcm.build_three_charts(**prepared["inputs"])
+    from matplotlib.figure import Figure
+    if isinstance(figure, Figure):
+        from chart_fonts import apply_arial
+        apply_arial(figure, dpi=200)
     return {"applicable": True, "figure": figure, "result": result,
             "warnings": [*prepared["warnings"], *warnings]}

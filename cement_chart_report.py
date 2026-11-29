@@ -182,7 +182,8 @@ def build_chart_figure(model):
         right.set_title("Fluid Sequence",y=-.10)
         # Reserve room for the fluid key within the canvas.
         figure.subplots_adjust(right=.83)
-        return figure
+        from chart_fonts import apply_arial
+        return apply_arial(figure, dpi=200)
     except Exception:
         figure.clear()
         raise
