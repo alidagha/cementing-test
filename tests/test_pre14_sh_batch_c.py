@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Pre Flush: one measured Phase-VII authority, legacy-only auxiliary fallback."""
 from copy import deepcopy
 import pickle
@@ -101,9 +102,9 @@ def test_signatures_track_only_consumed_current_data_and_preserve_legacy_migrati
 
 def select_and_fill(app, dataset, readings):
     label = dict(rheology.RHEOLOGY_DATASETS)[dataset]
-    next(w for w in app.checkbox if w.label == f'{label} - Pre Flush').check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_pre_flush_{dataset}_selected_') and w.label == f'{label}').check().run()
     for rpm, value in readings.items():
-        next(w for w in app.text_input if w.label == f'{rpm} RPM - {label} - Pre Flush').set_value(str(value))
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_pre_flush_{dataset}_{rpm}_') and w.label == f'{rpm} RPM').set_value(str(value))
     # Real widget callbacks run before immediate cross-phase navigation.
     CASE.phase(app, 'phase1')
 
@@ -139,8 +140,8 @@ def test_real_fann_datasets_navigation_restore_and_document_retirement():
     restored = restore_project(save_project(app))
     CASE.phase(restored, 'phase7')
     assert restored.session_state['lab_qc_params']['Pre Flush'] == snapshot
-    for _, label in rheology.RHEOLOGY_DATASETS:
-        assert len([w for w in restored.text_input if f'RPM - {label} - Pre Flush' in w.label]) == 7
+    for dataset, label in rheology.RHEOLOGY_DATASETS:
+        assert len([w for w in restored.text_input if w.key in {lab_widget_key(restored, f'_rheo_pre_flush_{dataset}_{rpm}_') for rpm in rheology.RPM_ORDER} and w.label in {f'{rpm} RPM' for rpm in rheology.RPM_ORDER}]) == 7
     assert pumping.prepare_pumping_simulation(restored.session_state)['applicable']
 
 
@@ -185,7 +186,7 @@ def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_pa
     assert not any(t.rows[0].cells[0].text == 'Pre Flush Lab Data' for t in doc.tables)
     (tmp_path / 'preflush-lab-current.docx').write_bytes(raw)
     CASE.phase(app, 'phase7')
-    w = next(w for w in app.text_input if w.label == '300 RPM - BHCT — Ramp-Down - Pre Flush')
+    w = next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM')
     w.set_value('')
     CASE.phase(app, 'phase1')
     assert not any(k.startswith('_compiled_doc_') for k in app.session_state.to_dict())
@@ -193,7 +194,7 @@ def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_pa
     CASE.phase(app, 'phase10')
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled
     CASE.phase(app, 'phase7')
-    next(w for w in app.text_input if w.label == '300 RPM - BHCT — Ramp-Down - Pre Flush').set_value('168.0')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM').set_value('168.0')
     CASE.phase(app, 'phase1')
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
     CASE.phase(app, 'phase10')
@@ -208,7 +209,7 @@ def test_current_blank_gel_draft_is_not_replaced_by_an_rpm_callback():
     state['fluids_config']['active'] = ['Pre Flush', 'Displacement Fluid']
     app = CASE.app(state)
     CASE.phase(app, 'phase7')
-    next(w for w in app.text_input if w.label == '300 RPM - BHCT — Ramp-Down - Pre Flush').set_value('169')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM').set_value('169')
     CASE.phase(app, 'phase1')
     row = app.session_state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']
     assert row['readings']['300'] == '169'

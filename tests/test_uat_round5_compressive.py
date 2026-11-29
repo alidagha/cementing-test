@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 5-3: independent measured UCA/Crush sources, gates and DOCX."""
 from copy import deepcopy
 from io import BytesIO
@@ -45,7 +46,7 @@ def test_two_independent_checkboxes_replace_selectbox():
     case = audit.AuditRegressions()
     app = case.app(project())
     case.phase(app, 'phase7')
-    assert {'UCA - Main', 'Crush Test - Main'} <= {w.label for w in app.checkbox}
+    assert {'UCA', 'Crush Test'} <= {w.label for w in app.checkbox}
     assert not any('Compressive Test' in w.label for w in app.selectbox)
 
 
@@ -203,7 +204,7 @@ def test_first_edit_navigation_review_document_and_fresh_json(valid_state, test,
     app = case.app(deepcopy(valid_state)); case.phase(app,'phase7')
     before = lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main'])
     app.session_state['_compiled_doc_bytes'] = b'stale'
-    next(w for w in app.number_input if w.label == label+' - Main').set_value(123.456789)
+    next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == f'{label}').set_value(123.456789)
     case.phase(app,'phase1')
     assert '_compiled_doc_bytes' not in app.session_state
     qc = app.session_state['lab_qc_params']['Main']
@@ -211,7 +212,7 @@ def test_first_edit_navigation_review_document_and_fresh_json(valid_state, test,
     assert lab_review_signature(qc,app.session_state['lab_grid_dfs']['Main']) != before
     assert compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
     case.phase(app,'phase7')
-    assert next(w for w in app.number_input if w.label == label+' - Main').value == 123.456789
+    assert next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == f'{label}').value == 123.456789
     next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
     fresh = case.app(audit.round_trip(app.session_state.to_dict()))
     case.export(fresh)
@@ -222,16 +223,16 @@ def test_deselect_reselect_hidden_draft_and_selection_invalidates_review(valid_s
     case = audit.AuditRegressions(); app = case.app(deepcopy(valid_state)); case.phase(app,'phase7')
     before = lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main'])
     app.session_state['_compiled_doc_bytes'] = b'stale'
-    next(w for w in app.checkbox if w.label == 'UCA - Main').uncheck().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').uncheck().run()
     assert not any(w.label == 'CS @ 08:00 - Main' for w in app.number_input)
     assert app.session_state['lab_qc_params']['Main']['compressive']['uca']['cs_8'] == 100.25
     assert '_compiled_doc_bytes' not in app.session_state
     assert lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main']) != before
     case.phase(app,'phase1'); case.phase(app,'phase7')
-    next(w for w in app.checkbox if w.label == 'UCA - Main').check().run()
-    assert next(w for w in app.number_input if w.label == 'CS @ 08:00 - Main').value == 100.25
-    next(w for w in app.checkbox if w.label == 'UCA - Main').uncheck().run()
-    next(w for w in app.checkbox if w.label == 'Crush Test - Main').uncheck().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').check().run()
+    assert next(w for w in app.number_input if w.key == lab_widget_key(app, '_comp_main_uca_cs_8_') and w.label == 'CS @ 08:00').value == 100.25
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').uncheck().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_crush_selected_') and w.label == 'Crush Test').uncheck().run()
     assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
     case.assert_export_blocked(app)
 
@@ -270,7 +271,7 @@ def test_multislurry_inactive_archive_fresh_restore_and_word(valid_state):
     assert state['lab_qc_params']['Tail']['compressive']==archived
     assert 'Tail' not in state['lab_source_signatures']
     case=audit.AuditRegressions();app=case.app(state);case.phase(app,'phase7')
-    assert next(w for w in app.number_input if w.label=='Force 1 (lbf) - Tail').value==400
+    assert next(w for w in app.number_input if w.key == lab_widget_key(app, '_comp_tail_crush_force_1_') and w.label == 'Force 1 (lbf)').value==400
     for b in list(app.button):
         if b.label=='Sync with Phase V': app.button(key=b.key).click().run()
     for _ in range(2):

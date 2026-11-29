@@ -603,7 +603,99 @@ TYPO01A_MAIN_PINS = {'phase_5_cement.py': 'e7e8afec4ff76804f8b55bfbaeedce0d2d651
 TYPO01A_DISPLAY_PAIRS = {'phase_5_cement.py': [(b'st.markdown("**Name Guide:** Pick a listed commercial brand to auto-set its Material Type & Physical State. Pick **\'Other (Custom)\'** to enter a material not on the master list, then set Material Type/Physical State yourself.")', b'st.markdown("**Name Guide:** Select a listed commercial brand to set Material Type and Physical State automatically. For an unlisted material, select **\'Other (Custom)\'**, then enter Material Type and Physical State.")'), (b'st.markdown("\xe2\x84\xb9\xef\xb8\x8f For a row with a *recognized brand* in Name, Material Type/Physical State are locked to that brand\'s correct values \xe2\x80\x94 if you edit them by hand on such a row, they\'ll snap back on the next edit. This is intentional (a known brand can\'t be miscategorized), not a bug. To set Material Type/Physical State freely, change Name to **\'Other (Custom)\'** first.")', b'st.markdown("For a recognized brand in Name, Material Type and Physical State are fixed by the material catalog. Manual edits to these fields are reset to catalog values on the next edit. To enter different values, select **\'Other (Custom)\'** in Name first.")')], 'phase_7_lab.py': [(b'st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."\n                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)\n                else "Enter Lab QC parameters and inspect auto-calculated API lab test quantities (600 mL cup basis).")', b'st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."\n                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)\n                else "Enter measured Lab QC results and review calculated API lab quantities on the 600 mL cup basis.")'), (b'st.caption(f"{title}: Temp = {bhst} \xc2\xb0F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")', b'st.markdown(f"{title}: Temperature = {bhst} \xc2\xb0F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")'), (b'st.caption(f"{label}: {condition}")', b'st.markdown(f"{label}: {condition}")'), (b'st.caption(f"BHST: {bhst} \xc2\xb0F | BHCT: {bhct} \xc2\xb0F | BHSP: {_bhsp_display(st.session_state.get(\'well_data\', {}).get(\'bhsp\', \'\'))} psi")', b'st.markdown(f"BHST: {bhst} \xc2\xb0F | BHCT: {bhct} \xc2\xb0F | BHSP: {_bhsp_display(st.session_state.get(\'well_data\', {}).get(\'bhsp\', \'\'))} psi")'), (b'st.caption("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")', b'st.markdown("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")'), (b'st.caption("Sync or keep reviewed lab entries before confirming their measured results.")', b'st.markdown("Sync or keep reviewed lab entries before confirming their measured results.")'), (b'st.caption("Correct BHCT/BHST before confirming the lab results.")', b'st.markdown("Correct BHCT/BHST before confirming the lab results.")'), (b'st.caption("Complete the Thickening Time Test fields before confirming the lab results.")', b'st.markdown("Complete the Thickening Time Test fields before confirming the lab results.")')], 'phase_9_centralizer.py': [(b'st.expander(f"More Information \xe2\x80\x94 Zone {index + 1}")', b'st.expander(f"Product specifications \xe2\x80\x94 Zone {index + 1}")'), (b'st.spinner("Calculating Centralizer...")', b'st.spinner("Calculating centralizer placement\xe2\x80\xa6")')], 'phase_10_procedure.py': [(b'st.markdown("Injects all project phases, tables, executive summary, and notes into `master_template.docx` via DocxTemplate engine.")', b'st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")'), (b'st.markdown("Review official executive summary and execution instructions, then export the complete engineering dossier to Word.")', b'st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")'), (b'st.markdown("Jump to the responsible phase to fix the problem \xe2\x80\x94 the controls below stay available in the meantime.")', b'st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")'), (b'st.spinner("Compiling full engineering dossier...")', b'st.spinner("Preparing the engineering report\xe2\x80\xa6")')]}
 
 
+# TYPO-02A-R functional repair, reversed separately from presentation.
+TYPO02AR_OLD = b'def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):\n'
+TYPO02AR_NEW = b'def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):\n    state = st.session_state\n    # Replacement clears native keys before queued callbacks have all drained.\n    # Validate ownership before creating rows or retiring destination evidence.\n    load_sig = str(state.get("last_loaded_hash", "default_project"))\n    token = get_slurry_key(slurry, "").strip("_")\n    cell = str(rpm) if rpm is not None else field\n    expected_key = f"_rheo_{token}_{dataset}_{cell}_{load_sig}"\n    if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state\n            or widget_key != expected_key\n            or slurry not in phase7_lab_fluids(state, include_mud=True)\n            or dataset not in dict(RHEOLOGY_DATASETS)\n            or (rpm is not None and (field != "readings" or rpm not in RPM_ORDER))\n            or (rpm is None and field not in ("selected", "gel_10_sec", "gel_10_min"))):\n        return\n    qc = state.get("lab_qc_params", {}).get(slurry, {})\n    row = qc.get("rheology", {}).get(dataset)\n    if field != "selected" and (not isinstance(row, dict) or row.get("selected") is not True):\n        return\n'
+TYPO02AR_REPAIR_PAIRS = ((b'def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):\n', b'def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):\n    state = st.session_state\n    # Replacement clears native keys before queued callbacks have all drained.\n    # Validate ownership before creating rows or retiring destination evidence.\n    load_sig = str(state.get("last_loaded_hash", "default_project"))\n    token = get_slurry_key(slurry, "").strip("_")\n    cell = str(rpm) if rpm is not None else field\n    expected_key = f"_rheo_{token}_{dataset}_{cell}_{load_sig}"\n    if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state\n            or widget_key != expected_key\n            or slurry not in phase7_lab_fluids(state, include_mud=True)\n            or dataset not in dict(RHEOLOGY_DATASETS)\n            or (rpm is not None and (field != "readings" or rpm not in RPM_ORDER))\n            or (rpm is None and field not in ("selected", "gel_10_sec", "gel_10_min"))):\n        return\n    qc = state.get("lab_qc_params", {}).get(slurry, {})\n    row = qc.get("rheology", {}).get(dataset)\n    if field != "selected" and (not isinstance(row, dict) or row.get("selected") is not True):\n        return\n'), (b'    value = st.session_state[widget_key]\n    entry = st.session_state.get("lab_qc_params", {}).get(slurry)\n', b'    state = st.session_state\n    load_sig = str(state.get("last_loaded_hash", "default_project"))\n    cell = {"surface_hardened_hours": "surface_hours", "api_fl": "fl",\n            "free_water": "fw", "free_water_45": "fw45"}.get(field, field)\n    expected_key = f"_qc_{cell}_{get_slurry_key(slurry, \'in\')}_{load_sig}"\n    if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state\n            or widget_key != expected_key or slurry not in phase7_lab_fluids(state)):\n        return\n    value = state[widget_key]\n    entry = state.get("lab_qc_params", {}).get(slurry)\n'), (b'def _commit_compressive(slurry, test, field, key):\n    st.session_state["lab_qc_params"][slurry]["compressive"][test][field] = st.session_state[key]\n    invalidate_document(st.session_state)\n', b'def _commit_compressive(slurry, test, field, key):\n    state = st.session_state\n    load_sig = str(state.get("last_loaded_hash", "default_project"))\n    token = get_slurry_key(slurry, "").strip("_")\n    expected_key = f"_comp_{token}_{test}_{field}_{load_sig}"\n    if (state.get("_reset_navigation_to_phase1", False) or key not in state\n            or key != expected_key or slurry not in phase7_lab_fluids(state)\n            or test not in COMPRESSIVE_TEST_FIELDS\n            or field not in ("selected", *(name for name, _ in COMPRESSIVE_TEST_FIELDS[test]))):\n        return\n    state["lab_qc_params"][slurry]["compressive"][test][field] = state[key]\n    invalidate_document(state)\n'))
+TYPO02AR_PARENT_SHA256 = '039425211a5400dbb94b3b05baf628d69b2f933980e0c5f10513ebaee0c38a69'
+
+
+# TYPO-02A: exact label arguments only, before all older Lab inverses.
+TYPO02A_PARENT_SHA256 = '5c3fbc4d63cf3017c2daecd1a4d5b268a150984134ce99cb76adeed812a768d9'
+TYPO02A_LABEL_PAIRS = ((b'                f"Surface Sample Hours - {slurry}",\n', b'                "Surface Sample Hours",\n'), (b'            columns[i % 3].number_input(f"{label} - {slurry}", value=None, key=key,\n', b'            columns[i % 3].number_input(label, value=None, key=key,\n'), (b'            columns[i % 3].text_input(f"{label} (HH:MM) - {slurry}", key=key,\n', b'            columns[i % 3].text_input(f"{label} (HH:MM)", key=key,\n'), (b'        st.checkbox(f"{title} - {slurry}", key=key, on_change=_commit_compressive,\n', b'        st.checkbox(title, key=key, on_change=_commit_compressive,\n'), (b'            column.number_input(f"{label} - {slurry}", value=None, key=key, format="%.17g",\n', b'            column.number_input(label, value=None, key=key, format="%.17g",\n'), (b'        st.checkbox(f"{label} - {slurry}", key=key, on_change=_commit_rheology,\n', b'        st.checkbox(label, key=key, on_change=_commit_rheology,\n'), (b'            st.text_input(f"{rpm} RPM - {label} - {slurry}", key=key,\n', b'            st.text_input(f"{rpm} RPM", key=key,\n'), (b'            column.text_input(f"{gel_label} - {label} - {slurry}", key=key,\n', b'            column.text_input(gel_label, key=key,\n'), (b'    st.checkbox("BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=selected_key,\n', b'    st.checkbox("BHCT \xe2\x80\x94 Ramp-Down", key=selected_key,\n'), (b'            st.text_input(f"{rpm} RPM - BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=key)\n', b'            st.text_input(f"{rpm} RPM", key=key)\n'), (b'            column.text_input(f"{label} - BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=key,\n', b'            column.text_input(label, key=key,\n'), (b'                        f"Filtrate @ 30 min (ml) - {slurry}",\n', b'                        "Filtrate @ 30 min (ml)",\n'), (b'                        f"Free Water Collected (90\xc2\xb0 angle) (ml) - {slurry}",\n', b'                        "Free Water Collected (90\xc2\xb0 angle) (ml)",\n'), (b'                        f"Free Water Collected (45\xc2\xb0 angle) (ml) - {slurry}",\n', b'                        "Free Water Collected (45\xc2\xb0 angle) (ml)",\n'))
+
+
+def before_typo02a_display(source, filename="phase_7_lab.py"):
+    if filename != "phase_7_lab.py" or not any(after in source for before, after in TYPO02A_LABEL_PAIRS):
+        return source
+    for before, after in TYPO02A_LABEL_PAIRS:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == TYPO02A_PARENT_SHA256
+    return source
+
+
+def assert_typo02a_current_display(source):
+    for before, after in TYPO02A_LABEL_PAIRS:
+        assert source.count(after) == 1 and source.count(before) == 0
+    return before_typo02a_display(source)
+
+
+def test_typo02a_fourteen_labels_restore_fixed_parent_and_all_other_ast_bytes():
+    import ast
+    source = Path("phase_7_lab.py").read_bytes()
+    parent = before_typo02a_display(source)
+    git_parent = subprocess.check_output(["git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])
+    assert before_typo02ar_repair(parent) == git_parent
+    assert assert_typo02a_current_display(source) == parent
+    assert hashlib.sha256(parent).hexdigest() == TYPO02A_PARENT_SHA256
+    old, new = ast.parse(parent), ast.parse(source)
+    a = [n for n in ast.walk(old) if isinstance(n, ast.Call)]
+    b = [n for n in ast.walk(new) if isinstance(n, ast.Call)]
+    assert len(a) == len(b)
+    changed = 0
+    for left, right in zip(a,b):
+        if ast.dump(left) != ast.dump(right):
+            assert left.args and right.args
+            right.args[0] = left.args[0]
+            assert ast.dump(left) == ast.dump(right)
+            changed += 1
+    assert changed == 14
+    assert ast.dump(old) == ast.dump(new)
+
+
+@pytest.mark.parametrize("fragment", range(14))
+def test_typo02a_current_rejects_each_changed_missing_duplicate_or_relocated_label(fragment):
+    source = Path("phase_7_lab.py").read_bytes()
+    before, after = TYPO02A_LABEL_PAIRS[fragment]
+    for bad in (source.replace(after, b"!" + after[1:], 1),
+                source.replace(after,before,1),source+after,
+                source.replace(after,b"",1)+after):
+        assert bad != source
+        with pytest.raises(AssertionError):assert_typo02a_current_display(bad)
+
+
+@pytest.mark.parametrize("old,new", [(b"key=key",b"key='forged'"),
+    (b"on_change=_commit_rheology",b"on_change=None"),
+    (b"args=(slurry, dataset",b"args=('forged', dataset"),
+    (b"Measured lbf/100 ft",b"Measured Pa/100 ft"),
+    (b'if not row.get("selected", False):',b'if False:')])
+def test_typo02a_rejects_nonlabel_key_callback_args_units_conditions(old,new):
+    source=Path("phase_7_lab.py").read_bytes();assert old in source
+    for bad in (source.replace(old,new,1),source+b"\n# unrelated\n"):
+        assert bad != source
+        with pytest.raises(AssertionError):assert_typo02a_current_display(bad)
+    with pytest.raises(AssertionError):assert_typo02a_current_display(before_typo02a_display(source))
+
+
+def before_typo02ar_repair(source, filename="phase_7_lab.py"):
+    if filename == "phase_7_lab.py" and any(after in source for before, after in TYPO02AR_REPAIR_PAIRS):
+        for before, after in TYPO02AR_REPAIR_PAIRS:
+            assert source.count(after) == 1
+            source = source.replace(after, before, 1)
+        assert hashlib.sha256(source).hexdigest() == TYPO02AR_PARENT_SHA256
+    return source
+
+
+def test_typo02ar_repair_inverse_restores_fixed_git_parent():
+    source = before_typo02a_display(Path("phase_7_lab.py").read_bytes())
+    assert source.count(TYPO02AR_NEW) == 1
+    parent = subprocess.check_output(["git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])
+    assert before_typo02ar_repair(source) == parent
+
+
 def before_typo01a_display(source, filename):
+    source = before_typo02ar_repair(before_typo02a_display(source, filename), filename)
     pairs = TYPO01A_DISPLAY_PAIRS.get(filename, ())
     # Genuine historical inputs contain none of the new fragments. Their older
     # fixed whole-file assertions still validate them; current-source checks below
@@ -626,7 +718,7 @@ def assert_typo01a_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO01A_MAIN_PINS))
 def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filename):
     import ast
-    current = Path(filename).read_bytes()
+    current = before_typo02ar_repair(before_typo02a_display(Path(filename).read_bytes(), filename), filename)
     original = subprocess.check_output(["git", "show", "eb907a8b5f777a8b9af1d0a09cfd8dc83dafe977:" + filename])
     assert_typo01a_current_display(current, filename)
     assert before_typo01a_display(current, filename) == original
@@ -637,7 +729,7 @@ def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filenam
 @pytest.mark.parametrize("filename,fragment", [(f, i) for f, pairs in TYPO01A_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
 def test_typo01a_current_inverse_rejects_unapproved_mutations(filename, fragment, mutation):
-    source = Path(filename).read_bytes()
+    source = before_typo02ar_repair(before_typo02a_display(Path(filename).read_bytes(), filename), filename)
     before, after = TYPO01A_DISPLAY_PAIRS[filename][fragment]
     bad = {
         "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),
@@ -793,3 +885,18 @@ def test_explicit_retained_ct_edits_survive_navigation_and_real_project_restore(
     CASE.phase(restored,'phase2_3')
     pd.testing.assert_frame_equal(restored.session_state['hardware_table'],expected,check_dtype=False)
     assert placement.ct_setting_depth(restored.session_state['hardware_table'])==3550.
+
+
+@pytest.mark.parametrize("fragment", range(3))
+def test_typo02ar_each_repair_block_rejects_missing_changed_duplicate_or_relocated_bytes(fragment):
+    source = before_typo02a_display(Path("phase_7_lab.py").read_bytes())
+    before, after = TYPO02AR_REPAIR_PAIRS[fragment]
+    assert source.count(after) == 1
+    for bad in (source.replace(after, before, 1), source.replace(after, b"!" + after[1:], 1),
+                source + after, source.replace(after, b"", 1) + after):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            for old, new in TYPO02AR_REPAIR_PAIRS:
+                assert bad.count(new) == 1
+            assert before_typo02ar_repair(bad) == subprocess.check_output([
+                "git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])

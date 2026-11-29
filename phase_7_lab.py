@@ -42,8 +42,16 @@ def _commit_lab_qc(slurry: str, field: str, widget_key: str) -> None:
     last widget edit into lab_qc_params before a phase-switch rerun can
     garbage-collect this widget. Critical for the free-text Thickening Time
     input, whose blurred edit is otherwise silently lost on navigation."""
-    value = st.session_state[widget_key]
-    entry = st.session_state.get("lab_qc_params", {}).get(slurry)
+    state = st.session_state
+    load_sig = str(state.get("last_loaded_hash", "default_project"))
+    cell = {"surface_hardened_hours": "surface_hours", "api_fl": "fl",
+            "free_water": "fw", "free_water_45": "fw45"}.get(field, field)
+    expected_key = f"_qc_{cell}_{get_slurry_key(slurry, 'in')}_{load_sig}"
+    if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state
+            or widget_key != expected_key or slurry not in phase7_lab_fluids(state)):
+        return
+    value = state[widget_key]
+    entry = state.get("lab_qc_params", {}).get(slurry)
     if isinstance(entry, dict):
         entry[field] = value
         if field in {key for key, _, _ in THICKENING_TEST_FIELDS}:
@@ -60,7 +68,7 @@ def _render_thickening_test(slurry, qc, load_sig):
                 value = qc.get("surface_hardened_hours")
                 st.session_state[hours_key] = float(value) if value is not None else None
             qc["surface_hardened_hours"] = columns[i % 3].number_input(
-                f"Surface Sample Hours - {slurry}",
+                "Surface Sample Hours",
                 min_value=0.0, step=0.25, value=None, key=hours_key,
                 on_change=_commit_lab_qc, args=(slurry, "surface_hardened_hours", hours_key),
                 help="Hours until the surface sample's hardened condition was observed; independent of Thickening Time."
@@ -72,14 +80,14 @@ def _render_thickening_test(slurry, qc, load_sig):
             st.session_state[key] = (float(value) if value is not None else None) if kind == "number" else ("" if value is None else str(value))
         args = (slurry, field, key)
         if kind == "number":
-            columns[i % 3].number_input(f"{label} - {slurry}", value=None, key=key,
+            columns[i % 3].number_input(label, value=None, key=key,
                                        on_change=_commit_lab_qc, args=args,
                                        help="Finite numeric cell value; no integer-only or range restriction.")
         else:
             help_text = ("Wall-clock start, 00:00–23:59 or exactly 24:00." if kind == "clock" else
                          "Elapsed test time, 00:00–24:00." if kind == "elapsed" else
                          "Elapsed milestone time, greater than 00:00 and at most 24:00.")
-            columns[i % 3].text_input(f"{label} (HH:MM) - {slurry}", key=key,
+            columns[i % 3].text_input(f"{label} (HH:MM)", key=key,
                                      on_change=_commit_lab_qc, args=args, help=help_text)
     try:
         validate_thickening_test(qc)
@@ -89,8 +97,17 @@ def _render_thickening_test(slurry, qc, load_sig):
         return False
 
 def _commit_compressive(slurry, test, field, key):
-    st.session_state["lab_qc_params"][slurry]["compressive"][test][field] = st.session_state[key]
-    invalidate_document(st.session_state)
+    state = st.session_state
+    load_sig = str(state.get("last_loaded_hash", "default_project"))
+    token = get_slurry_key(slurry, "").strip("_")
+    expected_key = f"_comp_{token}_{test}_{field}_{load_sig}"
+    if (state.get("_reset_navigation_to_phase1", False) or key not in state
+            or key != expected_key or slurry not in phase7_lab_fluids(state)
+            or test not in COMPRESSIVE_TEST_FIELDS
+            or field not in ("selected", *(name for name, _ in COMPRESSIVE_TEST_FIELDS[test]))):
+        return
+    state["lab_qc_params"][slurry]["compressive"][test][field] = state[key]
+    invalidate_document(state)
 
 
 def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
@@ -102,7 +119,7 @@ def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
         key = prefix + "selected_" + load_sig
         if key not in st.session_state:
             st.session_state[key] = row["selected"]
-        st.checkbox(f"{title} - {slurry}", key=key, on_change=_commit_compressive,
+        st.checkbox(title, key=key, on_change=_commit_compressive,
                     args=(slurry, test, "selected", key))
         if not row["selected"]:
             continue
@@ -113,7 +130,7 @@ def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
             if key not in st.session_state:
                 value = row[field]
                 st.session_state[key] = None if value in (None, "") else float(value)
-            column.number_input(f"{label} - {slurry}", value=None, key=key, format="%.17g",
+            column.number_input(label, value=None, key=key, format="%.17g",
                                 on_change=_commit_compressive, args=(slurry, test, field, key),
                                 help="Measured finite nonnegative value; blank is an unfinished draft.")
     try:
@@ -165,6 +182,24 @@ def commit_pending_mud_rpm():
 
 
 def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
+    state = st.session_state
+    # Replacement clears native keys before queued callbacks have all drained.
+    # Validate ownership before creating rows or retiring destination evidence.
+    load_sig = str(state.get("last_loaded_hash", "default_project"))
+    token = get_slurry_key(slurry, "").strip("_")
+    cell = str(rpm) if rpm is not None else field
+    expected_key = f"_rheo_{token}_{dataset}_{cell}_{load_sig}"
+    if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state
+            or widget_key != expected_key
+            or slurry not in phase7_lab_fluids(state, include_mud=True)
+            or dataset not in dict(RHEOLOGY_DATASETS)
+            or (rpm is not None and (field != "readings" or rpm not in RPM_ORDER))
+            or (rpm is None and field not in ("selected", "gel_10_sec", "gel_10_min"))):
+        return
+    qc = state.get("lab_qc_params", {}).get(slurry, {})
+    row = qc.get("rheology", {}).get(dataset)
+    if field != "selected" and (not isinstance(row, dict) or row.get("selected") is not True):
+        return
     if slurry == materials_db.MUD_LAB_FLUID and rpm is not None:
         state = st.session_state
         row = _owned_mud_rpm_row(state)
@@ -224,7 +259,7 @@ def _render_rheology(slurry, qc, load_sig):
         key = prefix + "selected_" + load_sig
         if key not in st.session_state:
             st.session_state[key] = row.get("selected", False)
-        st.checkbox(f"{label} - {slurry}", key=key, on_change=_commit_rheology,
+        st.checkbox(label, key=key, on_change=_commit_rheology,
                     args=(slurry, dataset, "selected", key))
         if not row.get("selected", False):
             continue
@@ -236,7 +271,7 @@ def _render_rheology(slurry, qc, load_sig):
             if key not in st.session_state:
                 value = readings.get(str(rpm), "")
                 st.session_state[key] = "" if value is None else str(value)
-            st.text_input(f"{rpm} RPM - {label} - {slurry}", key=key,
+            st.text_input(f"{rpm} RPM", key=key,
                               on_change=_commit_rheology,
                               args=(slurry, dataset, "readings", key, rpm))
         columns = st.columns(2)
@@ -245,7 +280,7 @@ def _render_rheology(slurry, qc, load_sig):
             if key not in st.session_state:
                 value = row.get(field, "")
                 st.session_state[key] = "" if value is None else str(value)
-            column.text_input(f"{gel_label} - {label} - {slurry}", key=key,
+            column.text_input(gel_label, key=key,
                               on_change=_commit_rheology,
                               args=(slurry, dataset, field, key),
                               help="Enter a finite measured number or '-'. Blank is unfinished.")
@@ -282,7 +317,7 @@ def _render_mud_lab(load_sig):
     selected_key = prefix + "selected_" + load_sig
     if selected_key not in st.session_state:
         st.session_state[selected_key] = row.get("selected", False)
-    st.checkbox("BHCT — Ramp-Down - Displacement Fluid", key=selected_key,
+    st.checkbox("BHCT — Ramp-Down", key=selected_key,
                 on_change=_commit_rheology, args=(name, "bhct_down", "selected", selected_key))
     if row.get("selected") is True:
         for rpm in RPM_ORDER:
@@ -290,13 +325,13 @@ def _render_mud_lab(load_sig):
             if key not in st.session_state:
                 value = row["readings"].get(str(rpm), "")
                 st.session_state[key] = "" if value is None else str(value)
-            st.text_input(f"{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid", key=key)
+            st.text_input(f"{rpm} RPM", key=key)
         for column, field, label in zip(st.columns(2), ("gel_10_sec", "gel_10_min"), ("10 Sec Gel", "10 Min Gel")):
             key = prefix + field + "_" + load_sig
             if key not in st.session_state:
                 value = row.get(field, "")
                 st.session_state[key] = "" if value is None else str(value)
-            column.text_input(f"{label} - BHCT — Ramp-Down - Displacement Fluid", key=key,
+            column.text_input(label, key=key,
                               on_change=_commit_rheology, args=(name, "bhct_down", field, key),
                               help="Measured lbf/100 ft². Missing Gel holds CFW128; ordinary Bingham display is unchanged.")
     try:
@@ -835,7 +870,7 @@ def render():
                 with col2:
                     fl_key = f"_qc_fl_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     qc["api_fl"] = st.number_input(
-                        f"Filtrate @ 30 min (ml) - {slurry}",
+                        "Filtrate @ 30 min (ml)",
                         min_value=0.0,
                         step=1.0,
                         value=float(qc.get("api_fl", 0.0)),
@@ -850,7 +885,7 @@ def render():
                 with col3:
                     fw_key = f"_qc_fw_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     qc["free_water"] = st.number_input(
-                        f"Free Water Collected (90° angle) (ml) - {slurry}",
+                        "Free Water Collected (90° angle) (ml)",
                         min_value=0.0,
                         step=0.1,
                         value=float(qc.get("free_water", 0.0)),
@@ -863,7 +898,7 @@ def render():
                     if fw45_key not in st.session_state:
                         st.session_state[fw45_key] = float(qc["free_water_45"]) if qc["free_water_45"] is not None else None
                     qc["free_water_45"] = st.number_input(
-                        f"Free Water Collected (45° angle) (ml) - {slurry}",
+                        "Free Water Collected (45° angle) (ml)",
                         min_value=0.0, step=0.1, value=None, key=fw45_key,
                         on_change=_commit_lab_qc, args=(slurry, "free_water_45", fw45_key)
                     )

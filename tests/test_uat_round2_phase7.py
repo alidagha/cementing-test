@@ -8,6 +8,7 @@ import pandas as pd
 from docx import Document
 import test_audit_regressions as audit
 import phase_10_procedure as report
+from phase_7_lab import get_slurry_key
 from engineering_tools import compute_phase_status, lab_review_signature, thickening_time_valid
 from project_state import prepare_calculations, lab_source_signature
 from phase_2_3_well_data import _bhct_suggestion
@@ -51,7 +52,7 @@ class Round2LabUAT(unittest.TestCase):
         return next(w for w in app.number_input if w.label == label)
 
     def time(self, app, s):
-        return next(w for w in app.text_input if w.label == '70 Bc (HH:MM) - '+s)
+        return audit.keyed_lab_widget(app, "text_input", f"_qc_thickening_time_{get_slurry_key(s, 'in')}_", "70 Bc (HH:MM)")
 
     def context(self, state, prepared=False):
         current = deepcopy(state)

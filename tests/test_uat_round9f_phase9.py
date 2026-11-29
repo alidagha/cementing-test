@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 9F project-owned Phase IX inputs; Word readiness remains advisory."""
 from copy import deepcopy
 import importlib.util
@@ -626,9 +627,9 @@ def test_auxiliary_widgets_are_single_phase7_inputs_in_both_modes_and_persist(ca
     readings = [widget for widget in app.number_input if (widget.key or "").startswith("_centralizer_aux_")]
     assert not readings
     app.radio(key="_app_mode_key").set_value("phase7").run()
-    next(w for w in app.checkbox if w.label=="BHCT — Ramp-Down - Spacer Ahead").check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_spacer_ahead_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip(phase9().rheology.RPM_ORDER,(169,116,64,41,24,8,6)):
-        next(w for w in app.text_input if w.label==f"{rpm} RPM - BHCT — Ramp-Down - Spacer Ahead").set_value(str(value)).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_spacer_ahead_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(str(value)).run()
     assert not app.exception
     assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     app.radio(key="_app_mode_key").set_value("phase9").run()
@@ -782,7 +783,7 @@ def test_restored_finite_out_of_widget_bounds_draft_remains_editable(catalog,fie
     assert app.session_state["centralizer_config"] == restored["centralizer_config"]
     if field=="aux":
         app.radio(key="_app_mode_key").set_value("phase7").run()
-        next(w for w in app.text_input if w.label=="300 RPM - BHCT — Ramp-Down - Spacer Ahead").set_value("10").run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_spacer_ahead_bhct_down_300_') and w.label == '300 RPM').set_value("10").run()
         assert not app.exception
         assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "10"
         assert app.session_state["centralizer_config"]["aux_rheology"]["Spacer Ahead"]["300"] == value

@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """B4 consumes canonical CT placement, stages and current measured lab sources."""
 from copy import deepcopy
 from io import BytesIO
@@ -28,9 +29,9 @@ def valid_ct():
     CASE.phase(app,'phase5')
     app.session_state['lab_qc_params']={'Main':{'rheology':audit.rheology_fixture(),**audit.thickening_fixture(),**audit.compressive_fixture()}}
     CASE.phase(app,'phase7')
-    for label,value in [('Free Water Collected (45° angle) (ml) - Main',0.),('Surface Sample Hours - Main',8.)]:
-        next(w for w in app.number_input if w.label==label).set_value(value).run()
-    next(w for w in app.text_input if w.label=='70 Bc (HH:MM) - Main').set_value('03:30').run()
+    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hours',8.)]:
+        keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
     button=next(w for w in app.button if w.label=='Confirm measured lab results')
     assert not button.disabled, [w.value for w in app.warning]+[w.value for w in app.error]+[w.value for w in app.caption]
     button.click().run()

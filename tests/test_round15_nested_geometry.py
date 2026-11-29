@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """ROUND15 measured reference and explicitly synthetic geometry prerequisites."""
 from copy import deepcopy
 import math
@@ -148,7 +149,7 @@ def test_cfw128_b2_mud_gel_ui_review_restore(bug01_reviewed_report_base):
     app=case.app(state);case.phase(app,'phase7')
     key='10 Min Gel - BHCT — Ramp-Down - Displacement Fluid'
     app.session_state['_compiled_doc_bytes']=b'old'
-    next(w for w in app.text_input if w.label==key).set_value(' 9.50 ').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 Min Gel').set_value(' 9.50 ').run()
     current=app.session_state.to_dict()
     assert current['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['gel_10_min']==' 9.50 '
     assert not current['lab_qc_params']['Displacement Fluid']['reviewed'] and not current.get('_compiled_doc_bytes')
@@ -174,8 +175,8 @@ def test_cfw128_h07_single_lab_ui_and_roundtrip(bug01_reviewed_report_base,physi
     for name in ('Spacer Ahead','Spacer Behind'):
         assert (name in [t.label for t in app.tabs])==(name in names)
     for name in names:
-        next(w for w in app.text_input if w.label==f'10 Sec Gel - BHCT — Ramp-Down - {name}').set_value('3.25').run()
-        next(w for w in app.text_input if w.label==f'10 Min Gel - BHCT — Ramp-Down - {name}').set_value('7.50').run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_sec_") and w.label == '10 Sec Gel').set_value('3.25').run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_min_") and w.label == '10 Min Gel').set_value('7.50').run()
     current=app.session_state.to_dict()
     for name in names:
         intake=_stage_lab_intake(current,name,GATE3_APP_SOURCE_SHA)
@@ -2677,7 +2678,7 @@ def test_cfw128_b1_operator_review_transition_is_real_and_instrument_stays_unver
     import project_state as ps
     from cfw128_hb_intake import snapshot_lab_intake
     case=audit.AuditRegressions();app=case.app(deepcopy(bug01_reviewed_report_base));case.phase(app,'phase7')
-    box=next(w for w in app.text_input if w.label=='300 RPM - BHCT — Ramp-Down - Main')
+    box=next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_bhct_down_300_') and w.label == '300 RPM')
     box.set_value('169').run()
     assert snapshot_lab_intake(app.session_state.to_dict(),'Main',app_source_sha='f'*40).status!='CAPTURED_FOR_FUTURE_REVIEW'
     confirm=next(w for w in app.button if w.label=='Confirm measured lab results');assert not confirm.disabled
@@ -2813,13 +2814,13 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     app=case.app(source);case.phase(app,'phase7')
     labels=[t.label for t in app.tabs];assert labels.count('Displacement Fluid (Mud)')==1
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
-    assert [w.label for w in mud.checkbox]==['BHCT — Ramp-Down - Displacement Fluid']
+    assert [w.label for w in mud.checkbox]==['BHCT — Ramp-Down']
     mud.checkbox[0].check().run()
     dials=('168','116','64','41','24','8','6')
     for rpm,value in zip((300,200,100,60,30,6,3),dials):
-        next(w for w in app.text_input if w.label==f'{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid').set_value(value).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
-    assert [w.label for w in mud.text_input]==[f'{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid' for rpm in (300,200,100,60,30,6,3)]+[f'{name} - BHCT — Ramp-Down - Displacement Fluid' for name in ('10 Sec Gel','10 Min Gel')]
+    assert [w.label for w in mud.text_input]==[f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)]+['10 Sec Gel','10 Min Gel']
     assert [(m.label,m.value) for m in mud.metric]==[('PV (cP)','159.218'),('Ty (lbf/100ft²)','9.47')]
     qc=app.session_state['lab_qc_params']['Displacement Fluid'];fit,issues=build_lab_rheology(qc,'Displacement Fluid');assert not issues
     assert f"{fit['bhct_down']['pv_cp']:.3f}"=='159.218' and f"{fit['bhct_down']['ty_lbf_100ft2']:.2f}"=='9.47'
@@ -2866,13 +2867,13 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     assert not isolated.session_state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['selected']
     # A dial edit commits before navigation, retires review and compiled Word, but not hydraulic sources.
     app.session_state['_compiled_doc_bytes']=b'old test document'
-    next(w for w in app.text_input if w.label=='300 RPM - BHCT — Ramp-Down - Displacement Fluid').set_value('169').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_300_') and w.label == '300 RPM').set_value('169').run()
     case.phase(app,'phase4');case.phase(app,'phase7')
     changed=app.session_state.to_dict();assert changed['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['readings']['300']=='169'
     assert not changed.get('_compiled_doc_bytes')
     assert snapshot_lab_intake(changed,'Displacement Fluid',app_source_sha='a'*40).status!='CAPTURED_FOR_FUTURE_REVIEW'
     assert snapshot_lab_intake(restored,'Displacement Fluid',app_source_sha='a'*40)==result
-    next(w for w in app.text_input if w.label=='300 RPM - BHCT — Ramp-Down - Displacement Fluid').set_value('168.5').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_300_') and w.label == '300 RPM').set_value('168.5').run()
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
     assert not mud.metric and not any(b.label=='Confirm measured Mud lab results' for b in mud.button)
     case.phase(app,'phase4');case.phase(app,'phase7')
@@ -2887,9 +2888,9 @@ def test_cfw128_b1m_mud_negative_source_contract(bug01_reviewed_report_base,faul
     from cfw128_hb_intake import snapshot_lab_intake
     # Cache only a genuinely UI-confirmed synthetic source, never manufacture its signature.
     case=audit.AuditRegressions();app=case.app(deepcopy(bug01_reviewed_report_base));case.phase(app,'phase7')
-    next(w for w in app.checkbox if w.label=='BHCT — Ramp-Down - Displacement Fluid').check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
-        next(w for w in app.text_input if w.label==f'{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid').set_value(value).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
     next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
     state=app.session_state.to_dict();qc=state['lab_qc_params']['Displacement Fluid'];row=qc['rheology']['bhct_down']
     original=snapshot_lab_intake(state,'Displacement Fluid',app_source_sha='b'*40);assert original.status=='CAPTURED_FOR_FUTURE_REVIEW'
@@ -3063,9 +3064,9 @@ def test_cfw128_b2a_real_reviewed_mud_remains_a_hold(bug01_reviewed_report_base)
     import test_audit_regressions as audit
     from cfw128_hb_intake import snapshot_lab_intake
     case=audit.AuditRegressions();app=case.app(deepcopy(bug01_reviewed_report_base));case.phase(app,'phase7')
-    next(w for w in app.checkbox if w.label=='BHCT — Ramp-Down - Displacement Fluid').check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
-        next(w for w in app.text_input if w.label==f'{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid').set_value(value).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
     next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
     snapshot=snapshot_lab_intake(app.session_state.to_dict(),'Displacement Fluid',app_source_sha='a'*40)
     assert snapshot.status=='CAPTURED_FOR_FUTURE_REVIEW'
@@ -3145,9 +3146,9 @@ def cfw128_b2b_reviewed_sources(bug01_reviewed_report_base):
     app=case.app(state);case.phase(app,'phase7')
     next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
     cement=app.session_state.to_dict()
-    next(w for w in app.checkbox if w.label=='BHCT — Ramp-Down - Displacement Fluid').check().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
-        next(w for w in app.text_input if w.label==f'{rpm} RPM - BHCT — Ramp-Down - Displacement Fluid').set_value(value).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
     next(b for b in app.button if b.label=='Confirm measured Mud lab results').click().run()
     mud=app.session_state.to_dict()
     result={}
@@ -9981,7 +9982,7 @@ def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeyp
         # export until review and complete Gel are restored.
         case.phase(app, 'phase7')
         gel = next(w for w in app.text_input
-                   if w.label == '10 Min Gel - BHCT — Ramp-Down - Displacement Fluid')
+                   if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 Min Gel')
         gel.set_value('').run()
         case.phase(app, 'phase10')
         assert next(b for b in app.button if b.label == 'Build Word Document').disabled

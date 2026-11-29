@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 6: fluid roles and the single well-level BHCT authority."""
 from copy import deepcopy
 from unittest.mock import patch
@@ -553,7 +554,7 @@ def test_scavenger_first_formulation_and_rheology_edits_survive_navigation_and_f
     case.phase(app, "phase5")
     next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Scavenger").set_value(3.25)
     case.phase(app, "phase7")
-    reading = next(w for w in app.text_input if w.label == "300 RPM - BHCT — Ramp-Down - Scavenger")
+    reading = next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_scavenger_bhct_down_300_') and w.label == '300 RPM')
     reading.set_value("170")
     case.phase(app, "phase1")
     assert app.session_state["cement_params"]["Scavenger"]["dead_vol"] == 3.25

@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Owner-approved 14C presentation and retained measured-source boundaries."""
 from copy import deepcopy
 from io import BytesIO
@@ -36,7 +37,7 @@ def test_original_cement_qc_controls_and_visual_order(cement):
                 '#### Thickening Time Test', '#### Compressive Strength Test']
     assert [x for x in titles if x in expected] == expected
     assert not any('Enter Time (HH:MM)' in w.label for w in app.text_input)
-    hours = [w for w in app.number_input if w.label == 'Surface Sample Hours - Main']
+    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
     sequence = list(app.tabs[0])
     thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening Time Test')
@@ -44,17 +45,19 @@ def test_original_cement_qc_controls_and_visual_order(cement):
     hours_position = next(i for i, w in enumerate(sequence) if getattr(w, 'key', None) == hours[0].key)
     assert thickening < hours_position < compressive
     assert all(w.label != 'IOD' for w in app.metric)
-    for label in ('Surface — Ramp-Down', 'BHCT — Ramp-Up', 'BHCT — Ramp-Down'):
-        selected = next(w for w in app.checkbox if w.label == label + ' - Main')
+    from rheology import RHEOLOGY_DATASETS
+    for dataset, label in RHEOLOGY_DATASETS:
+        selected = next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{dataset}_selected_') and w.label == f'{label}')
         if not selected.value:
             selected.check().run()
-        readings = [w for w in app.text_input if f'RPM - {label} - Main' in w.label]
+        readings = [w for w in app.text_input if w.key in {lab_widget_key(app, f'_rheo_main_{dataset}_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
         assert [w.label.split(' RPM')[0] for w in readings] == ['300', '200', '100', '60', '30', '6', '3']
     # The actual AppTest tree places RPM fields directly in their shared tab,
     # rather than inside the old seven horizontal columns.
     assert [tab.label for tab in app.tabs] == ["Main", "Displacement Fluid (Mud)"]
     for tab in app.tabs:
-        direct = [child for child in tab.children.values() if getattr(child, 'label', '').endswith('RPM - BHCT — Ramp-Down - Main')]
+        direct = [child for child in tab.children.values() if getattr(child, 'key', None) in {lab_widget_key(app, f'_rheo_main_bhct_down_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
+        assert [w.label for w in direct] == ([f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)] if tab.label == 'Main' else [])
         assert len(direct) == {"Main": 7, "Displacement Fluid (Mud)": 0}[tab.label]
     result = eng.validate_lab_rheology(cement['lab_qc_params']['Main'], 'Main')
     assert result['bhct_down']['iod'] is not None
@@ -116,7 +119,7 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
     legacy = app.session_state['lab_qc_params']['Main']['thickening_enter_time']
-    hours = next(w for w in app.number_input if w.label == 'Surface Sample Hours - Main')
+    hours = next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours')
     key = hours.key
     hours.set_value(None).run()
     assert next(w for w in app.button if w.label == 'Confirm measured lab results').disabled
@@ -128,7 +131,7 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     assert app.session_state['lab_qc_params']['Main']['surface_hardened_hours'] == 9.25
     restored = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(restored, 'phase7')
-    assert next(w for w in restored.number_input if w.label == 'Surface Sample Hours - Main').value == 9.25
+    assert next(w for w in restored.number_input if w.key == lab_widget_key(restored, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours').value == 9.25
     assert restored.session_state['lab_qc_params']['Main']['thickening_enter_time'] == legacy
     next(w for w in restored.button if w.label == 'Confirm measured lab results').click().run()
     assert eng.compute_phase_status(restored.session_state)['phase7']['level'] == 'ok'

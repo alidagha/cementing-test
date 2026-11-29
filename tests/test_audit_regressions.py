@@ -330,10 +330,10 @@ class AuditRegressions(unittest.TestCase):
             for fluid in ("Pre Flush", "Spacer Ahead", "Spacer Behind"):
                 app.session_state["lab_qc_params"][fluid] = {"rheology": valid_export_rheology_fixture()}
         self.phase(app, "phase7")
-        for label, value in (("Free Water Collected (45° angle) (ml) - Main", 0.0),
-                             ("Surface Sample Hours - Main", 8.0)):
-            next(w for w in app.number_input if w.label == label).set_value(value).run()
-        next(w for w in app.text_input if w.label == "70 Bc (HH:MM) - Main").set_value("03:30").run()
+        for prefix, label, value in (('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 0.0),
+                             ('_qc_surface_hours_in_main_', 'Surface Sample Hours', 8.0)):
+            keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value("03:30").run()
         confirmations = [b.key for b in app.button if b.label == "Confirm measured lab results"]
         for key in confirmations:
             app.button(key=key).click().run()
@@ -422,14 +422,14 @@ class AuditRegressions(unittest.TestCase):
                 self.assertTrue(row['selected'])
                 self.assertEqual(set(row['readings']), {'300', '200', '100', '60', '30', '6', '3'})
                 self.assertEqual((row['gel_10_sec'], row['gel_10_min']), ('8', '12'))
-                selected = next(w for w in app.checkbox if w.label == 'BHCT — Ramp-Down - ' + fluid)
+                selected = next(w for w in app.checkbox if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_selected_") and w.label == 'BHCT — Ramp-Down')
                 selected.uncheck().run()
                 self.phase(app, 'phase10')
                 self.assertTrue(next(b for b in app.button if b.label == 'Build Word Document').disabled)
                 self.assertNotIn('_compiled_doc_bytes', app.session_state)
                 self.assertEqual(app.session_state['centralizer_config']['aux_rheology'], legacy)
                 self.phase(app, 'phase7')
-                next(w for w in app.checkbox if w.label == 'BHCT — Ramp-Down - ' + fluid).check().run()
+                next(w for w in app.checkbox if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_selected_") and w.label == 'BHCT — Ramp-Down').check().run()
                 self.export(app)
 
     def test_additives_optional_fluids_and_saved_project_export(self):
@@ -1283,3 +1283,16 @@ class AuditRegressions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def lab_widget_key(app, prefix):
+    """Exact existing Phase-VII key suffix from this fixture's canonical load identity."""
+    return prefix + str(app.session_state.get("last_loaded_hash", "default_project"))
+
+
+def keyed_lab_widget(app, kind, prefix, label):
+    key = lab_widget_key(app, prefix)
+    matches = [w for w in getattr(app, kind) if w.key == key]
+    assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
+    assert matches[0].label == label
+    return matches[0]

@@ -1,3 +1,4 @@
+from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 5-1: CEMCADE Bingham and three independent Lab datasets."""
 from copy import deepcopy
 import test_audit_regressions as audit
@@ -10,7 +11,7 @@ def test_three_independent_selectors_exist():
     case.phase(app, 'phase7')
     labels = [w.label for w in app.checkbox]
     for label in ('Surface — Ramp-Down', 'BHCT — Ramp-Up', 'BHCT — Ramp-Down'):
-        assert f'{label} - Main' in labels
+        assert label in labels
 
 
 def test_old_project_without_rheology_is_not_export_ready():
@@ -136,24 +137,24 @@ def test_independent_selection_and_real_docx_direct_restore(selected):
 def test_first_edit_navigation_drafts_and_review_invalidation():
     case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"');case.phase(app,'phase7')
     # Restore this test's original reviewed Surface-only premise.
-    next(w for w in app.checkbox if w.label=='BHCT — Ramp-Down - Main').uncheck().run()
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').uncheck().run()
     next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
     # Existing reviewed Surface reading, edited on first attempt then immediate navigation.
     label='300 RPM - Surface — Ramp-Down - Main'
-    next(w for w in app.text_input if w.label==label).set_value('169')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').set_value('169')
     case.phase(app,'phase1');case.phase(app,'phase7')
-    assert next(w for w in app.text_input if w.label==label).value=='169'
+    assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     assert compute_phase_status(app.session_state)['phase7']['level']!='ok'
-    box=next(w for w in app.checkbox if w.label=='Surface — Ramp-Down - Main')
+    box=next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_surface_down_selected_') and w.label == 'Surface — Ramp-Down')
     box.uncheck().run();assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
-    next(w for w in app.checkbox if w.label=='Surface — Ramp-Down - Main').check().run()
-    assert next(w for w in app.text_input if w.label==label).value=='169'
+    next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_surface_down_selected_') and w.label == 'Surface — Ramp-Down').check().run()
+    assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     for key,name in RHEOLOGY_DATASETS[1:]:
-        next(w for w in app.checkbox if w.label==name+' - Main').check().run()
+        next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{key}_selected_') and w.label == f'{name}').check().run()
     assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
     assert len(app.session_state['lab_qc_params']['Main']['rheology'])==3
     saved=audit.round_trip(app.session_state.to_dict());restored=case.app(saved);case.phase(restored,'phase7')
-    assert next(w for w in restored.text_input if w.label==label).value=='169'
+    assert next(w for w in restored.text_input if w.key == lab_widget_key(restored, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     # Both BHCT dataset conditions consume the single canonical well temperature.
     case.phase(restored,'phase2_3')
     next(w for w in restored.number_input if w.label=='BHCT (degF)').set_value(155.0).run()
@@ -294,7 +295,7 @@ def test_review_fingerprints_each_real_rheology_source_field():
 
 def test_malformed_live_gel_is_controlled_and_blocks_confirmation():
     case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"')
-    next(w for w in app.text_input if w.label=='10 Sec Gel - Surface — Ramp-Down - Main').set_value('abc').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_gel_10_sec_') and w.label == '10 Sec Gel').set_value('abc').run()
     assert not app.exception
     assert any('finite numeric' in w.value for w in app.warning)
     assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
@@ -310,7 +311,7 @@ def test_checkbox_combinations_through_real_callbacks(selected):
     assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
     for key,label in RHEOLOGY_DATASETS:
         if key in selected:
-            next(w for w in app.checkbox if w.label==label+' - Main').check().run()
+            next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{key}_selected_') and w.label == f'{label}').check().run()
     assert {key for key,row in app.session_state['lab_qc_params']['Main']['rheology'].items()
             if row['selected']} == set(selected)
     assert len([m for m in app.metric if m.label=='PV (cP)'])==len(selected)
