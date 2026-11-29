@@ -1,3 +1,4 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Gate A2: finished-Spacer cup, shared measured rheology and review lifecycle."""
 from copy import deepcopy
@@ -377,7 +378,7 @@ def test_mode_and_inventory_ui_changes_rebuild_current_cup_with_metadata():
     manual = deepcopy(app.session_state["lab_qc_params"]["Spacer"]["rheology"])
     edit_lot_with_navigation(app, 0, "Water retained")
     CASE.phase(app, "phase6")
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(1.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(1.)
     CASE.phase(app, "phase7")
     grid_d = app.session_state["lab_grid_dfs"]["Spacer"].copy()
     assert grid_d.iloc[0]["Lot No"] == "Water retained"

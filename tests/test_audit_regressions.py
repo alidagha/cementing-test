@@ -158,7 +158,7 @@ BATCH1_JOBS = ('CSG 9 5/8"', 'CMT PLUG', 'CMT SQUEEZE', 'LNR 7"', 'TIE BACK LNR 
 def configure_standalone_spacer(app, mode="Limestone", dead_vol=0.):
     """Enter a current A1 formulation through its real Phase-VI controls."""
     next(w for w in app.selectbox if w.label == "Weighting Agent Mode").set_value(mode).run()
-    next(w for w in app.number_input if w.label == "Dead Volume (bbl) - Spacer").set_value(dead_vol).run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(dead_vol).run()
     assert not app.exception, [e.message for e in app.exception]
 
 
@@ -309,9 +309,9 @@ class AuditRegressions(unittest.TestCase):
             ])}
         self.phase(app, "phase5")
         # This existing export fixture uses an explicitly measured SG 3.20.
-        next(w for w in app.number_input if w.label == "Cement SG - Main").set_value(3.20).run()
-        next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Main").set_value(31.0).run()
-        next(w for w in app.selectbox if w.label == "Top of cement - Main").set_value("Surface").run()
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_sg_main_') + '_', 'Cement SG', prefix=True).set_value(3.20).run()
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(31.0).run()
+        presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False).set_value("Surface").run()
         if optional_fluids:
             app.session_state["spacer_dfs"] = {s: pd.DataFrame([
                 {"Chemical": "Spacer", "User Input (% or gal)": 1.0, "Weighting Agent Type": "-"},
@@ -877,21 +877,21 @@ class AuditRegressions(unittest.TestCase):
         app = self.app(project)
         self.phase(app, "phase5")
         # Keep this placement fixture's already-reviewed measured Cement SG.
-        next(w for w in app.number_input if w.label == "Cement SG - Main").set_value(3.20).run()
-        next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Main").set_value(31.0).run()
-        mode = next(w for w in app.selectbox if w.label == "Top of cement - Main")
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_sg_main_') + '_', 'Cement SG', prefix=True).set_value(3.20).run()
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(31.0).run()
+        mode = presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False)
         self.assertEqual(mode.value, "Not entered")
         self.assertIsNone(app.session_state["cement_params"]["Main"]["top_depth"])
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
         mode.set_value("Depth (m MD)").run()
         self.healthy(app)
-        depth = next(w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main")
+        depth = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
         self.assertIsNone(depth.value)
         self.assertFalse(any(w.label.startswith("Correct Top depth") for w in app.text_input))
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
         self.export(app)
         self.phase(app, "phase5")
-        next(w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main").set_value(2100.0)
+        presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).set_value(2100.0)
         app.radio(key="_app_mode_key").set_value("phase10").run()
         self.assertEqual(app.session_state["cement_params"]["Main"]["top_depth"], 2100.0)
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
@@ -986,7 +986,7 @@ class AuditRegressions(unittest.TestCase):
                 else:
                     self.assert_export_blocked(app)
                 self.phase(app, "phase5")
-                mode = next(w for w in app.selectbox if w.label == "Top of cement - Main")
+                mode = presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False)
                 self.assertEqual(mode.value, "Not entered")
                 mode.set_value("Depth (m MD)").run()
                 next(w for w in app.number_input if w.label.startswith("Top of cement depth")).set_value(2100.0).run()
@@ -1178,8 +1178,8 @@ class AuditRegressions(unittest.TestCase):
             with self.subTest(job=job):
                 app = self.configured_app(job, optional_fluids=True, include_standalone_spacer=False)
                 self.phase(app, "phase5")
-                next(w for w in app.selectbox if w.label == "Top of cement - Main").set_value("Depth (m MD)").run()
-                next(w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main").set_value(1000.0).run()
+                presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False).set_value("Depth (m MD)").run()
+                presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).set_value(1000.0).run()
                 self.export(app, build_timeout=120)
                 doc = Document(BytesIO(app.session_state["_compiled_doc_bytes"]))
                 slurry = next(t for t in doc.tables if t.rows[0].cells[0].text == "Main Cement Slurry Data")
@@ -1296,3 +1296,19 @@ def keyed_lab_widget(app, kind, prefix, label):
     assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
     assert matches[0].label == label
     return matches[0]
+
+
+def presentation_widget(app, kind, key, label, *, prefix=False):
+    matches = [w for w in getattr(app, kind) if
+               ((w.key or "").startswith(key) if prefix else w.key == key)]
+    assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
+    assert matches[0].label == label
+    return matches[0]
+
+
+def phase5_owner_key(app, slurry, role):
+    from phase_5_cement import get_slurry_key
+    from project_state import fingerprint
+    owner = get_slurry_key(slurry, "slurry")
+    job = fingerprint(app.session_state.get("job_type"))[:10]
+    return f"_{role}_{owner}_{job}_{app.session_state.get('last_loaded_hash', 'default_project')}"

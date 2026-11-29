@@ -615,6 +615,62 @@ TYPO02A_PARENT_SHA256 = '5c3fbc4d63cf3017c2daecd1a4d5b268a150984134ce99cb76adeed
 TYPO02A_LABEL_PAIRS = ((b'                f"Surface Sample Hours - {slurry}",\n', b'                "Surface Sample Hours",\n'), (b'            columns[i % 3].number_input(f"{label} - {slurry}", value=None, key=key,\n', b'            columns[i % 3].number_input(label, value=None, key=key,\n'), (b'            columns[i % 3].text_input(f"{label} (HH:MM) - {slurry}", key=key,\n', b'            columns[i % 3].text_input(f"{label} (HH:MM)", key=key,\n'), (b'        st.checkbox(f"{title} - {slurry}", key=key, on_change=_commit_compressive,\n', b'        st.checkbox(title, key=key, on_change=_commit_compressive,\n'), (b'            column.number_input(f"{label} - {slurry}", value=None, key=key, format="%.17g",\n', b'            column.number_input(label, value=None, key=key, format="%.17g",\n'), (b'        st.checkbox(f"{label} - {slurry}", key=key, on_change=_commit_rheology,\n', b'        st.checkbox(label, key=key, on_change=_commit_rheology,\n'), (b'            st.text_input(f"{rpm} RPM - {label} - {slurry}", key=key,\n', b'            st.text_input(f"{rpm} RPM", key=key,\n'), (b'            column.text_input(f"{gel_label} - {label} - {slurry}", key=key,\n', b'            column.text_input(gel_label, key=key,\n'), (b'    st.checkbox("BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=selected_key,\n', b'    st.checkbox("BHCT \xe2\x80\x94 Ramp-Down", key=selected_key,\n'), (b'            st.text_input(f"{rpm} RPM - BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=key)\n', b'            st.text_input(f"{rpm} RPM", key=key)\n'), (b'            column.text_input(f"{label} - BHCT \xe2\x80\x94 Ramp-Down - Displacement Fluid", key=key,\n', b'            column.text_input(label, key=key,\n'), (b'                        f"Filtrate @ 30 min (ml) - {slurry}",\n', b'                        "Filtrate @ 30 min (ml)",\n'), (b'                        f"Free Water Collected (90\xc2\xb0 angle) (ml) - {slurry}",\n', b'                        "Free Water Collected (90\xc2\xb0 angle) (ml)",\n'), (b'                        f"Free Water Collected (45\xc2\xb0 angle) (ml) - {slurry}",\n', b'                        "Free Water Collected (45\xc2\xb0 angle) (ml)",\n'))
 
 
+# TYPO-02B: exact22 local display sites before all existing protected layers.
+TYPO02B_PARENT_PINS = {'phase_4_fluids.py': '32086af28785ec9e96367171f043d715a98cdb6096e49e0ba0b8f2d5cb092060', 'phase_5_cement.py': '2ed3cee8fcdbe89ae1a1e16a0a82ec4ee3dcbd6f94ed4605a53a1580f5bcfcc9', 'phase_6_spacer.py': '21c892c12c2d81e372d887f73ee9b9e2228e4dd894090cf7955cb4eb82c51351'}
+TYPO02B_DISPLAY_PAIRS = {'phase_4_fluids.py': ((b'st.selectbox("Material Name - Pre Flush", options, key=choice_key,\n                 on_change=_commit_preflush_name, args=(choice_key, True))', b'st.selectbox("Material Name", options, key=choice_key,\n                 on_change=_commit_preflush_name, args=(choice_key, True))'), (b'st.text_input("Custom Material Name - Pre Flush", key=text_key,\n                      on_change=_commit_preflush_name, args=(text_key,))', b'st.text_input("Custom Material Name", key=text_key,\n                      on_change=_commit_preflush_name, args=(text_key,))'), (b'st.text_input(\n                f"Material Name - {fluid}",\n                help="Descriptive fluid name shown in the \'Name\' column (e.g. \'Cement Slurry\', \'Salt Saturated Water\', \'Mud\').",\n                key=f"matname_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "material_name", f"matname_{fluid}")\n            )', b'st.text_input(\n                "Material Name",\n                help="Descriptive fluid name shown in the \'Name\' column (e.g. \'Cement Slurry\', \'Salt Saturated Water\', \'Mud\').",\n                key=f"matname_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "material_name", f"matname_{fluid}")\n            )'), (b'st.number_input(\n                f"Volume (bbl) - {fluid}",\n                min_value=0.0,\n                step=1.0,\n                value=float(p.get("volume", 0.0)),\n                key=f"vol_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "volume", f"vol_{fluid}")\n            )', b'st.number_input(\n                "Volume (bbl)",\n                min_value=0.0,\n                step=1.0,\n                value=float(p.get("volume", 0.0)),\n                key=f"vol_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "volume", f"vol_{fluid}")\n            )'), (b'st.text_input(\n                    f"Density (pcf) - {fluid}",\n                    value=disp_density_text if _mud_density_set else "Not set in Phase II & III",\n                    disabled=True,\n                    help=(f"Dynamic reference to Phase II (Effective: {disp_effective_density:.2f} pcf)"\n                          if _mud_density_set\n                          else "Dynamic reference to Phase II \xe2\x80\x94 set Mud Weight there first."),\n                    key="den_disp_live"\n                )', b'st.text_input(\n                    "Density (pcf)",\n                    value=disp_density_text if _mud_density_set else "Not set in Phase II & III",\n                    disabled=True,\n                    help=(f"Dynamic reference to Phase II (Effective: {disp_effective_density:.2f} pcf)"\n                          if _mud_density_set\n                          else "Dynamic reference to Phase II \xe2\x80\x94 set Mud Weight there first."),\n                    key="den_disp_live"\n                )'), (b'st.text_input(\n                    f"Density (pcf) - {fluid}",\n                    value=disp_density_text,\n                    help=("Enter a single density between 51 and 54 pcf; ranges are not accepted."\n                          if fluid == "Diesel" else "Enter one positive finite density in pcf; ranges are not accepted."\n                          if fluid == "Spacer" else "Enter density in pcf (e.g. 118.0 or range 115-118)"),\n                    key=f"den_{fluid}",\n                    on_change=_commit_fluid_widget,\n                    args=(fluid, "density", f"den_{fluid}")\n                )', b'st.text_input(\n                    "Density (pcf)",\n                    value=disp_density_text,\n                    help=("Enter a single density between 51 and 54 pcf; ranges are not accepted."\n                          if fluid == "Diesel" else "Enter one positive finite density in pcf; ranges are not accepted."\n                          if fluid == "Spacer" else "Enter density in pcf (e.g. 118.0 or range 115-118)"),\n                    key=f"den_{fluid}",\n                    on_change=_commit_fluid_widget,\n                    args=(fluid, "density", f"den_{fluid}")\n                )'), (b'st.text_input(\n                f"Rate (bpm) - {fluid}",\n                value=str(p.get("pump_rate", "")),\n                help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",\n                key=f"rate_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "pump_rate", f"rate_{fluid}")\n            )', b'st.text_input(\n                "Rate (bpm)",\n                value=str(p.get("pump_rate", "")),\n                help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",\n                key=f"rate_{fluid}",\n                on_change=_commit_fluid_widget,\n                args=(fluid, "pump_rate", f"rate_{fluid}")\n            )')), 'phase_5_cement.py': ((b'st.selectbox(\n                    f"Base Cement - {slurry}",\n                    options=cement_options,\n                    index=cement_idx,\n                    key=cemb_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "base_cement", cemb_key)\n                )', b'st.selectbox(\n                    "Base Cement",\n                    options=cement_options,\n                    index=cement_idx,\n                    key=cemb_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "base_cement", cemb_key)\n                )'), (b'st.number_input(\n                    f"Cement SG - {slurry}",\n                    min_value=2.5,\n                    max_value=3.5,\n                    step=0.01,\n                    value=float(p.get("cmt_sg", 3.20)),\n                    format="%.2f",\n                    key=sg_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "cmt_sg", sg_key),\n                    help=f"Specific Gravity of base dry cement. Reference: {sg_ref_text}."\n                )', b'st.number_input(\n                    "Cement SG",\n                    min_value=2.5,\n                    max_value=3.5,\n                    step=0.01,\n                    value=float(p.get("cmt_sg", 3.20)),\n                    format="%.2f",\n                    key=sg_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "cmt_sg", sg_key),\n                    help=f"Specific Gravity of base dry cement. Reference: {sg_ref_text}."\n                )'), (b'st.selectbox(\n                    f"Mixing Tank - {slurry}",\n                    options=job_tank_options,\n                    index=tank_idx,\n                    key=tank_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "tank_name", tank_key)\n                )', b'st.selectbox(\n                    "Mixing Tank",\n                    options=job_tank_options,\n                    index=tank_idx,\n                    key=tank_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "tank_name", tank_key)\n                )'), (b'st.number_input(\n                    f"Dead Vol (bbl) - {slurry}",\n                    min_value=0.0,\n                    step=1.0,\n                    value=None,\n                    key=dv_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "dead_vol", dv_key),\n                    help="Unpumpable liquid volume retained in the mixing tank."\n                )', b'st.number_input(\n                    "Dead Volume (bbl)",\n                    min_value=0.0,\n                    step=1.0,\n                    value=None,\n                    key=dv_key,\n                    on_change=_commit_cement_param,\n                    args=(slurry, "dead_vol", dv_key),\n                    help="Unpumpable liquid volume retained in the mixing tank."\n                )'), (b'st.selectbox("Stage count - Main", choices, index=None,\n                                     key=stage_key, on_change=_commit_ct_stage_count, args=(stage_key,))', b'st.selectbox("Stage count", choices, index=None,\n                                     key=stage_key, on_change=_commit_ct_stage_count, args=(stage_key,))'), (b'st.number_input(f"Word Bottom override (m MD) - {slurry}", min_value=0.0,\n                                    value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,\n                                    on_change=_commit_cement_param,\n                                    args=(slurry, "report_bottom_depth", bottom_key),\n                                    help="Leave blank to use calculated placement; zero means Surface.")', b'st.number_input("Word Bottom override (m MD)", min_value=0.0,\n                                    value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,\n                                    on_change=_commit_cement_param,\n                                    args=(slurry, "report_bottom_depth", bottom_key),\n                                    help="Leave blank to use calculated placement; zero means Surface.")'), (b'st.selectbox(f"Top of cement - {slurry}", top_options,\n                                             index=top_options.index(top_mode), key=mode_key,\n                                             on_change=_commit_cement_param,\n                                             args=(slurry, "top_mode", mode_key))', b'st.selectbox("Top of cement", top_options,\n                                             index=top_options.index(top_mode), key=mode_key,\n                                             on_change=_commit_cement_param,\n                                             args=(slurry, "top_mode", mode_key))'), (b'st.number_input(\n                        f"Top of cement depth (m MD) - {slurry}",\n                        min_value=0.0, step=1.0, value=float(initial_depth) if initial_depth is not None else None,\n                        key=topd_key,\n                        on_change=_commit_cement_param,\n                        args=(slurry, "top_depth", topd_key),\n                        help="0 means the depth has not yet been entered."\n                    )', b'st.number_input(\n                        "Top of cement depth (m MD)",\n                        min_value=0.0, step=1.0, value=float(initial_depth) if initial_depth is not None else None,\n                        key=topd_key,\n                        on_change=_commit_cement_param,\n                        args=(slurry, "top_depth", topd_key),\n                        help="0 means the depth has not yet been entered."\n                    )'), (b'st.text_input(f"Custom {field} - {slurry} row {idx + 1}", key=key,\n                                      on_change=_commit_custom_identity,\n                                      args=(slurry, idx, field, key, revision_key))', b'st.text_input(f"Custom {field} \xe2\x80\x94 row {idx + 1}", key=key,\n                                      on_change=_commit_custom_identity,\n                                      args=(slurry, idx, field, key, revision_key))'), (b'st.info(f"Enter Dead Vol (bbl) - {slurry} to calculate the cement program; enter 0 if none.")', b'st.info(f"Enter Dead Volume (bbl) for {slurry} to calculate the cement program; enter 0 if none.")'), (b'st.markdown(f"##### 1. {slurry} Cement Slurry Blend Data (Bulk & Dry Powders)")', b'st.markdown("##### 1. Blend Data (Bulk & Dry Powders)")'), (b'st.markdown(f"##### 2. {slurry} Cement Slurry Additives Data (Mix Water Solution)")', b'st.markdown("##### 2. Additives Data (Mix Water Solution)")')), 'phase_6_spacer.py': ((b'st.selectbox(\n            "Pre-flush Fluid Type",\n            options=pf_types,\n            index=type_idx,\n            key=f"_pf_type_select_{load_sig}",\n            on_change=_commit_preflush_param,\n            args=("type", f"_pf_type_select_{load_sig}")\n        )', b'st.selectbox(\n            "Fluid Type",\n            options=pf_types,\n            index=type_idx,\n            key=f"_pf_type_select_{load_sig}",\n            on_change=_commit_preflush_param,\n            args=("type", f"_pf_type_select_{load_sig}")\n        )'), (b'("tank_name", "Mixing Tank - Spacer")', b'("tank_name", "Mixing Tank")'), (b'("dead_vol", "Dead Volume (bbl) - Spacer")', b'("dead_vol", "Dead Volume (bbl)")'))}
+
+
+def before_typo02b_display(source, filename):
+    pairs = TYPO02B_DISPLAY_PAIRS.get(filename, ())
+    if not any(after in source for before, after in pairs):
+        return source
+    for before, after in pairs:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == TYPO02B_PARENT_PINS[filename]
+    return source
+
+
+def assert_typo02b_current_display(source, filename):
+    for before, after in TYPO02B_DISPLAY_PAIRS[filename]:
+        assert source.count(after) == 1 and source.count(before) == 0
+    return before_typo02b_display(source, filename)
+
+
+@pytest.mark.parametrize("filename", tuple(TYPO02B_PARENT_PINS))
+def test_typo02b_strict_current_restores_immutable_parent_and_call_structure(filename):
+    import ast
+    source=Path(filename).read_bytes()
+    original=subprocess.check_output(["git","show","dc7502cebba2e4f1b53f2146acfbfb0b06f5e097:"+filename])
+    assert assert_typo02b_current_display(source, filename)==original
+    assert hashlib.sha256(original).hexdigest()==TYPO02B_PARENT_PINS[filename]
+    old,new=ast.parse(original),ast.parse(source)
+    calls_a=[n for n in ast.walk(old) if isinstance(n,ast.Call)]
+    calls_b=[n for n in ast.walk(new) if isinstance(n,ast.Call)]
+    assert len(calls_a)==len(calls_b)
+    changed=0
+    for a,b in zip(calls_a,calls_b):
+        if ast.dump(a)!=ast.dump(b):
+            assert a.args and b.args
+            b.args[0]=a.args[0];assert ast.dump(a)==ast.dump(b);changed+=1
+    if filename=="phase_6_spacer.py":
+        for key in ("tank_name","dead_vol"):
+            a=next(n for n in ast.walk(old) if isinstance(n,ast.Tuple) and len(n.elts)==2 and isinstance(n.elts[0],ast.Constant) and n.elts[0].value==key and isinstance(n.elts[1],ast.Constant) and n.elts[1].value.endswith(" - Spacer"))
+            b=next(n for n in ast.walk(new) if isinstance(n,ast.Tuple) and len(n.elts)==2 and isinstance(n.elts[0],ast.Constant) and n.elts[0].value==key and isinstance(n.elts[1],ast.Constant) and n.elts[1].value==a.elts[1].value.removesuffix(" - Spacer"))
+            b.elts[1]=a.elts[1];changed+=1
+    assert changed=={"phase_4_fluids.py":7,"phase_5_cement.py":12,"phase_6_spacer.py":3}[filename]
+    assert ast.dump(old)==ast.dump(new)
+
+
+@pytest.mark.parametrize("filename,index",[(f,i) for f,ps in TYPO02B_DISPLAY_PAIRS.items() for i in range(len(ps))])
+def test_typo02b_each_site_rejects_changed_missing_duplicate_relocated_and_extra(filename,index):
+    source=Path(filename).read_bytes();before,after=TYPO02B_DISPLAY_PAIRS[filename][index]
+    for bad in (source.replace(after,b"!"+after[1:],1),source.replace(after,before,1),source+after,source.replace(after,b"",1)+after,source+b"\n# unauthorized\n"):
+        assert bad!=source
+        with pytest.raises(AssertionError):assert_typo02b_current_display(bad, filename)
+    with pytest.raises(AssertionError):assert_typo02b_current_display(before_typo02b_display(source,filename),filename)
+
+
 def before_typo02a_display(source, filename="phase_7_lab.py"):
     if filename != "phase_7_lab.py" or not any(after in source for before, after in TYPO02A_LABEL_PAIRS):
         return source
@@ -695,6 +751,7 @@ def test_typo02ar_repair_inverse_restores_fixed_git_parent():
 
 
 def before_typo01a_display(source, filename):
+    source = before_typo02b_display(source, filename)
     source = before_typo02ar_repair(before_typo02a_display(source, filename), filename)
     pairs = TYPO01A_DISPLAY_PAIRS.get(filename, ())
     # Genuine historical inputs contain none of the new fragments. Their older
@@ -718,7 +775,7 @@ def assert_typo01a_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO01A_MAIN_PINS))
 def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filename):
     import ast
-    current = before_typo02ar_repair(before_typo02a_display(Path(filename).read_bytes(), filename), filename)
+    current = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(Path(filename).read_bytes(), filename), filename), filename)
     original = subprocess.check_output(["git", "show", "eb907a8b5f777a8b9af1d0a09cfd8dc83dafe977:" + filename])
     assert_typo01a_current_display(current, filename)
     assert before_typo01a_display(current, filename) == original
@@ -729,7 +786,7 @@ def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filenam
 @pytest.mark.parametrize("filename,fragment", [(f, i) for f, pairs in TYPO01A_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
 def test_typo01a_current_inverse_rejects_unapproved_mutations(filename, fragment, mutation):
-    source = before_typo02ar_repair(before_typo02a_display(Path(filename).read_bytes(), filename), filename)
+    source = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(Path(filename).read_bytes(), filename), filename), filename)
     before, after = TYPO01A_DISPLAY_PAIRS[filename][fragment]
     bad = {
         "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),
@@ -751,6 +808,7 @@ TYPO01BR_NEW = b'    if recipe["inventory"]:\n        inventory_headers = {\n   
 
 
 def before_typo01br_display(source, filename):
+    source = before_typo02b_display(source, filename)
     if filename == "phase_6_spacer.py" and TYPO01BR_NEW in source:
         assert source.count(TYPO01BR_NEW) == 1 and source.count(TYPO01BR_OLD) == 0
         source = source.replace(TYPO01BR_NEW, TYPO01BR_OLD, 1)
@@ -759,12 +817,13 @@ def before_typo01br_display(source, filename):
 
 
 def assert_typo01br_current_display(source):
+    source = before_typo02b_display(source, "phase_6_spacer.py")
     assert source.count(TYPO01BR_NEW) == 1 and source.count(TYPO01BR_OLD) == 0
     return before_typo01br_display(source, "phase_6_spacer.py")
 
 
 def test_typo01br_exact_inverse_retains_fixed_parent_and_original_ui03_pins():
-    current = Path("phase_6_spacer.py").read_bytes()
+    current = before_typo02b_display(Path("phase_6_spacer.py").read_bytes(), "phase_6_spacer.py")
     parent = subprocess.check_output(["git", "show", "865fca117dbfb57e00101c68c66fdfaa512d0d66:phase_6_spacer.py"])
     assert assert_typo01br_current_display(current) == parent
     assert hashlib.sha256(parent).hexdigest() == TYPO01BR_PARENT_SHA256
@@ -774,7 +833,7 @@ def test_typo01br_exact_inverse_retains_fixed_parent_and_original_ui03_pins():
 
 @pytest.mark.parametrize("mutation", ["alias", "value", "condition", "missing", "duplicate", "relocated", "extra", "call"])
 def test_typo01br_current_source_rejects_nonapproved_changes(mutation):
-    source = Path("phase_6_spacer.py").read_bytes()
+    source = before_typo02b_display(Path("phase_6_spacer.py").read_bytes(), "phase_6_spacer.py")
     bad = {
         "alias": source.replace(b'Available (lb)', b'Available (kg)', 1),
         "value": source.replace(b'round_half_up(value, 1)', b'round_half_up(value, 2)', 1),
@@ -791,6 +850,7 @@ def test_typo01br_current_source_rejects_nonapproved_changes(mutation):
 
 
 def ui03_original_display_source(source, filename="phase_5_cement.py"):
+    source = before_typo02b_display(source, filename)
     source = before_typo01a_display(before_typo01br_display(source, filename), filename)
     reference = UI03_DISPLAY_PINS[filename]
     if hashlib.sha256(source).hexdigest() == reference:
@@ -804,7 +864,7 @@ def ui03_original_display_source(source, filename="phase_5_cement.py"):
 
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
-    current = before_typo01a_display(before_typo01br_display(Path(filename).read_bytes(), filename), filename)
+    current = before_typo01a_display(before_typo01br_display(before_typo02b_display(Path(filename).read_bytes(), filename), filename), filename)
     baseline = subprocess.check_output(["git", "show", "84227d6da2b6e36a3ff8bbac785b127577b401e2:" + filename])
     for old, new in UI03_DISPLAY_PAIRS[filename]:
         assert current.count(new) == 1 and current.count(old) == 0
@@ -815,7 +875,7 @@ def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
 def test_ui03_inverse_rejects_nonapproved_changes(filename, mutation):
-    source = Path(filename).read_bytes()
+    source = before_typo02b_display(Path(filename).read_bytes(), filename)
     old, new = UI03_DISPLAY_PAIRS[filename][0]
     modified = {
         "text": source.replace(new, new.replace(b" ", b"  ", 1), 1),

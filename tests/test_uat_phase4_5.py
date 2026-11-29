@@ -1,4 +1,5 @@
 """Manual UAT Round 1: scoped density defaults, Main dead volume and pump note."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 import json
@@ -88,16 +89,16 @@ class Phase45UAT(unittest.TestCase):
             app.checkbox(key="chk_fluid_" + name).check().run()
         self.phase(app, "phase5")
         for name in ("Lead", "Tail"):
-            next(w for w in app.number_input if w.label == "Dead Vol (bbl) - " + name).set_value(31.0).run()
-        values = {w.label: w.value for w in app.number_input}
-        self.assertIsNone(values["Dead Vol (bbl) - Main"])
+            presentation_widget(app, 'number_input', lab_widget_key(app, f"_dv_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_"), 'Dead Volume (bbl)', prefix=False).set_value(31.0).run()
+        values = {name: presentation_widget(app, "number_input", lab_widget_key(app, "_dv_" + name.lower() + "_"), "Dead Volume (bbl)").value for name in ("Main", "Lead", "Tail")}
+        self.assertIsNone(values["Main"])
         for name in ("Lead", "Tail"):
-            self.assertEqual(values["Dead Vol (bbl) - " + name], 31.0)
+            self.assertEqual(values[name], 31.0)
         project = audit.round_trip(app.session_state.to_dict())
         project["cement_params"]["Main"].pop("dead_vol")
         app = self.app(project)
         self.phase(app, "phase5")
-        self.assertIsNone(next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Main").value)
+        self.assertIsNone(presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).value)
         self.assertFalse(any("saved or calculated values" in e.value for e in app.error))
 
     def test_main_dead_volume_first_entry_and_restored_numeric_values(self):
@@ -105,12 +106,12 @@ class Phase45UAT(unittest.TestCase):
         self.phase(app, "phase4")
         app.checkbox(key="chk_fluid_Main").check().run()
         self.phase(app, "phase5")
-        next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Main").set_value(20.0)
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(20.0)
         self.phase(app, "phase1")
         self.phase(app, "phase5")
         self.assertEqual(app.session_state["cement_params"]["Main"]["dead_vol"], 20.0)
         saved = audit.round_trip(app.session_state.to_dict())
-        next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Main").set_value(None).run()
+        presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(None).run()
         self.phase(app, "phase1")
         self.phase(app, "phase5")
         self.assertIsNone(app.session_state["cement_params"]["Main"]["dead_vol"])
@@ -120,7 +121,7 @@ class Phase45UAT(unittest.TestCase):
                 project["cement_params"]["Main"]["dead_vol"] = value
                 restored = self.app(audit.round_trip(project))
                 self.phase(restored, "phase5")
-                self.assertEqual(next(w for w in restored.number_input if w.label == "Dead Vol (bbl) - Main").value, value)
+                self.assertEqual(presentation_widget(restored, 'number_input', lab_widget_key(restored, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).value, value)
                 self.phase(restored, "phase1")
                 self.phase(restored, "phase5")
                 self.assertEqual(audit.round_trip(restored.session_state.to_dict())["cement_params"]["Main"]["dead_vol"], value)

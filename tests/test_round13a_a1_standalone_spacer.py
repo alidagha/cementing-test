@@ -1,4 +1,5 @@
 """Gate A1: fixed-20°C balances, input ownership and unfinished-export safety."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from decimal import Decimal, localcontext
 from unittest.mock import patch
@@ -236,8 +237,8 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     s["fluids_config"]["params"]["Spacer"]["density"] = str(density)
     app = CASE.app(s)
     CASE.phase(app, "phase6")
-    widget(app, "selectbox", "Mixing Tank - Spacer").set_value("Cement Unit Tanks").run()
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(2.)
+    presentation_widget(app, 'selectbox', lab_widget_key(app, '_standalone_spacer_tank_name_'), 'Mixing Tank', prefix=False).set_value("Cement Unit Tanks").run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(2.)
     widget(app, "button", "Prepare project download").click().run()
     assert offered
     raw = offered[-1]["data"].encode()
@@ -249,7 +250,7 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     restored = restore_project(raw)
     CASE.phase(restored, "phase6")
     assert sp.formulation_from_state(restored.session_state) == expected
-    assert widget(restored, "number_input", "Dead Volume (bbl) - Spacer").value == 2.
+    assert presentation_widget(restored, 'number_input', lab_widget_key(restored, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value == 2.
     assert list(restored.table[0].value.columns) == sp.FIELD_COLUMNS
     if mode == "Limestone + Barite":
         stocks = {k: decoded[sp.CONFIG_KEY][k] for k in ("limestone_available_lb", "barite_available_lb")}
@@ -327,7 +328,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert len(app.get("data_editor")) == 0
     assert any("18.4 bbl" in note.value for note in app.info)
     app.session_state["_compiled_doc_bytes"] = b"old"
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(6.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(6.)
     CASE.phase(app, "phase1")  # last edit commits in callback before phase disposal
     assert app.session_state[sp.CONFIG_KEY]["dead_vol"] == 6.
     assert "_compiled_doc_bytes" not in app.session_state
@@ -393,9 +394,9 @@ def test_incomplete_draft_readiness_restore_and_no_legacy_recipe_authority():
     app = CASE.app(restored)
     CASE.phase(app, "phase6")
     assert widget(app, "selectbox", "Weighting Agent Mode").value is None
-    assert widget(app, "number_input", "Dead Volume (bbl) - Spacer").value is None
+    assert presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value is None
     widget(app, "selectbox", "Weighting Agent Mode").set_value("Barite").run()
-    widget(app, "number_input", "Dead Volume (bbl) - Spacer").set_value(0.).run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(0.).run()
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] == "ok"
 
 

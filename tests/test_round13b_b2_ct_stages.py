@@ -1,4 +1,5 @@
 """CT stages are report projections; cement and pumping remain single batches."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from decimal import Decimal, localcontext
 from fractions import Fraction
@@ -170,8 +171,9 @@ def test_valid_choice_roundtrip_and_project_isolation():
 
 
 def selector(app):
-    found = [w for w in app.selectbox if w.label == 'Stage count - Main']
+    found = [w for w in app.selectbox if (w.key or '').startswith('_ct_stage_count_')]
     assert len(found) == 1, 'CT Main stage selector is missing'
+    assert found[0].label == 'Stage count'
     return found[0]
 
 
@@ -197,7 +199,7 @@ def test_live_selector_navigation_thresholds_restore_and_job_switch():
     assert '8 + 8 + 8.1' in restored.session_state['cement_note_Main']
     CASE.phase(restored,'phase4'); restored.number_input(key='vol_Main').set_value(12.).run()
     CASE.phase(restored,'phase5')
-    assert not any(w.label == 'Stage count - Main' for w in restored.selectbox)
+    assert not any((w.key or '').startswith('_ct_stage_count_') for w in restored.selectbox)
     assert 'ct_stage_config' not in restored.session_state
     CASE.phase(restored,'phase4'); restored.number_input(key='vol_Main').set_value(20.).run()
     CASE.phase(restored,'phase5'); assert selector(restored).value is None
@@ -205,7 +207,7 @@ def test_live_selector_navigation_thresholds_restore_and_job_switch():
     CASE.phase(restored,'phase1'); restored.selectbox(key='_w_job_type').set_value('CMT PLUG').run()
     assert 'ct_stage_config' not in restored.session_state
     CASE.phase(restored,'phase5')
-    assert not any(w.label == 'Stage count - Main' for w in restored.selectbox)
+    assert not any((w.key or '').startswith('_ct_stage_count_') for w in restored.selectbox)
     CASE.phase(restored,'phase1'); restored.selectbox(key='_w_job_type').set_value(db.CT_JOB).run()
     CASE.phase(restored,'phase5'); assert selector(restored).value is None
 
@@ -214,7 +216,7 @@ def test_live_selector_navigation_thresholds_restore_and_job_switch():
 def test_ui_capacity_and_single_stage_controls(volume,count):
     app = CASE.app(state(volume,count)); CASE.phase(app,'phase5')
     if volume <= 12:
-        assert not any(w.label == 'Stage count - Main' for w in app.selectbox)
+        assert not any((w.key or '').startswith('_ct_stage_count_') for w in app.selectbox)
         assert eng.compute_phase_status(app.session_state)['phase5']['level'] == 'ok'
     else:
         assert eng.compute_phase_status(app.session_state)['phase5']['level'] != 'ok'
@@ -368,6 +370,8 @@ def test_selector_threshold_uses_canonical_main_not_restored_derived_cache(canon
     s = state(canonical)
     s['fluid_data']['Main']['volume'] = cached
     app = CASE.app(audit.round_trip(s)); CASE.phase(app,'phase5')
-    controls = [w for w in app.selectbox if w.label == 'Stage count - Main']
+    controls = [w for w in app.selectbox if (w.key or '').startswith('_ct_stage_count_')]
     assert len(controls) == (1 if canonical > 12 else 0)
-    if controls: assert controls[0].value is None
+    if controls:
+        assert controls[0].label == 'Stage count'
+        assert controls[0].value is None

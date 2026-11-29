@@ -1,4 +1,5 @@
 """Round 13B B1: exact CT job, one measured depth and blocked report boundary."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from unittest.mock import patch
 import pandas as pd
@@ -225,7 +226,7 @@ def test_live_navigation_main_toc_and_save_restore():
     assert {w.label for w in app.checkbox} >= {"Main", "Pre Flush", "Spacer Ahead"}
     assert not {w.label for w in app.checkbox} & {"Lead", "Lead #1", "Lead #2", "Tail", "Scavenger"}
     CASE.phase(app, "phase5")
-    top = next(w for w in app.number_input if w.label == "Top of cement depth (m MD) - Main")
+    top = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
     top.set_value(3460.).run()
     CASE.phase(app, "phase7")
     restored = CASE.app(audit.round_trip(app.session_state.to_dict()))

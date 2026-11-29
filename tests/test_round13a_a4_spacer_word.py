@@ -1,4 +1,5 @@
 """A4: canonical Spacer formulation and reviewed laboratory in actual Word."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 from unittest.mock import patch
@@ -336,7 +337,7 @@ def test_real_build_and_source_edit_retire_download(source):
     assert sum(t.cell(0, 0).text == "Spacer Additives Data" for t in doc.tables) == 1
     assert sum(t.cell(0, 0).text == "Spacer Rheology" for t in doc.tables) == 1
     audit.AuditRegressions().phase(app, "phase6")
-    next(w for w in app.number_input if w.label == "Dead Volume (bbl) - Spacer").set_value(6.).run()
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(6.).run()
     assert "_compiled_doc_bytes" not in app.session_state
 
 

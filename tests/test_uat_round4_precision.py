@@ -1,4 +1,5 @@
 """Round 4 Batch 2: formatted displays must not round canonical results."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 import json
@@ -128,7 +129,7 @@ class Round4Precision(unittest.TestCase):
         state['cement_additives_dfs']['Main'] = pd.concat([normalized, custom], ignore_index=True)
         app = self.app(audit.round_trip(state))
         self.phase(app, 'phase5')
-        sg_widget = next(w for w in app.number_input if w.label == 'Cement SG - Main')
+        sg_widget = presentation_widget(app, 'number_input', lab_widget_key(app, '_sg_main_') + '_', 'Cement SG', prefix=True)
         self.assertEqual(sg_widget.proto.format, '%.2f')
         self.assertEqual(sg_widget.value, 3.20123456789)
         editor = next(w for w in app.dataframe if 'Density' in w.proto.column_order)

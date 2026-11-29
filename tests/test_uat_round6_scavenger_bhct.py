@@ -1,3 +1,4 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 6: fluid roles and the single well-level BHCT authority."""
 from copy import deepcopy
@@ -199,9 +200,9 @@ def test_scavenger_is_unselected_by_default_and_has_normal_fluid_widgets():
     case.phase(app, "phase4")
     assert not app.checkbox(key="chk_fluid_Scavenger").value
     app.checkbox(key="chk_fluid_Scavenger").check().run()
-    assert any(w.label == "Volume (bbl) - Scavenger" for w in app.number_input)
-    assert any(w.label == "Rate (bpm) - Scavenger" for w in app.text_input)
-    assert any(w.label == "Density (pcf) - Scavenger" for w in app.text_input)
+    assert presentation_widget(app, "number_input", "vol_Scavenger", "Volume (bbl)") is not None
+    assert presentation_widget(app, "text_input", "rate_Scavenger", "Rate (bpm)") is not None
+    assert presentation_widget(app, "text_input", "den_Scavenger", "Density (pcf)") is not None
     assert app.session_state["fluids_config"]["params"]["Scavenger"]["material_name"] == "Cement Slurry"
 
 
@@ -271,10 +272,10 @@ def test_scavenger_ui_has_no_placement_or_full_lab_controls():
     case = audit.AuditRegressions()
     app = case.app(state_for("Main", "Scavenger"))
     case.phase(app, "phase5")
-    assert any(w.label == "Cement SG - Scavenger" for w in app.number_input)
-    assert any(w.label == "Top of cement - Main" for w in app.selectbox)
-    assert not [w for w in app.selectbox if w.label == "Top of cement - Scavenger"]
-    assert not [w for w in app.number_input if "Top of cement" in w.label and "Scavenger" in w.label]
+    assert presentation_widget(app, "number_input", lab_widget_key(app, "_sg_scavenger_") + "_", "Cement SG", prefix=True) is not None
+    assert presentation_widget(app, "selectbox", phase5_owner_key(app, "Main", "top_mode"), "Top of cement") is not None
+    assert not [w for w in app.selectbox if w.key == phase5_owner_key(app, "Scavenger", "top_mode")]
+    assert not [w for w in app.number_input if w.key == phase5_owner_key(app, "Scavenger", "top_depth")]
     case.phase(app, "phase7")
     for widget in (*app.number_input, *app.text_input, *app.checkbox):
         if "Scavenger" in widget.label:
@@ -552,7 +553,7 @@ def test_scavenger_first_formulation_and_rheology_edits_survive_navigation_and_f
     case = audit.AuditRegressions()
     app = case.app(state_for("Main", "Scavenger"))
     case.phase(app, "phase5")
-    next(w for w in app.number_input if w.label == "Dead Vol (bbl) - Scavenger").set_value(3.25)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).set_value(3.25)
     case.phase(app, "phase7")
     reading = next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_scavenger_bhct_down_300_') and w.label == '300 RPM')
     reading.set_value("170")
@@ -565,7 +566,7 @@ def test_scavenger_first_formulation_and_rheology_edits_survive_navigation_and_f
     case.phase(restored, "phase7")
     assert next(w for w in restored.text_input if w.label == reading.label).value == "170"
     case.phase(restored, "phase5")
-    assert next(w for w in restored.number_input if w.label == "Dead Vol (bbl) - Scavenger").value == 3.25
+    assert presentation_widget(restored, 'number_input', lab_widget_key(restored, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).value == 3.25
 
 
 def test_normal_placement_chaining_ignores_scavenger_in_new_hydraulic_order():

@@ -1,4 +1,5 @@
 """Round 3 Batch 4: Tail top initialization uses the existing placement target."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
 import unittest
@@ -35,10 +36,10 @@ class TailPlacementUAT(unittest.TestCase):
         cls.project['lab_qc_params']['Tail'].pop('review_signature', None)
 
     def mode(self, app, slurry='Tail'):
-        return next(w for w in app.selectbox if w.label == f'Top of cement - {slurry}')
+        return presentation_widget(app, 'selectbox', phase5_owner_key(app, slurry, 'top_mode'), 'Top of cement', prefix=False)
 
     def depth(self, app):
-        return next(w for w in app.number_input if w.label == 'Top of cement depth (m MD) - Tail')
+        return presentation_widget(app, 'number_input', phase5_owner_key(app, 'Tail', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
 
     def start(self, project=None):
         app = self.app(audit.round_trip(deepcopy(project or self.project)))
@@ -141,8 +142,7 @@ class TailPlacementUAT(unittest.TestCase):
                 app = self.start(project)
                 self.assertEqual(self.mode(app, slurry).options, ['Not entered', 'Depth (m MD)', 'Surface'])
                 self.mode(app, slurry).set_value('Depth (m MD)').run()
-                self.assertEqual(next(w for w in app.number_input if w.label ==
-                    f'Top of cement depth (m MD) - {slurry}').value, None)
+                self.assertEqual(presentation_widget(app, 'number_input', phase5_owner_key(app, slurry, 'top_depth'), 'Top of cement depth (m MD)', prefix=False).value, None)
                 self.mode(app, slurry).set_value('Surface').run()
                 self.assertEqual(app.session_state['cement_params'][slurry]['top_depth'], 0.)
 

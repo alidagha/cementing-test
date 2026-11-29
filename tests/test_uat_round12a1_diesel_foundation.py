@@ -196,7 +196,7 @@ def test_obm_selection_fixed_inputs_and_no_phase5_or_phase6_diesel(job):
     app.checkbox(key="chk_fluid_Diesel").check().run()
     assert_no_document(app.session_state)
     assert app.session_state["fluids_config"]["active"] == ["Diesel", "Displacement Fluid"]
-    assert not any(w.label == "Material Name - Diesel" for w in app.text_input)
+    assert not any(w.key == "matname_Diesel" for w in app.text_input)
     assert app.number_input(key="vol_Diesel").value == DIESEL["volume"]
     assert app.text_input(key="den_Diesel").value == DIESEL["density"]
     assert app.text_input(key="rate_Diesel").value == DIESEL["pump_rate"]

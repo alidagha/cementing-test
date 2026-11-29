@@ -1,3 +1,4 @@
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """One default-aware comparison protects all serializable project work."""
 from copy import deepcopy
@@ -308,7 +309,7 @@ def test_saved_unfinished_active_sources_mount_only_verified_empty_defaults(down
     assert len(set(signatures)) == len(signatures)  # Empty/zero/absent/type distinctions survive.
     assert save_project(app) == saved  # Comparison never rewrites offered JSON.
     CASE.phase(app, 'phase5')
-    next(w for w in app.number_input if w.label == 'Dead Vol (bbl) - Main').set_value(0.)
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_main_'), 'Dead Volume (bbl)', prefix=False).set_value(0.)
     CASE.phase(app, 'phase1')
     assert app.session_state['cement_params']['Main']['dead_vol'] == 0.
     assert_replacement_guard(app)

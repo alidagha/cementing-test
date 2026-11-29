@@ -1,4 +1,6 @@
 """Round 2 Batch 3: explicit operational inputs and nullable slurry drafts."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
+import phase_5_cement as phase5
 from copy import deepcopy
 import json
 import unittest
@@ -111,7 +113,7 @@ class Round2Phase45UAT(unittest.TestCase):
         self.phase(app, 'phase5')
 
     def dead(self, app, slurry):
-        return next(w for w in app.number_input if w.label == 'Dead Vol (bbl) - ' + slurry)
+        return presentation_widget(app, 'number_input', lab_widget_key(app, f"_dv_{''.join(c if c.isalnum() else '_' for c in str(slurry)).lower()}_"), 'Dead Volume (bbl)', prefix=False)
 
     def test_all_initial_and_missing_fluid_inputs_blank_materials_preserved(self):
         for missing_params in (False, True):
@@ -252,7 +254,7 @@ class Round2Phase45UAT(unittest.TestCase):
                     self.assertNotEqual(compute_phase_status(app.session_state)['phase5']['level'], 'ok')
                     self.assert_export_blocked(app)
                     self.phase(app, 'phase5')
-                    self.assertTrue(any(w.label == 'Dead Vol (bbl) - ' + slurry for w in app.number_input))
+                    self.assertIsNotNone(presentation_widget(app, 'number_input', lab_widget_key(app, '_' + phase5.get_slurry_key(slurry, 'dv') + '_'), 'Dead Volume (bbl)'))
         for value in (None, -1.0):
             with self.assertRaises(ValueError):
                 validate_cement_parameters({'dead_vol': value})

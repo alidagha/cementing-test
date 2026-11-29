@@ -55,7 +55,7 @@ def _render_standalone_spacer(load_sig):
         invalidate_document(st.session_state)
         return
     choices = {"mode": MODES, "tank_name": materials_db.get_available_tanks(job)}
-    for field, label in (("mode", "Weighting Agent Mode"), ("tank_name", "Mixing Tank - Spacer")):
+    for field, label in (("mode", "Weighting Agent Mode"), ("tank_name", "Mixing Tank")):
         key = f"_standalone_spacer_{field}_{load_sig}"
         if config.get(field) is not None and config[field] not in choices[field]:
             config[field] = None
@@ -66,7 +66,7 @@ def _render_standalone_spacer(load_sig):
         options = choices[field]
         config[field] = st.selectbox(label, options, index=None, key=key,
                                     on_change=_commit_standalone_spacer, args=(field, key))
-    fields = [("dead_vol", "Dead Volume (bbl) - Spacer")]
+    fields = [("dead_vol", "Dead Volume (bbl)")]
     if config.get("mode") == "Limestone + Barite":
         fields += [("limestone_available_lb", "Available Limestone (lb)"),
                    ("barite_available_lb", "Available Barite (lb)")]
@@ -266,7 +266,7 @@ def render():
         
         # Transient key starts with '_' to avoid JSON bloat
         selected_type = st.selectbox(
-            "Pre-flush Fluid Type",
+            "Fluid Type",
             options=pf_types,
             index=type_idx,
             key=f"_pf_type_select_{load_sig}",

@@ -1,4 +1,5 @@
 """Owner-approved exact properties and one-time material schema migration."""
+from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 import unittest
 from copy import deepcopy
 from io import BytesIO
@@ -37,7 +38,7 @@ class MaterialProperties(unittest.TestCase):
     assert_export_blocked = audit.AuditRegressions.assert_export_blocked
 
     def sg(self, app):
-        return next(w for w in app.number_input if w.label == 'Cement SG - Main')
+        return presentation_widget(app, 'number_input', lab_widget_key(app, '_sg_main_') + '_', 'Cement SG', prefix=True)
 
     def test_cement_catalog_switch_manual_edit_and_restore(self):
         app=self.app({'fluids_config':{'active':['Main'],'params':{'Main':{
@@ -46,13 +47,13 @@ class MaterialProperties(unittest.TestCase):
         p=app.session_state['cement_params']['Main']
         self.assertEqual((p['cmt_sg_source'],p['cmt_sg']),('catalog',199.7695007/62.4))
         self.assertEqual(self.sg(app).proto.format,'%.2f')
-        brand=next(w for w in app.selectbox if w.label=='Base Cement - Main')
+        brand=presentation_widget(app, 'selectbox', lab_widget_key(app, '_cemb_main_'), 'Base Cement', prefix=False)
         brand.set_value('Cement D Delijan').run()
         self.assertEqual(self.sg(app).value,3.16)
         self.sg(app).set_value(3.17).run()
         self.sg(app).set_value(3.16).run()  # A manual value equal to catalog stays manual.
         self.assertEqual(app.session_state['cement_params']['Main']['cmt_sg_source'],'manual')
-        next(w for w in app.selectbox if w.label=='Base Cement - Main').set_value('Cement G Delijan').run()
+        presentation_widget(app, 'selectbox', lab_widget_key(app, '_cemb_main_'), 'Base Cement', prefix=False).set_value('Cement G Delijan').run()
         self.assertEqual(self.sg(app).value,3.16)
         restored=self.app(audit.round_trip(app.session_state.to_dict()))
         self.phase(restored,'phase5');self.assertEqual(self.sg(restored).value,3.16)
