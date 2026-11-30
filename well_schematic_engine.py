@@ -1463,6 +1463,8 @@ def render_well_schematic(schematic_data: dict,
         if parent:
             os.makedirs(parent, exist_ok=True)
         buf = io.BytesIO()
+        from chart_fonts import apply_arial
+        apply_arial(fig, dpi=dpi)
         fig.savefig(buf, format="png", facecolor="white")
         plt.close(fig)
         buf.seek(0)

@@ -518,6 +518,8 @@ def render_pipe_standoff_chart(analysis_result: dict,
     ax.text(0.5, -0.022, _TITLE_TEXT, transform=ax.transAxes,
             ha="center", va="top", fontsize=FONT_TITLE, color="#000000")
 
+    from chart_fonts import apply_arial
+    apply_arial(fig, dpi=dpi)
     fig.savefig(output_png_path, dpi=dpi, facecolor="white")
     plt.close(fig)
     return os.path.abspath(output_png_path)

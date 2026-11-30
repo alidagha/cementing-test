@@ -391,6 +391,12 @@ UAT20_OPERATION_COLOR_CHANGES = (
 
 def r18c_original_renderer_source(source):
     """Invert only exact approved section and label changes against the fixed reference."""
+    # CHART-FONT-01: reverse only the Owner-approved final presentation call.
+    font_call = (b'        from chart_fonts import apply_arial\n'
+                 b'        apply_arial(fig, dpi=dpi)\n'
+                 b'        fig.savefig(buf, format="png", facecolor="white")\n')
+    assert source.count(font_call) == 1
+    source = source.replace(font_call, b'        fig.savefig(buf, format="png", facecolor="white")\n', 1)
     reference = subprocess.check_output(['git','show','cdb58925886d4ee649d583052ea138286f1e6f79:well_schematic_engine.py'])
     edits = [['def validate_schematic_data(data: dict) -> dict:\n',
       'def _pipe_at(pipe: dict, depth: float) -> dict:\n'

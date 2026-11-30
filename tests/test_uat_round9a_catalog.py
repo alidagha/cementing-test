@@ -19,6 +19,17 @@ COMPANION_SHA = "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d
 SOURCE_VALUES_SHA = "fc3cf90e38342eccf5c6f2349dac0cd1fc7cb3de9c5266440cb98214e0376d1a"
 
 
+def original_companion_source(source):
+    """Strict inverse of the single approved Arial stage; fixed engine pin remains."""
+    approved = (b'    from chart_fonts import apply_arial\n'
+                b'    apply_arial(fig, dpi=dpi)\n'
+                b'    fig.savefig(output_png_path, dpi=dpi, facecolor="white")\n')
+    assert source.count(approved) == 1
+    original = source.replace(approved, b'    fig.savefig(output_png_path, dpi=dpi, facecolor="white")\n', 1)
+    assert hashlib.sha256(original).hexdigest() == COMPANION_SHA
+    return original
+
+
 def adapter():
     assert importlib.util.find_spec("centralizer_adapter"), "Round 9A product adapter is absent"
     return importlib.import_module("centralizer_adapter")
@@ -35,7 +46,10 @@ def catalog():
 def test_certified_artifacts_are_byte_identical(name, expected):
     path = ROOT / name
     assert path.is_file(), f"Certified artifact {name} is absent"
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == expected
+    source = path.read_bytes()
+    if name == "cement_charts_engine.py":
+        source = original_companion_source(source)
+    assert hashlib.sha256(source).hexdigest() == expected
 
 
 def test_engine_version_and_product_contract():
@@ -197,3 +211,26 @@ def test_exact_current_job_applicability(job):
 @pytest.mark.parametrize("job", ["", 'CSG 42"', 'TIE BACK LNR 9 5/8"', "NEW LINER"])
 def test_unknown_jobs_are_not_inferred_from_substrings(job):
     assert adapter().centralizer_applicable(job) is False
+
+
+@pytest.mark.parametrize('fault', ['missing', 'reverted', 'duplicate', 'altered', 'relocated', 'import', 'call', 'geometry', 'report'])
+def test_arial_companion_inverse_rejects_unapproved_bytes(fault):
+    source = (ROOT / 'cement_charts_engine.py').read_bytes()
+    original = original_companion_source(source)
+    import subprocess
+    assert original == subprocess.check_output(['git', 'show', 'f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6:cement_charts_engine.py'])
+    stage = b'    from chart_fonts import apply_arial\n    apply_arial(fig, dpi=dpi)\n'
+    bad = {
+        'missing': source.replace(stage, b'', 1),
+        'reverted': original,
+        'duplicate': source.replace(stage, stage + stage, 1),
+        'altered': source.replace(b'apply_arial(fig, dpi=dpi)', b'apply_arial(fig, dpi=100)', 1),
+        'relocated': source.replace(stage, b'', 1) + stage,
+        'import': source + b'\nimport os as unauthorized\n',
+        'call': source.replace(stage, stage + b'    fig.clear()\n', 1),
+        'geometry': source.replace(b'list(AX_RECT)', b'[0., 0., 1., 1.]', 1),
+        'report': source + b'\n# unauthorized report mutation\n',
+    }[fault]
+    assert bad != source
+    with pytest.raises(AssertionError):
+        original_companion_source(bad)

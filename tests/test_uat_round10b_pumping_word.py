@@ -289,3 +289,38 @@ def test_pumping_anchor_guards_are_controlled_and_do_not_run_simulation(project,
         with pytest.raises(ValueError, match="anchor"):
             well_report.postprocess_well_report(changed.getvalue(), context["well_profile_report"], context["note_vertical"],
                 context["cement_chart_report"], context["centralizer_report"], pumping_report={"applicable": False})
+
+
+def test_arial_assets_file_faces_freeze_geometry_and_fail_closed(tmp_path, monkeypatch):
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib import rcParams
+    from matplotlib.ft2font import FT2Font
+    import chart_fonts
+    fig = Figure(figsize=(4, 3), constrained_layout=True)
+    FigureCanvasAgg(fig)
+    ax = fig.subplots(); ax.plot([0, 1], [0, 1]); ax.set_xlabel('Time (min)')
+    fig.canvas.draw(); expected = ax.get_position().bounds
+    global_before = dict(rcParams)
+    chart_fonts.apply_arial(fig, dpi=fig.dpi)
+    fig.canvas.draw()
+    assert ax.get_position().bounds == expected
+    assert dict(rcParams) == global_before
+    from matplotlib.text import Text
+    for text in fig.findobj(Text):
+        assert FT2Font(text.get_fontproperties().get_file()).family_name == 'Arial'
+    assert list(ax.lines[0].get_ydata()) == [0, 1]
+    # Even a previously rendered figure must reject changed assets on reuse.
+    from copy import deepcopy
+    assets = deepcopy(chart_fonts._ASSETS)
+    altered = dict(assets)
+    key = next(iter(altered)); name, digest = altered[key]
+    altered[key] = (name, '0' * 64)
+    monkeypatch.setattr(chart_fonts, '_ASSETS', altered)
+    with pytest.raises(ValueError, match='asset missing or changed'):
+        chart_fonts.apply_arial(fig, dpi=fig.dpi)
+    monkeypatch.setattr(chart_fonts, '_ASSETS', assets)
+    # A valid existing drawing cannot bypass replacement/missing asset checks.
+    monkeypatch.setattr(chart_fonts, '__file__', str(tmp_path / 'chart_fonts.py'))
+    with pytest.raises(ValueError, match='asset missing or changed'):
+        chart_fonts.apply_arial(fig, dpi=fig.dpi)

@@ -346,7 +346,11 @@ def test_frozen_artifacts_and_catalog_unchanged():
         "cement_charts_engine.py": "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d4",
         "ds_cent_products.json": "837010c1a67a7a9252317f4b2e9b8f08b29f39f431cc8e45cfcc5eb6c94a1329",
     }.items():
-        assert hashlib.sha256((root / name).read_bytes()).hexdigest() == sha
+        source = (root / name).read_bytes()
+        if name == "cement_charts_engine.py":
+            from test_uat_round9a_catalog import original_companion_source
+            source = original_companion_source(source)
+        assert hashlib.sha256(source).hexdigest() == sha
 
 
 @pytest.mark.parametrize("job", materials_db.JOB_TYPES)

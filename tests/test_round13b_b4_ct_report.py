@@ -674,6 +674,9 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
             continue
         reference='f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6'
         source = Path(name).read_bytes()
+        if name == 'cement_charts_engine.py':
+            from test_uat_round9a_catalog import original_companion_source
+            source = original_companion_source(source)
         if name == 'requirements.txt':
             source = b2a_original_requirements(source)
         if name == 'placement.py':

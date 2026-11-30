@@ -555,6 +555,10 @@ def r18c_reference_renderer():
     import subprocess
     reference={'__name__':'r18c_archived_renderer'}
     source=subprocess.check_output(['git','show','cdb58925886d4ee649d583052ea138286f1e6f79:well_schematic_engine.py'])
+    # Same approved font stage on both fixed historical and current geometry.
+    old_save = b'        fig.savefig(buf, format="png", facecolor="white")\n'
+    assert source.count(old_save) == 1
+    source = source.replace(old_save, b'        from chart_fonts import apply_arial\n        apply_arial(fig, dpi=dpi)\n' + old_save, 1)
     exec(compile(source,'archived-well-schematic-engine','exec'),reference)
     return reference['render_well_schematic']
 
@@ -1504,6 +1508,9 @@ def test_protected_geometry_engines_catalog_template_and_negative_mutation():
     root = Path(__file__).resolve().parents[1]
     for name, digest in expected.items():
         original = (root / name).read_bytes()
+        if name == "cement_charts_engine.py":
+            from test_uat_round9a_catalog import original_companion_source
+            original = original_companion_source(original)
         assert hashlib.sha256(original).hexdigest() == digest
         changed = bytes([original[0] ^ 1]) + original[1:]
         assert hashlib.sha256(changed).hexdigest() != digest
@@ -6042,9 +6049,23 @@ def test_cfw128_gate3_new_typed_boundary_is_disabled():
     assert b.evidence_class=='SYNTHETIC_TEST_ONLY'
 
 
+def gate3_original_numeric_font_source(source):
+    import ast
+    text = source.decode()
+    tree = ast.parse(text)
+    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_render_native_charts')
+    stage = ('    from chart_fonts import apply_arial\n'
+             '    return apply_arial(render_three_charts(spec), dpi=200)\n')
+    assert text.count(stage) == 1
+    assert stage.rstrip() in ast.get_source_segment(text, function)
+    expected = ast.parse('from chart_fonts import apply_arial\nreturn apply_arial(render_three_charts(spec), dpi=200)').body
+    assert [ast.dump(n) for n in function.body[-2:]] == [ast.dump(n) for n in expected]
+    return text.replace(stage, '    return render_three_charts(spec)\n', 1).encode()
+
+
 def gate3_assert_numeric_imports(path):
     import ast
-    tree=ast.parse(path.read_text())
+    tree=ast.parse(gate3_original_numeric_font_source(path.read_text().encode()))
     expected={'DOC58_SI_CANDIDATE_03_TF2R_ER03':'vertical','DOC58_G2D1_DIR_SCRATCH_01_ER03':'directional',
         'cfw128_er03_event_aligned_vertical':'event_vertical','cfw128_er03_event_aligned_directional':'event_directional'}
     actual=[(a.name,a.asname) for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names]
@@ -7130,7 +7151,8 @@ def test_cfw128_gate4f_shared_spec_pixels_png_and_no_numeric_calls(gate4f_precom
             q_in=(t,r.q_in_bpm),q_out=(t,r.q_out_bpm),depth_m=3885.,depth_unit='m',event_times=(1.,2.),marker_time=None if marker==2. else marker,
             axis_x=legacy.autoscale_x(4.),axis_y1=legacy.autoscale_y(0.,.6,True),axis_y2=legacy.autoscale_y(min(*hydro,*dyn),max(*hydro,*dyn),False),axis_y3=legacy.autoscale_y(0.,2.2,False))
         assert asdict(captured['spec'])==asdict(spec)
-        other=legacy.render_three_charts(spec);fig.canvas.draw();other.canvas.draw()
+        from chart_fonts import apply_arial
+        other=apply_arial(legacy.render_three_charts(spec), dpi=200);fig.canvas.draw();other.canvas.draw()
         assert np.array_equal(fig.canvas.buffer_rgba(),other.canvas.buffer_rgba())
         a=BytesIO();b=BytesIO();fig.savefig(a,format='png',dpi=200,facecolor='white');other.savefig(b,format='png',dpi=200,facecolor='white');assert a.getvalue()==b.getvalue()
         assert tuple(fig.get_size_inches())==(10.,12.) and len(fig.axes)==3
@@ -7220,6 +7242,8 @@ def test_cfw128_gate4f_each_false_gate_is_mandatory(gate4f_precomputed,gate,monk
 
 
 def test_cfw128_gate4f_signed_flow_and_complete_hold_preserved(gate4f_precomputed,monkeypatch):
+    # Projection-only renderer double: stub its new presentation stage too.
+    monkeypatch.setattr('chart_fonts.apply_arial', lambda figure, **kwargs: figure)
     import cfw128_er03_numeric_adapter as adapter
     r=gate4f_resign(gate4f_precomputed,status='HOLD',holds=('BHSP_TARGET_STATION_NOT_PROVED',),q_out_bpm=(-1.,1.5,2.2,.3,0.))
     before=pickle.dumps(r);sentinel=object();seen={}
@@ -7235,6 +7259,8 @@ def test_cfw128_gate4f_signed_flow_and_complete_hold_preserved(gate4f_precompute
 
 @pytest.mark.parametrize('shutin',[2.,3.,4.,None])
 def test_cfw128_gate4fp1_shutin_chronology_before_render(gate4f_precomputed,shutin,monkeypatch):
+    # Projection-only renderer double: stub its new presentation stage too.
+    monkeypatch.setattr('chart_fonts.apply_arial', lambda figure, **kwargs: figure)
     import cfw128_er03_numeric_adapter as adapter
     r=gate4f_resign(gate4f_precomputed,status='HOLD',holds=('BHSP_TARGET_STATION_NOT_PROVED',),
         events=tuple((n,3. if n=='t_eod' else shutin if n in ('t_marker','t_shutin') else v) for n,v in gate4f_precomputed.events))
@@ -7350,6 +7376,8 @@ def test_cfw128_gate5bp1_generated_rendering_proof_boundary(gate3_numeric_source
 @pytest.mark.parametrize('engine',['vertical','directional'])
 @pytest.mark.parametrize('stepping',['frozen','event_aligned_test_only'])
 def test_cfw128_gate5bp1_vertical_source_engine_independent(gate3_numeric_source,engine,stepping,monkeypatch):
+    # Projection-only renderer double: stub its new presentation stage too.
+    monkeypatch.setattr('chart_fonts.apply_arial', lambda figure, **kwargs: figure)
     import cfw128_er03_numeric_adapter as adapter
     r=adapter.run_numeric_test_case(gate3_numeric_source,expected_app_source_sha=GATE3_APP_SOURCE_SHA,boundary=gate3_boundary(),engine=engine,stepping=stepping)
     assert r.trajectory_source=='VERTICAL_SOURCE_V1' and r.directional_tvd_proof==() and r.time_min
@@ -7359,6 +7387,8 @@ def test_cfw128_gate5bp1_vertical_source_engine_independent(gate3_numeric_source
 
 @pytest.mark.parametrize('stepping',['frozen','event_aligned_test_only'])
 def test_cfw128_gate5bp1_decreasing_tvd_and_early_hold(gate3_numeric_source,stepping,monkeypatch):
+    # Projection-only renderer double: stub its new presentation stage too.
+    monkeypatch.setattr('chart_fonts.apply_arial', lambda figure, **kwargs: figure)
     import cfw128_er03_numeric_adapter as adapter
     state=deepcopy(gate3_numeric_source);state['well_geometry']={'type':'Directional','survey':pd.DataFrame([[0.,0.,0.],[1000.,80.,0.],[1200.,120.,0.]],columns=['MD','Deviation','Azimuth'])}
     before=pickle.dumps(state)
@@ -10102,3 +10132,26 @@ def test_stage3_admits_only_current_phase_vii_auxiliary_sources(bug01_reviewed_r
         changed_signature, changed_boundary, _ = prepare_app_prediction(changed, **scope)
         assert changed_signature != signature
         assert dict(changed_boundary.gel_pa_by_fluid)[name] == 12.50 * vertical.LBF100FT2_TO_PA
+
+
+@pytest.mark.parametrize('fault', ['top', 'moved', 'duplicate', 'alias', 'extra', 'call', 'solver', 'missing'])
+def test_arial_numeric_presentation_import_inverse_negatives(fault, tmp_path):
+    import subprocess
+    from pathlib import Path
+    source = Path('cfw128_er03_numeric_adapter.py').read_bytes()
+    original = gate3_original_numeric_font_source(source)
+    assert original == subprocess.check_output(['git', 'show', 'da0b60bc0e79d967144bd676db59fc71ac08e9c0:cfw128_er03_numeric_adapter.py'])
+    stage = b'    from chart_fonts import apply_arial\n'
+    bad = {
+        'top': b'from chart_fonts import apply_arial\n' + source,
+        'moved': source.replace(stage, b'', 1) + b'\ndef unauthorized_solver():\n' + stage + b'    return 1\n',
+        'duplicate': source.replace(stage, stage + stage, 1),
+        'alias': source.replace(stage, b'    from chart_fonts import apply_arial as renamed\n', 1),
+        'extra': source.replace(stage, b'    from chart_fonts import apply_arial, unauthorized\n', 1),
+        'call': source.replace(b'return apply_arial(render_three_charts(spec), dpi=200)', b'return apply_arial(render_three_charts(spec), dpi=100)', 1),
+        'solver': source.replace(stage, b'    from chart_fonts import simulate\n', 1),
+        'missing': original,
+    }[fault]
+    path = tmp_path / 'adapter.py'; path.write_bytes(bad)
+    with pytest.raises((AssertionError, StopIteration)):
+        gate3_assert_numeric_imports(path)
