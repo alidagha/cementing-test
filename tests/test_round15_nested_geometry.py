@@ -1509,12 +1509,8 @@ def test_protected_geometry_engines_catalog_template_and_negative_mutation():
     for name, digest in expected.items():
         original = (root / name).read_bytes()
         if name == "cement_charts_engine.py":
-            # Exact Owner-approved font-only insertion; fixed original digest retained.
-            font_call = (b'    from chart_fonts import apply_arial\n'
-                         b'    apply_arial(fig, dpi=dpi)\n'
-                         b'    fig.savefig(output_png_path, dpi=dpi, facecolor="white")\n')
-            assert original.count(font_call) == 1
-            original = original.replace(font_call, b'    fig.savefig(output_png_path, dpi=dpi, facecolor="white")\n', 1)
+            from test_uat_round9a_catalog import original_companion_source
+            original = original_companion_source(original)
         assert hashlib.sha256(original).hexdigest() == digest
         changed = bytes([original[0] ^ 1]) + original[1:]
         assert hashlib.sha256(changed).hexdigest() != digest
@@ -6053,9 +6049,23 @@ def test_cfw128_gate3_new_typed_boundary_is_disabled():
     assert b.evidence_class=='SYNTHETIC_TEST_ONLY'
 
 
+def gate3_original_numeric_font_source(source):
+    import ast
+    text = source.decode()
+    tree = ast.parse(text)
+    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_render_native_charts')
+    stage = ('    from chart_fonts import apply_arial\n'
+             '    return apply_arial(render_three_charts(spec), dpi=200)\n')
+    assert text.count(stage) == 1
+    assert stage.rstrip() in ast.get_source_segment(text, function)
+    expected = ast.parse('from chart_fonts import apply_arial\nreturn apply_arial(render_three_charts(spec), dpi=200)').body
+    assert [ast.dump(n) for n in function.body[-2:]] == [ast.dump(n) for n in expected]
+    return text.replace(stage, '    return render_three_charts(spec)\n', 1).encode()
+
+
 def gate3_assert_numeric_imports(path):
     import ast
-    tree=ast.parse(path.read_text())
+    tree=ast.parse(gate3_original_numeric_font_source(path.read_text().encode()))
     expected={'DOC58_SI_CANDIDATE_03_TF2R_ER03':'vertical','DOC58_G2D1_DIR_SCRATCH_01_ER03':'directional',
         'cfw128_er03_event_aligned_vertical':'event_vertical','cfw128_er03_event_aligned_directional':'event_directional'}
     actual=[(a.name,a.asname) for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names]
@@ -10122,3 +10132,26 @@ def test_stage3_admits_only_current_phase_vii_auxiliary_sources(bug01_reviewed_r
         changed_signature, changed_boundary, _ = prepare_app_prediction(changed, **scope)
         assert changed_signature != signature
         assert dict(changed_boundary.gel_pa_by_fluid)[name] == 12.50 * vertical.LBF100FT2_TO_PA
+
+
+@pytest.mark.parametrize('fault', ['top', 'moved', 'duplicate', 'alias', 'extra', 'call', 'solver', 'missing'])
+def test_arial_numeric_presentation_import_inverse_negatives(fault, tmp_path):
+    import subprocess
+    from pathlib import Path
+    source = Path('cfw128_er03_numeric_adapter.py').read_bytes()
+    original = gate3_original_numeric_font_source(source)
+    assert original == subprocess.check_output(['git', 'show', 'da0b60bc0e79d967144bd676db59fc71ac08e9c0:cfw128_er03_numeric_adapter.py'])
+    stage = b'    from chart_fonts import apply_arial\n'
+    bad = {
+        'top': b'from chart_fonts import apply_arial\n' + source,
+        'moved': source.replace(stage, b'', 1) + b'\ndef unauthorized_solver():\n' + stage + b'    return 1\n',
+        'duplicate': source.replace(stage, stage + stage, 1),
+        'alias': source.replace(stage, b'    from chart_fonts import apply_arial as renamed\n', 1),
+        'extra': source.replace(stage, b'    from chart_fonts import apply_arial, unauthorized\n', 1),
+        'call': source.replace(b'return apply_arial(render_three_charts(spec), dpi=200)', b'return apply_arial(render_three_charts(spec), dpi=100)', 1),
+        'solver': source.replace(stage, b'    from chart_fonts import simulate\n', 1),
+        'missing': original,
+    }[fault]
+    path = tmp_path / 'adapter.py'; path.write_bytes(bad)
+    with pytest.raises((AssertionError, StopIteration)):
+        gate3_assert_numeric_imports(path)

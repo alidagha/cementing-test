@@ -324,17 +324,46 @@ def test_round8c_fluid_colors_are_shared_by_all_bands_and_key(fluid,color):
     finally:figure.clear()
 
 
+def assert_rendered_title_baselines(figure):
+    from matplotlib.ft2font import FT2Font
+    renderer = figure.canvas.get_renderer()
+    draw_text = renderer.draw_text
+    measured = {}
+    def observe(gc, x, y, text, prop, angle, ismath=False, mtext=None):
+        if text in ('Static Well Security', 'Fluid Sequence'):
+            assert FT2Font(prop.get_file()).family_name == 'Arial'
+            assert prop.get_size_in_points() == 12
+            measured[text] = y
+        return draw_text(gc, x, y, text, prop, angle, ismath=ismath, mtext=mtext)
+    with patch.object(renderer, 'draw_text', observe):
+        figure.canvas.draw()
+    assert set(measured) == {'Static Well Security', 'Fluid Sequence'}
+    assert measured['Static Well Security'] == pytest.approx(measured['Fluid Sequence'], abs=0.01)
+
+
 def test_round8c_panel_titles_share_rendered_baseline():
     figure=renderer().build_chart_figure(prepared()['_cement_chart_model'])
     try:
-        figure.canvas.draw()
+        positions = [axis.get_position().bounds for axis in figure.axes]
         left,right=figure.axes
         assert left.title.get_text()=='Static Well Security'
         assert right.title.get_text()=='Fluid Sequence'
         assert left.title.get_position()[1]==right.title.get_position()[1]
-        bounds=[axis.title.get_window_extent(figure.canvas.get_renderer()) for axis in (left,right)]
-        assert bounds[0].y0==pytest.approx(bounds[1].y0,abs=0.01)
-        assert bounds[0].y1==pytest.approx(bounds[1].y1,abs=0.01)
+        for dpi in (100, 200):
+            figure.set_dpi(dpi)
+            assert_rendered_title_baselines(figure)
+            assert [axis.get_position().bounds for axis in figure.axes] == positions
+    finally:figure.clear()
+
+
+def test_arial_title_baseline_rejects_real_title_displacement():
+    figure=renderer().build_chart_figure(prepared()['_cement_chart_model'])
+    try:
+        assert_rendered_title_baselines(figure)
+        right=figure.axes[1].title
+        x,y=right.get_position();right.set_position((x,y+.01))
+        with pytest.raises(AssertionError):
+            assert_rendered_title_baselines(figure)
     finally:figure.clear()
 
 
