@@ -2060,7 +2060,7 @@ def render():
         except ValueError as exc:
             st.warning(str(exc))
             return
-    st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")
+    st.markdown("Review the official executive summary and execution instructions, then build and download the complete Word report.")
 
     # FIX (requested): before this, the first sign of an incomplete project
     # (e.g. a slurry picked in Phase IV with no additives ever set in Phase
@@ -2139,19 +2139,19 @@ def render():
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
         st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
-    st.subheader("1. Executive Summary (Proposal Preamble)")
+    st.subheader("1. Executive summary (proposal preamble)")
     _render_report_editor("exec_summary_text", specs["exec_summary_text"],
                           "Executive Summary Text (Official NIDC Format):", 240,
                           f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
     st.markdown("---")
-    st.subheader("2. Rig Execution Procedure")
+    st.subheader("2. Rig execution procedure")
     _render_report_editor("procedure_text", specs["procedure_text"],
                           "Execution Instructions (Official Company Format):", 380,
                           f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
     st.markdown("---")
 
     # 3. Executive Logistics & Material Summary
-    st.subheader("3. Logistics & Material Summary")
+    st.subheader("3. Logistics & material summary")
     
     slurry_archetypes = materials_db.CEMENT_FORMULATION_FLUIDS
     active_slurries = [
@@ -2230,8 +2230,8 @@ def render():
         invalidate_document(st.session_state)
 
     # 4. Document Generation & In-Memory Streaming
-    st.subheader("4. Document Generation (.docx)")
-    st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")
+    st.subheader("4. Word export (.docx)")
+    st.markdown("The report uses the existing template and includes all project phases, tables, the executive summary and notes.")
     if DocxTemplate is None:
         invalidate_document(st.session_state)
         st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")

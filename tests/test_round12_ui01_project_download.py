@@ -117,8 +117,8 @@ TYPO01C_DISPLAY_PAIRS = {'main.py': [(b'st.markdown("Your current inputs are rea
 
 
 def _assert_typo01c_display_source(source, filename):
-    from test_round13b_b3_ct_schematic import before_typo02b_display
-    source = before_typo02b_display(source, filename)
+    from test_round13b_b3_ct_schematic import before_typo02b_display, before_editorial_b3_display
+    source = before_typo02b_display(before_editorial_b3_display(source, filename), filename)
     for before, after in TYPO01C_DISPLAY_PAIRS[filename]:
         assert source.count(after) == 1 and source.count(before) == 0
         source = source.replace(after, before, 1)
@@ -130,8 +130,8 @@ def test_typo01c_six_literals_restore_fixed_feature_and_control_identity():
     import ast
     import subprocess
     for filename in TYPO01C_SOURCE_PINS:
-        from test_round13b_b3_ct_schematic import before_typo02b_display
-        source = before_typo02b_display((audit.ROOT / filename).read_bytes(), filename)
+        from test_round13b_b3_ct_schematic import before_typo02b_display, before_editorial_b3_display
+        source = before_typo02b_display(before_editorial_b3_display((audit.ROOT / filename).read_bytes(), filename), filename)
         original = subprocess.check_output([
             "git", "show", "a89abe0f215f153ee3d3d08c0d7a11610e4c736f:" + filename])
         assert _assert_typo01c_display_source(source, filename) == original
@@ -143,8 +143,8 @@ def test_typo01c_six_literals_restore_fixed_feature_and_control_identity():
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "interpolation"])
 def test_typo01c_inverse_rejects_every_unapproved_fragment_mutation(mutation):
     for filename, pairs in TYPO01C_DISPLAY_PAIRS.items():
-        from test_round13b_b3_ct_schematic import before_typo02b_display
-        source = before_typo02b_display((audit.ROOT / filename).read_bytes(), filename)
+        from test_round13b_b3_ct_schematic import before_typo02b_display, before_editorial_b3_display
+        source = before_typo02b_display(before_editorial_b3_display((audit.ROOT / filename).read_bytes(), filename), filename)
         for before, after in pairs:
             bad = {
                 "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),

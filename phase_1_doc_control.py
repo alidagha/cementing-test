@@ -235,7 +235,7 @@ def _seed(widget_key, shadow_key):
 
 def render():
     st.header("Phase I: Document Control")
-    st.markdown("Enter the operational metadata for the cementing program in accordance with NIDC standards.")
+    st.markdown("Enter program metadata in accordance with NIDC standards.")
     
     # 1. Initialize Flat Canonical State (shadow keys — survive navigation)
     doc = st.session_state.get("doc_control", {})
@@ -331,7 +331,7 @@ def render():
     # document, distinct from "Made By" (which names the department/preparer
     # generically, not a specific reviewer chain with accountability).
     st.markdown("---")
-    st.subheader("Approval & Revision")
+    st.subheader("Approval & revision")
     col_a1, col_a2, col_a3, col_a4 = st.columns(4)
     with col_a1:
         _seed("_w_prepared_by", "prepared_by")

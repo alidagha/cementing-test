@@ -631,6 +631,18 @@ TYPO02C_PARENT_PINS = {'phase_9_centralizer.py': '2fec1a7e48cc689a3ad43a53e26664
 TYPO02C_DISPLAY_PAIRS = {'phase_9_centralizer.py': ((b'column.number_input(f"{label} \xe2\x80\x94 Zone {index + 1}", min_value=0.,\n                **({"max_value":100.} if field == "target_standoff_pct" else {}),\n                value=None, key=key, on_change=_commit, args=(field, key, index),\n                kwargs={"epoch":epoch},\n                help=(("Optional for Direct Check. " if direct else "Required for Optimize. ")\n                      + "Enter a target greater than zero and at most 100%.") if field == "target_standoff_pct" else None)', b'column.number_input(label, min_value=0.,\n                **({"max_value":100.} if field == "target_standoff_pct" else {}),\n                value=None, key=key, on_change=_commit, args=(field, key, index),\n                kwargs={"epoch":epoch},\n                help=(("Optional for Direct Check. " if direct else "Required for Optimize. ")\n                      + "Enter a target greater than zero and at most 100%.") if field == "target_standoff_pct" else None)'), (b'columns[2].selectbox(f"Design Density \xe2\x80\x94 Zone {index + 1}", DENSITIES, index=None, key=key,\n                                on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})', b'columns[2].selectbox("Design Density", DENSITIES, index=None, key=key,\n                                on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})'), (b'columns[2].caption(f"{label} \xe2\x80\x94 Zone {index + 1}: {seed or \'Not set\'}")', b'columns[2].caption(f"{label}: {seed or \'Not set\'}")'), (b'st.selectbox(f"Product \xe2\x80\x94 Zone {index + 1}", [None, *choices], key=key,\n            format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],\n            on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})', b'st.selectbox("Product", [None, *choices], key=key,\n            format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],\n            on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})'), (b'st.expander(f"Product specifications \xe2\x80\x94 Zone {index + 1}")', b'st.expander("Product specifications")')), 'phase_10_procedure.py': ((b'widget(field, f"{label} override \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget(field, f"{label} override", record, slurry, number=True)'), (b'widget("wet_stands", f"Wet stands \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget("wet_stands", "Wet stands", record, slurry, number=True)'), (b'widget("wet_inside_host_row", f"Wet stands host \xe2\x80\x94 {slurry}", record, slurry, tokens=hosts)', b'widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)'), (b'widget("liner_lap_m", f"Liner lap (m) \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget("liner_lap_m", "Liner lap (m)", record, slurry, number=True)'), (b'widget("liner_lap_host_row", f"Liner lap host \xe2\x80\x94 {slurry}", record, slurry, tokens=hosts)', b'widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)'))}
 
 
+EDITORIAL_B3_DISPLAY_PAIRS = {'phase_1_doc_control.py': ((b'st.markdown("Enter the operational metadata for the cementing program in accordance with NIDC standards.")', b'st.markdown("Enter program metadata in accordance with NIDC standards.")'), (b'st.subheader("Approval & Revision")', b'st.subheader("Approval & revision")')), 'main.py': ((b'st.markdown("Download the current project file below, or close this dialog to continue editing.")', b'st.markdown("Download the current project file, or close this dialog to continue editing.")'), (b'_project_manager_slot.caption("Prepare a project download above, then download the file to save your changes.")', b'_project_manager_slot.caption("Prepare, then download the project file to save your changes.")')), 'phase_10_procedure.py': ((b'st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")', b'st.markdown("Review the official executive summary and execution instructions, then build and download the complete Word report.")'), (b'st.subheader("1. Executive Summary (Proposal Preamble)")', b'st.subheader("1. Executive summary (proposal preamble)")'), (b'st.subheader("2. Rig Execution Procedure")', b'st.subheader("2. Rig execution procedure")'), (b'st.subheader("3. Logistics & Material Summary")', b'st.subheader("3. Logistics & material summary")'), (b'st.subheader("4. Document Generation (.docx)")', b'st.subheader("4. Word export (.docx)")'), (b'st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")', b'st.markdown("The report uses the existing template and includes all project phases, tables, the executive summary and notes.")'))}
+
+def before_editorial_b3_display(source, filename):
+    pairs = EDITORIAL_B3_DISPLAY_PAIRS.get(filename, ())
+    if not any(after in source for before, after in pairs):
+        return source
+    for before, after in pairs:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    return source
+
+
 EDITORIAL_B2_DISPLAY_PAIRS = {'phase_7_lab.py': ((b'st.markdown("#### 1. Blend & Additives (API Lab Basis - 600 mL Cup)")', b'st.markdown("#### Blend & additives (API lab basis \xe2\x80\x94 600 mL cup)")'), (b'st.markdown("#### Test Basic Data \xe2\x80\x94 Well References")', b'st.markdown("#### Well references")'), (b'st.markdown("#### 2. QC & Core Lab Results")', b'st.markdown("#### QC & core lab results")'), (b'st.success(f"**API FL (St. 2x):** {calc_fl:.1f} ml/30min")', b'st.success(f"**API FL (St. 2x):** {calc_fl:.1f} mL/30 min")'), (b'st.success(f"**FW:** {qc[\'free_water\']:.1f} ml / 250ml")', b'st.success(f"**FW:** {qc[\'free_water\']:.1f} mL / 250 mL")')), 'phase_9_centralizer.py': ((b'st.markdown("Mud PV/YP: Phase II. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT \xe2\x80\x94 Ramp-Down. Pump rate: Phase IV Displacement Fluid.")', b'st.markdown("Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT \xe2\x80\x94 Ramp-Down. Pump rate: Phase IV Displacement Fluid.")'),)}
 
 def before_editorial_b2_display(source, filename):
@@ -644,6 +656,7 @@ def before_editorial_b2_display(source, filename):
 
 
 def before_typo02c_display(source, filename):
+    source = before_editorial_b3_display(source, filename)
     source = before_editorial_b2_display(source, filename)
     pairs = TYPO02C_DISPLAY_PAIRS.get(filename, ())
     if not any(after in source for before, after in pairs):
@@ -664,7 +677,7 @@ def assert_typo02c_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO02C_PARENT_PINS))
 def test_typo02c_exact_parent_ast_and_word_output_code_unchanged(filename):
     import ast
-    source = before_editorial_b2_display(Path(filename).read_bytes(), filename)
+    source = before_editorial_b3_display(before_editorial_b2_display(Path(filename).read_bytes(), filename), filename)
     parent = subprocess.check_output(["git", "show", "15a9cce23dd9991b434d77e2e2b4aba18ecfc808:" + filename])
     assert assert_typo02c_current_display(source, filename) == parent
     old, new = ast.parse(parent), ast.parse(source)
@@ -1113,3 +1126,29 @@ def test_editorial_b2_inverse_rejects_unapproved_bytes(filename, fault):
     reference = subprocess.check_output(['git', 'show', 'afc10bd645ebbcc5752885493eda200b03df3468:' + filename])
     with pytest.raises(AssertionError):
         assert before_editorial_b2_display(bad, filename) == reference
+
+
+@pytest.mark.parametrize('filename', tuple(EDITORIAL_B3_DISPLAY_PAIRS))
+def test_editorial_b3_exact_inverse_preserves_accepted_b2(filename):
+    source = Path(filename).read_bytes()
+    for before, after in EDITORIAL_B3_DISPLAY_PAIRS[filename]:
+        assert source.count(after) == 1 and source.count(before) == 0
+    reference = subprocess.check_output(['git', 'show', '0ced1203e1bf52302a34053b72c2c090776c926e:' + filename])
+    assert before_editorial_b3_display(source, filename) == reference
+
+
+@pytest.mark.parametrize('filename,index', [(f,i) for f,pairs in EDITORIAL_B3_DISPLAY_PAIRS.items() for i in range(len(pairs))])
+@pytest.mark.parametrize('fault', ['missing','duplicate','changed','relocated','extra','control'])
+def test_editorial_b3_every_site_rejects_unapproved_bytes(filename,index,fault):
+    source = Path(filename).read_bytes()
+    before, after = EDITORIAL_B3_DISPLAY_PAIRS[filename][index]
+    bad = {'missing': source.replace(after,b'',1),
+           'duplicate': source.replace(after,after+after,1),
+           'changed': source.replace(after,after.replace(b' ',b'  ',1),1),
+           'relocated': source.replace(after,b'',1)+after,
+           'extra': source+b'\n# unapproved\n',
+           'control': source.replace(b'st.session_state',b'st.foreign_state',1)}[fault]
+    assert bad != source
+    reference = subprocess.check_output(['git','show','0ced1203e1bf52302a34053b72c2c090776c926e:'+filename])
+    with pytest.raises(AssertionError):
+        assert before_editorial_b3_display(bad,filename) == reference
