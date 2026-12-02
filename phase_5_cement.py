@@ -697,8 +697,8 @@ def render():
             st.markdown("#### Materials & Additives Formulation")
             st.markdown("**Mix Method Guide:** Choose **'Dry Blend'** for powders pre-blended dry with bulk cement (no dead volume penalty). Choose **'In Mix Water'** for chemicals dissolved in the mixing tank.")
             st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
-            st.markdown("**Name Guide:** Select a listed commercial brand to set Material Type and Physical State automatically. For an unlisted material, select **'Other (Custom)'**, then enter Material Type and Physical State.")
-            st.markdown("For a recognized brand in Name, Material Type and Physical State are fixed by the material catalog. Manual edits to these fields are reset to catalog values on the next edit. To enter different values, select **'Other (Custom)'** in Name first.")
+            st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
+            st.markdown("For an unlisted material, select **'Other (Custom)'** in Name and enter both fields.")
             
             # Initialize only when the key is absent: old projects can contain
             # a full table without the newer initialized-slurries marker.

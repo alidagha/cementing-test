@@ -694,7 +694,20 @@ def test_typo02c_keys_callbacks_conditions_units_and_report_code_locked(filename
     with pytest.raises(AssertionError):assert_typo02c_current_display(bad, filename)
 
 
+EDITORIAL_B1_DISPLAY_PAIRS = {'phase_5_cement.py': ((b'            st.markdown("**Name Guide:** Select a listed commercial brand to set Material Type and Physical State automatically. For an unlisted material, select **\'Other (Custom)\'**, then enter Material Type and Physical State.")\n            st.markdown("For a recognized brand in Name, Material Type and Physical State are fixed by the material catalog. Manual edits to these fields are reset to catalog values on the next edit. To enter different values, select **\'Other (Custom)\'** in Name first.")\n', b'            st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")\n            st.markdown("For an unlisted material, select **\'Other (Custom)\'** in Name and enter both fields.")\n'),), 'phase_6_spacer.py': ((b'                st.success(f"**NaCl Amount:**\\n\\n**{nacl_amt:.1f}** lbs")\n', b'                st.success(f"**NaCl Amount:**\\n\\n**{nacl_amt:.1f}** lb")\n'), (b'                st.success(f"**NaCl:** {nacl_amt:.1f} lbs")\n', b'                st.success(f"**NaCl:** {nacl_amt:.1f} lb")\n'))}
+
+def before_editorial_b1_display(source, filename):
+    pairs = EDITORIAL_B1_DISPLAY_PAIRS.get(filename, ())
+    if not any(after in source for before, after in pairs):
+        return source  # Genuine immutable historical layers remain admissible.
+    for before, after in pairs:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    return source
+
+
 def before_typo02b_display(source, filename):
+    source = before_editorial_b1_display(source, filename)
     pairs = TYPO02B_DISPLAY_PAIRS.get(filename, ())
     if not any(after in source for before, after in pairs):
         return source
@@ -714,7 +727,7 @@ def assert_typo02b_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO02B_PARENT_PINS))
 def test_typo02b_strict_current_restores_immutable_parent_and_call_structure(filename):
     import ast
-    source=Path(filename).read_bytes()
+    source=before_editorial_b1_display(Path(filename).read_bytes(), filename)
     original=subprocess.check_output(["git","show","dc7502cebba2e4f1b53f2146acfbfb0b06f5e097:"+filename])
     assert assert_typo02b_current_display(source, filename)==original
     assert hashlib.sha256(original).hexdigest()==TYPO02B_PARENT_PINS[filename]
@@ -1036,3 +1049,28 @@ def test_typo02ar_each_repair_block_rejects_missing_changed_duplicate_or_relocat
                 assert bad.count(new) == 1
             assert before_typo02ar_repair(bad) == subprocess.check_output([
                 "git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])
+
+
+@pytest.mark.parametrize('filename', tuple(EDITORIAL_B1_DISPLAY_PAIRS))
+def test_editorial_b1_exact_inverse_preserves_fixed_main(filename):
+    source=Path(filename).read_bytes()
+    for before,after in EDITORIAL_B1_DISPLAY_PAIRS[filename]:
+        assert source.count(after)==1 and source.count(before)==0
+    original=subprocess.check_output(['git','show','f25267d139d7ff5dd518280bfe8db2bbde4fe39e:'+filename])
+    assert before_editorial_b1_display(source,filename)==original
+
+
+@pytest.mark.parametrize('fault', ['missing','duplicate','changed','relocated','widget'])
+@pytest.mark.parametrize('filename', tuple(EDITORIAL_B1_DISPLAY_PAIRS))
+def test_editorial_b1_inverse_rejects_nonapproved_bytes(filename,fault):
+    source=Path(filename).read_bytes();old,new=EDITORIAL_B1_DISPLAY_PAIRS[filename][0]
+    bad={'missing':source.replace(new,b'',1),
+         'duplicate':source.replace(new,new+new,1),
+         'changed':source.replace(new,new.replace(b'st.',b'unknown.',1),1),
+         'relocated':source.replace(new,b'',1)+new,
+         'widget':source.replace(b'st.selectbox(',b'st.text_input(',1)}[fault]
+    assert bad!=source
+    reference=subprocess.check_output(['git','show','f25267d139d7ff5dd518280bfe8db2bbde4fe39e:'+filename])
+    with pytest.raises(AssertionError):
+        restored=before_editorial_b1_display(bad,filename)
+        assert restored==reference

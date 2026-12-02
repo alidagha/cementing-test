@@ -330,7 +330,7 @@ def render():
                 pf_cfg["nacl_multiplier"] = nacl_mult
             with col3:
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl Amount:**\n\n**{nacl_amt:.1f}** lbs")
+                st.success(f"**NaCl Amount:**\n\n**{nacl_amt:.1f}** lb")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
 
         else:  # Combined (Water + NaCl + Wash)
@@ -349,7 +349,7 @@ def render():
                 )
                 pf_cfg["nacl_multiplier"] = nacl_mult
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl:** {nacl_amt:.1f} lbs")
+                st.success(f"**NaCl:** {nacl_amt:.1f} lb")
             with col3:
                 wash_mult = st.number_input(
                     "Wash (gal/bbl)",
