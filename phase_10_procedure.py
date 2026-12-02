@@ -2146,7 +2146,7 @@ def render():
     st.markdown("---")
     st.subheader("2. Rig execution procedure")
     _render_report_editor("procedure_text", specs["procedure_text"],
-                          "Execution Instructions (Official Company Format):", 380,
+                          "Execution Instructions (Official Company Format):", 400,
                           f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
     st.markdown("---")
 
