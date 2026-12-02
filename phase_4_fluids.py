@@ -153,7 +153,7 @@ def render_preflush_material_name() -> None:
 
 def render():
     st.header("Phase IV: Fluids Sequence")
-    st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")
+    st.markdown("**Displacement Fluid density is sourced from Phase II & III.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here
@@ -206,7 +206,7 @@ def render():
         return
 
     # 3. Fluid Selection Checklist with SSOT Reconcile
-    st.subheader("1. Fluid Selection Checklist")
+    st.subheader("Fluid selection")
     cols = st.columns(5)
     selected_fluids = []
     active_set = set(cfg.get("active", []))
@@ -243,7 +243,7 @@ def render():
     st.markdown("---")
     
     # 4. Operational Parameters
-    st.subheader("2. Operational Parameters (Volume, Density, Rate)")
+    st.subheader("Pumping parameters")
     
     if not active_fluids_list:
         st.warning("⚠ Select at least one fluid to continue.")
@@ -373,7 +373,7 @@ def render():
                     # Phase II's range fields — shows the single number this
                     # text actually resolves to for every downstream calculation,
                     # without changing the free-text range-input behavior itself.
-                    st.markdown(f"↳ Used in calculations as: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))
+                    st.markdown(f"↳ Used in calculations: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))
 
                 # FIX (found by testing): the Mass Balance formula (Phase V)
                 # has a denominator that approaches zero as slurry weight
@@ -428,7 +428,7 @@ def render():
         with col4:
             st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
         with col5:
-            st.success(f"Cumul. Time:\n\n**{cumul_str}** (hr:mm)")
+            st.success(f"Cumulative time:\n\n**{cumul_str}** (hr:mm)")
 
         fluid_data_payload[fluid] = build_fluid_record(
             name=fluid,

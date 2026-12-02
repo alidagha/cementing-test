@@ -631,6 +631,18 @@ TYPO02C_PARENT_PINS = {'phase_9_centralizer.py': '2fec1a7e48cc689a3ad43a53e26664
 TYPO02C_DISPLAY_PAIRS = {'phase_9_centralizer.py': ((b'column.number_input(f"{label} \xe2\x80\x94 Zone {index + 1}", min_value=0.,\n                **({"max_value":100.} if field == "target_standoff_pct" else {}),\n                value=None, key=key, on_change=_commit, args=(field, key, index),\n                kwargs={"epoch":epoch},\n                help=(("Optional for Direct Check. " if direct else "Required for Optimize. ")\n                      + "Enter a target greater than zero and at most 100%.") if field == "target_standoff_pct" else None)', b'column.number_input(label, min_value=0.,\n                **({"max_value":100.} if field == "target_standoff_pct" else {}),\n                value=None, key=key, on_change=_commit, args=(field, key, index),\n                kwargs={"epoch":epoch},\n                help=(("Optional for Direct Check. " if direct else "Required for Optimize. ")\n                      + "Enter a target greater than zero and at most 100%.") if field == "target_standoff_pct" else None)'), (b'columns[2].selectbox(f"Design Density \xe2\x80\x94 Zone {index + 1}", DENSITIES, index=None, key=key,\n                                on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})', b'columns[2].selectbox("Design Density", DENSITIES, index=None, key=key,\n                                on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})'), (b'columns[2].caption(f"{label} \xe2\x80\x94 Zone {index + 1}: {seed or \'Not set\'}")', b'columns[2].caption(f"{label}: {seed or \'Not set\'}")'), (b'st.selectbox(f"Product \xe2\x80\x94 Zone {index + 1}", [None, *choices], key=key,\n            format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],\n            on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})', b'st.selectbox("Product", [None, *choices], key=key,\n            format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],\n            on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})'), (b'st.expander(f"Product specifications \xe2\x80\x94 Zone {index + 1}")', b'st.expander("Product specifications")')), 'phase_10_procedure.py': ((b'widget(field, f"{label} override \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget(field, f"{label} override", record, slurry, number=True)'), (b'widget("wet_stands", f"Wet stands \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget("wet_stands", "Wet stands", record, slurry, number=True)'), (b'widget("wet_inside_host_row", f"Wet stands host \xe2\x80\x94 {slurry}", record, slurry, tokens=hosts)', b'widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)'), (b'widget("liner_lap_m", f"Liner lap (m) \xe2\x80\x94 {slurry}", record, slurry, number=True)', b'widget("liner_lap_m", "Liner lap (m)", record, slurry, number=True)'), (b'widget("liner_lap_host_row", f"Liner lap host \xe2\x80\x94 {slurry}", record, slurry, tokens=hosts)', b'widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)'))}
 
 
+EDITORIAL_B4_DISPLAY_PAIRS = {'phase_2_3_well_data.py': ((b'    st.subheader("1. Tubular and Casing Hardware")\r\n', b'    st.subheader("Tubular and casing hardware")\r\n'), (b'    st.markdown("**Guide:** Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")\n', b'    st.markdown("Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")\n'), (b'    st.subheader("Cement Placement Reference")\n', b'    st.subheader("Cement placement reference")\n'), (b'    st.subheader("2. Drilling Fluid Data")\r\n', b'    st.subheader("Drilling fluid data")\r\n'), (b'            st.markdown(f"\xe2\x86\xb3 Used in calculations as: **{_eff_pv:.1f} cp**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))\n', b'            st.markdown(f"\xe2\x86\xb3 Used in calculations: **{_eff_pv:.1f} cP**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))\n'), (b'            st.markdown(f"\xe2\x86\xb3 Used in calculations as: **{_eff_yp:.1f} lb/100ft\xc2\xb2**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))\n', b'            st.markdown(f"\xe2\x86\xb3 Used in calculations: **{_eff_yp:.1f} lb/100ft\xc2\xb2**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))\n'), (b'    st.subheader("3. Geothermal Temperature Profile")\n', b'    st.subheader("Geothermal temperature profile")\n')), 'phase_4_fluids.py': ((b'    st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")\n', b'    st.markdown("**Displacement Fluid density is sourced from Phase II & III.**")\n'), (b'    st.subheader("1. Fluid Selection Checklist")\n', b'    st.subheader("Fluid selection")\n'), (b'    st.subheader("2. Operational Parameters (Volume, Density, Rate)")\n', b'    st.subheader("Pumping parameters")\n'), (b'                    st.markdown(f"\xe2\x86\xb3 Used in calculations as: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))\n', b'                    st.markdown(f"\xe2\x86\xb3 Used in calculations: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))\n'), (b'            st.success(f"Cumul. Time:\\n\\n**{cumul_str}** (hr:mm)")\n', b'            st.success(f"Cumulative time:\\n\\n**{cumul_str}** (hr:mm)")\n'))}
+
+def before_editorial_b4_display(source, filename):
+    pairs = EDITORIAL_B4_DISPLAY_PAIRS.get(filename, ())
+    if not any(after in source for before, after in pairs):
+        return source
+    for before, after in pairs:
+        assert source.count(after) == 1 and source.count(before) == 0
+        source = source.replace(after, before, 1)
+    return source
+
+
 EDITORIAL_B3_DISPLAY_PAIRS = {'phase_1_doc_control.py': ((b'st.markdown("Enter the operational metadata for the cementing program in accordance with NIDC standards.")', b'st.markdown("Enter program metadata in accordance with NIDC standards.")'), (b'st.subheader("Approval & Revision")', b'st.subheader("Approval & revision")')), 'main.py': ((b'st.markdown("Download the current project file below, or close this dialog to continue editing.")', b'st.markdown("Download the current project file, or close this dialog to continue editing.")'), (b'_project_manager_slot.caption("Prepare a project download above, then download the file to save your changes.")', b'_project_manager_slot.caption("Prepare, then download the project file to save your changes.")')), 'phase_10_procedure.py': ((b'st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")', b'st.markdown("Review the official executive summary and execution instructions, then build and download the complete Word report.")'), (b'st.subheader("1. Executive Summary (Proposal Preamble)")', b'st.subheader("1. Executive summary (proposal preamble)")'), (b'st.subheader("2. Rig Execution Procedure")', b'st.subheader("2. Rig execution procedure")'), (b'st.subheader("3. Logistics & Material Summary")', b'st.subheader("3. Logistics & material summary")'), (b'st.subheader("4. Document Generation (.docx)")', b'st.subheader("4. Word export (.docx)")'), (b'st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")', b'st.markdown("The report uses the existing template and includes all project phases, tables, the executive summary and notes.")'))}
 
 def before_editorial_b3_display(source, filename):
@@ -733,6 +745,7 @@ def before_editorial_b1_display(source, filename):
 
 
 def before_typo02b_display(source, filename):
+    source = before_editorial_b4_display(source, filename)
     source = before_editorial_b1_display(source, filename)
     pairs = TYPO02B_DISPLAY_PAIRS.get(filename, ())
     if not any(after in source for before, after in pairs):
@@ -753,7 +766,7 @@ def assert_typo02b_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO02B_PARENT_PINS))
 def test_typo02b_strict_current_restores_immutable_parent_and_call_structure(filename):
     import ast
-    source=before_editorial_b1_display(Path(filename).read_bytes(), filename)
+    source=before_editorial_b4_display(before_editorial_b1_display(Path(filename).read_bytes(), filename), filename)
     original=subprocess.check_output(["git","show","dc7502cebba2e4f1b53f2146acfbfb0b06f5e097:"+filename])
     assert assert_typo02b_current_display(source, filename)==original
     assert hashlib.sha256(original).hexdigest()==TYPO02B_PARENT_PINS[filename]
@@ -1152,3 +1165,30 @@ def test_editorial_b3_every_site_rejects_unapproved_bytes(filename,index,fault):
     reference = subprocess.check_output(['git','show','0ced1203e1bf52302a34053b72c2c090776c926e:'+filename])
     with pytest.raises(AssertionError):
         assert before_editorial_b3_display(bad,filename) == reference
+
+
+@pytest.mark.parametrize('filename', tuple(EDITORIAL_B4_DISPLAY_PAIRS))
+def test_editorial_b4_exact_inverse_preserves_accepted_b3(filename):
+    source = Path(filename).read_bytes()
+    for before, after in EDITORIAL_B4_DISPLAY_PAIRS[filename]:
+        assert source.count(after) == 1 and source.count(before) == 0
+    reference = subprocess.check_output(['git','show','4116265cb2aeefe01a2c14f4192e0138ad055f04:'+filename])
+    assert before_editorial_b4_display(source,filename) == reference
+
+
+@pytest.mark.parametrize('filename,index',[(f,i) for f,pairs in EDITORIAL_B4_DISPLAY_PAIRS.items() for i in range(len(pairs))])
+@pytest.mark.parametrize('fault',['missing','reverted','duplicate','changed','relocated','extra','control'])
+def test_editorial_b4_every_site_rejects_unapproved_bytes(filename,index,fault):
+    source = Path(filename).read_bytes()
+    before, after = EDITORIAL_B4_DISPLAY_PAIRS[filename][index]
+    bad = {'missing': source.replace(after,b'',1),
+           'reverted': source.replace(after,before,1),
+           'duplicate': source.replace(after,after+after,1),
+           'changed': source.replace(after,after.replace(b'st.',b'unknown.',1),1),
+           'relocated': source.replace(after,b'',1)+after,
+           'extra': source+b'\n# unapproved\n',
+           'control': source.replace(b'st.session_state',b'st.foreign_state',1)}[fault]
+    assert bad != source
+    reference = subprocess.check_output(['git','show','4116265cb2aeefe01a2c14f4192e0138ad055f04:'+filename])
+    with pytest.raises(AssertionError):
+        assert before_editorial_b4_display(bad,filename) == reference

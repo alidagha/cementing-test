@@ -390,8 +390,8 @@ def render():
                 ], index=table.index, dtype=object)
 
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
-    st.subheader("1. Tubular and Casing Hardware")
-    st.markdown("**Guide:** Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
+    st.subheader("Tubular and casing hardware")
+    st.markdown("Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
     
     # Hold unfinished grid rows separately: an MD entered before Description
     # is a real operator edit, but must not become a hardware/export row yet.
@@ -570,7 +570,7 @@ def render():
     for warn in dimension_warnings:
         st.warning(f"⚠ **Tubular Geometry Alert:** {warn}")
 
-    st.subheader("Cement Placement Reference")
+    st.subheader("Cement placement reference")
     job_type = st.session_state.get("job_type", "")
     placement = st.session_state.setdefault("placement_config", {})
     if placement.get("job_type") != job_type:
@@ -668,7 +668,7 @@ def render():
     st.markdown("---")
     
     # --- SECTION 2: DRILLING FLUID DATA ---
-    st.subheader("2. Drilling Fluid Data")
+    st.subheader("Drilling fluid data")
     
     col_m1, col_m2, col_m3, col_m4 = st.columns(4)
     with col_m1:
@@ -706,7 +706,7 @@ def render():
         )
         _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
         if _eff_pv is not None:
-            st.markdown(f"↳ Used in calculations as: **{_eff_pv:.1f} cp**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
+            st.markdown(f"↳ Used in calculations: **{_eff_pv:.1f} cP**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
         
     with col_m4:
         st.text_input(
@@ -716,7 +716,7 @@ def render():
         )
         _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
         if _eff_yp is not None:
-            st.markdown(f"↳ Used in calculations as: **{_eff_yp:.1f} lb/100ft²**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
+            st.markdown(f"↳ Used in calculations: **{_eff_yp:.1f} lb/100ft²**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
     # Clean bridge for mathematical models downstream
     st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)
@@ -730,7 +730,7 @@ def render():
     st.markdown("---")
     
     # --- SECTION 3: GEOTHERMAL TEMPERATURE PROFILE ---
-    st.subheader("3. Geothermal Temperature Profile")
+    st.subheader("Geothermal temperature profile")
     _render_well_profile()
     cols = st.columns(2)
     with cols[0]:
