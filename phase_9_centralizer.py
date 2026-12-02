@@ -418,7 +418,7 @@ def render():
         st.warning(f"Complete current geometry in Phase II/III: {exc}")
     _render_zones(config, candidates, geometry_ready)
     if config["physics_mode"] == "dynamic":
-        st.markdown("Mud PV/YP: Phase II. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.")
+        st.markdown("Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.")
         st.markdown("Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.")
     if st.button("Execute Centralizer", type="primary", key="_centralizer_execute"):
         try:

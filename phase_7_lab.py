@@ -785,7 +785,7 @@ def render():
             # 1. Additives Section with Reactive Drift Warning
             col_h1, col_h2 = st.columns([3, 1])
             with col_h1:
-                st.markdown("#### 1. Blend & Additives (API Lab Basis - 600 mL Cup)")
+                st.markdown("#### Blend & additives (API lab basis — 600 mL cup)")
                 if legacy_salt_basis:
                     st.warning("⚠ Salt lab rows use the old concentration basis. Click 'Sync with Phase V' to recalculate on % BWOW; Lot No. is preserved.")
                 elif drifted:
@@ -859,10 +859,10 @@ def render():
             
             st.markdown("---")
             
-            st.markdown("#### Test Basic Data — Well References")
+            st.markdown("#### Well references")
             st.markdown(f"BHST: {bhst} °F | BHCT: {bhct} °F | BHSP: {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))} psi")
             if full_lab:
-                st.markdown("#### 2. QC & Core Lab Results")
+                st.markdown("#### QC & core lab results")
             rheology, rheology_issues = _render_rheology(slurry, qc, load_sig)
             if full_lab:
                 st.markdown("#### Fluid Loss and Free Water Test")
@@ -880,7 +880,7 @@ def render():
                         help="API standard 30-min filter press test volume"
                     )
                     calc_fl = qc["api_fl"] * 2.0
-                    st.success(f"**API FL (St. 2x):** {calc_fl:.1f} ml/30min")
+                    st.success(f"**API FL (St. 2x):** {calc_fl:.1f} mL/30 min")
                 
                 with col3:
                     fw_key = f"_qc_fw_{get_slurry_key(slurry, 'in')}_{load_sig}"
@@ -893,7 +893,7 @@ def render():
                         on_change=_commit_lab_qc,
                         args=(slurry, "free_water", fw_key)
                     )
-                    st.success(f"**FW:** {qc['free_water']:.1f} ml / 250ml")
+                    st.success(f"**FW:** {qc['free_water']:.1f} mL / 250 mL")
                     fw45_key = f"_qc_fw45_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     if fw45_key not in st.session_state:
                         st.session_state[fw45_key] = float(qc["free_water_45"]) if qc["free_water_45"] is not None else None
