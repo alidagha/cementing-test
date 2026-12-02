@@ -24,7 +24,7 @@ commit_pending_zone_numbers()
 restore_canonical_fields(st.session_state)
 migrate_material_properties(st.session_state)
 
-st.set_page_config(page_title="Cementing Report Engine", layout="wide", page_icon="🛢️")
+st.set_page_config(page_title="Cementing Design Program", layout="wide", page_icon="🛢️")
 
 def serialize_item(obj, path="project"):
     """Recursively serializes objects including DataFrames and Dates for JSON export."""
@@ -204,6 +204,9 @@ def _phase_caption(key):
     if key == "phase10":
         return ""
     level = _phase_status.get(key, {}).get("level", "empty")
+    if (key == "phase9" and level == "ok"
+            and _phase_status.get(key, {}).get("message", "").startswith("Not applicable (")):
+        return "➖ Not applicable"
     if level == "warning" and key in ("phase2_3", "phase9") and _navigation_sources_not_started(st.session_state):
         level = "empty"
     description = {"ok": "Complete", "warning": "Needs review", "empty": "Not started"}
@@ -230,6 +233,8 @@ app_mode = _PHASE_LABELS[app_mode_key]
 if app_mode_key != "phase1":
     from phase_1_doc_control import leave_document_control
     leave_document_control()
+
+_app_header_slot = st.container()
 
 if app_mode == "Phase I: Document Control":
     import phase_1_doc_control
@@ -276,7 +281,7 @@ if _current_phase_status != _phase_status:
 # SIDEBAR: PROJECT MANAGEMENT & NAVIGATION
 # (everything below reads post-routing state, so it's always current)
 # ==========================================
-st.title("Cementing Engineering Report Automation")
+_app_header_slot.title("Cementing Design Program")
 
 # FIX (requested): persistent summary bar — visible from every phase, not
 # just Phase I — so it's always obvious which well/job the open session
@@ -285,9 +290,9 @@ st.title("Cementing Engineering Report Automation")
 # whether you're still looking at the well you think you are.
 _summary_well = str(st.session_state.get("well_name", "")).strip() or "Untitled Well"
 _summary_job = str(st.session_state.get("job_type", "")).strip() or "Job Type not set"
-st.caption(f"📍 **{_summary_well}** — {_summary_job}")
+_app_header_slot.caption(f"📍 **{_summary_well}** — {_summary_job}")
 
-st.markdown("---")
+_app_header_slot.markdown("---")
 
 _project_manager_slot.title("Project Manager")
 

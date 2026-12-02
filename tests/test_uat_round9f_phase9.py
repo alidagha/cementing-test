@@ -1138,3 +1138,14 @@ def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
     app.number_input(key='_centralizer_zone_0_1_target_standoff_pct').set_value(72.).run()
     assert app.session_state['centralizer_config']['zones'][0]['target_standoff_pct'] == 69.
     assert app.session_state['centralizer_config']['zones'][1]['target_standoff_pct'] == 72.
+
+
+def test_b6_applicable_current_and_stale_caption_are_not_na(catalog):
+    app=ui_app(configured(catalog))
+    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs review'
+    app.button(key='_centralizer_execute').click().run()
+    assert tools.compute_phase_status(app.session_state)['phase9']['level']=='ok'
+    assert app.radio(key='_app_mode_key').proto.captions[6]=='✅ Complete'
+    next(w for w in app.number_input if w.label=='Bottom MD (m)').set_value(2999.).run()
+    assert tools.compute_phase_status(app.session_state)['phase9']['level']=='warning'
+    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs review'

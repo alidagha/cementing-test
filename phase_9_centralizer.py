@@ -473,4 +473,4 @@ def render():
             st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
                      height=300 if len(installations) > 8 else "content")
     else:
-        st.info("Needs Review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")
+        st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")

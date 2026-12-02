@@ -59,7 +59,7 @@ def _commit_lab_qc(slurry: str, field: str, widget_key: str) -> None:
 
 
 def _render_thickening_test(slurry, qc, load_sig):
-    st.markdown("#### Thickening Time Test")
+    st.markdown("#### Thickening time test")
     columns = st.columns(3)
     for i, (field, label, kind) in enumerate(THICKENING_TEST_FIELDS):
         if field == "thickening_enter_time":
@@ -137,7 +137,7 @@ def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
         payload = validate_compressive_test(qc)
         for test, title in (("uca", "UCA"), ("crush", "Crush Test")):
             if payload[test]["selected"]:
-                st.success(f"{title} result: {payload[test]['result']} psi")
+                st.info(f"{title} result: {payload[test]['result']} psi")
         return payload, True
     except ValueError as exc:
         st.caption(f"{slurry}: {exc}. Unfinished values remain saved.")
@@ -880,7 +880,7 @@ def render():
                         help="API standard 30-min filter press test volume"
                     )
                     calc_fl = qc["api_fl"] * 2.0
-                    st.success(f"**API FL (St. 2x):** {calc_fl:.1f} mL/30 min")
+                    st.info(f"**API FL (St. 2x):** {calc_fl:.1f} mL/30 min")
                 
                 with col3:
                     fw_key = f"_qc_fw_{get_slurry_key(slurry, 'in')}_{load_sig}"
@@ -893,7 +893,7 @@ def render():
                         on_change=_commit_lab_qc,
                         args=(slurry, "free_water", fw_key)
                     )
-                    st.success(f"**FW:** {qc['free_water']:.1f} mL / 250 mL")
+                    st.info(f"**FW:** {qc['free_water']:.1f} mL / 250 mL")
                     fw45_key = f"_qc_fw45_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     if fw45_key not in st.session_state:
                         st.session_state[fw45_key] = float(qc["free_water_45"]) if qc["free_water_45"] is not None else None

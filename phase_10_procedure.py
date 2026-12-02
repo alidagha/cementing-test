@@ -2087,7 +2087,7 @@ def render():
     with st.expander(f"{_icon} Export readiness checklist", expanded=bool(_not_ok or issues)):
         for key, name in _phase_names.items():
             v = _status[key]
-            line = f"{'✅' if v['level'] == 'ok' else ('⚠️' if v['level'] == 'warning' else '⚪')} **Phase {name}** — {v['message']}"
+            line = f"{'➖' if (key == 'phase9' and v['level'] == 'ok' and v['message'].startswith('Not applicable (')) else ('✅' if v['level'] == 'ok' else ('⚠️' if v['level'] == 'warning' else '⚪'))} **Phase {name}** — {v['message']}"
             if v["level"] == "ok":
                 st.markdown(line)
             elif v["level"] == "warning":

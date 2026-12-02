@@ -426,9 +426,15 @@ def render():
         cumul_str = format_to_hr_mm(cumulative_time_min) if cumulative_time_valid else "INVALID RATE"
 
         with col4:
-            st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
+            if duration_str == "INVALID RATE":
+                st.error("Duration:\n\n**INVALID RATE**")
+            else:
+                st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
         with col5:
-            st.success(f"Cumulative time:\n\n**{cumul_str}** (hr:mm)")
+            if not cumulative_time_valid:
+                st.error("Cumulative time:\n\n**INVALID RATE**")
+            else:
+                st.info(f"Cumulative time:\n\n**{cumul_str}** (hr:mm)")
 
         fluid_data_payload[fluid] = build_fluid_record(
             name=fluid,

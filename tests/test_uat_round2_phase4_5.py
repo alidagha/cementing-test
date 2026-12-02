@@ -282,3 +282,27 @@ class Round2Phase45UAT(unittest.TestCase):
                 self.assertEqual(rows.iloc[0]['(lbs or gal)/bbl'], '2.000 gal/bbl')
                 self.assertEqual(rows.iloc[0]['lbs or gal (with dead Vol.)'], '100.0 gal')
                 self.assertIn('**50.0 bbl**', note)
+
+
+def test_b6_rate_results_neutral_valid_error_invalid_and_recovery():
+    case = audit.AuditRegressions()
+    app = case.app({'job_type':'CSG 9 5/8"','mud_density':'80','fluids_config':{
+        'active':['Main','Tail','Displacement Fluid'], 'params':{
+        'Main':{'volume':42.,'density':'118','pump_rate':'0'},
+        'Tail':{'volume':12.,'density':'125','pump_rate':'5'},
+        'Displacement Fluid':{'volume':20.,'pump_rate':'5'}}}})
+    case.phase(app,'phase4')
+    def counts(duration_errors,cumulative_errors,valid_durations,valid_cumulative):
+        assert sum(x.value=='Duration:\n\n**INVALID RATE**' for x in app.error)==duration_errors
+        assert sum(x.value=='Cumulative time:\n\n**INVALID RATE**' for x in app.error)==cumulative_errors
+        assert sum(x.value.startswith('Duration:') for x in app.info)==valid_durations
+        assert sum(x.value.startswith('Cumulative time:') for x in app.info)==valid_cumulative
+        assert not any(x.value.startswith(('Duration:','Cumulative time:')) for x in app.success)
+    counts(1,3,2,0)
+    assert app.session_state['fluid_data']['Main']['duration_str']=='INVALID RATE'
+    app.text_input(key='rate_Main').set_value('5').run()
+    counts(0,0,3,3)
+    app.text_input(key='rate_Displacement Fluid').set_value('0').run()
+    counts(1,1,2,2)
+    app.text_input(key='rate_Displacement Fluid').set_value('5').run()
+    counts(0,0,3,3)

@@ -27,7 +27,7 @@ def assert_pristine_captions(app):
     # The actual fresh default is CSG20: Round16 makes only its simulations N/A.
     assert app.session_state["job_type"] == 'CSG 20"'
     assert status["phase9"] == {"level": "ok", "message": "Not applicable (shallow casing)."}
-    assert caption(app, "phase9") == "✅ Complete"
+    assert caption(app, "phase9") == "➖ Not applicable"
 
 
 def test_actual_fresh_launch_has_neutral_sidebar_only(tmp_path):
@@ -68,7 +68,7 @@ def test_default_navigation_keeps_neutral_captions_and_selection(tmp_path):
         observed.append((caption(app, "phase2_3"), caption(app, "phase9")))
         assert not any("unsaved changes" in w.value for w in app.warning)
     (tmp_path / "navigation.json").write_text(json.dumps(snapshots, ensure_ascii=False, indent=2))
-    assert all(pair == ("⚪ Not started", "✅ Complete") for pair in observed)
+    assert all(pair == ("⚪ Not started", "➖ Not applicable") for pair in observed)
     # The same real predicate must reject edits and malformed/partial Mud
     # records; recognizing a lazy mount never grants engineering admission.
     import ast
@@ -134,7 +134,7 @@ def test_meaningful_or_invalid_sources_keep_actionable_computed_warnings(project
             assert caption(app, phase) == ""
         else:
             expected = {"ok": "✅ Complete", "warning": "⚠️ Needs review", "empty": "⚪ Not started"}
-            assert caption(app, phase) == expected[before[phase]["level"]]
+            assert caption(app, phase) == ("➖ Not applicable" if phase == "phase9" and before[phase]["level"] == "ok" and before[phase]["message"].startswith("Not applicable (") else expected[before[phase]["level"]])
 
 
 def test_real_job_change_does_not_hide_unexecuted_centralizer():
@@ -161,7 +161,7 @@ def test_actual_loaded_checkpoint_keeps_warning_and_exact_receipt(project):
         if app.session_state["job_type"] == 'CSG 20"':
             assert compute_phase_status(app.session_state)["phase9"] == {
                 "level": "ok", "message": "Not applicable (shallow casing)."}
-            assert caption(app, "phase9") == "✅ Complete"
+            assert caption(app, "phase9") == "➖ Not applicable"
         else:
             assert caption(app, "phase9") == "⚠️ Needs review"
         app.run()
@@ -213,4 +213,14 @@ def test_nonapplicable_centralizer_caption_keeps_original_semantics(job):
     app = CASE.app({"job_type": job})
     assert compute_phase_status(app.session_state)["phase9"]["level"] == "ok"
     assert "Not applicable" in compute_phase_status(app.session_state)["phase9"]["message"]
-    assert caption(app, "phase9") == "✅ Complete"
+    assert caption(app, "phase9") == "➖ Not applicable"
+
+
+@pytest.mark.parametrize('phase',PHASES)
+def test_b6_one_application_title_and_same_interaction_well_identity(phase):
+    app=CASE.app()
+    app.text_input(key='_w_well_name').set_value('B6 current identity').run()
+    CASE.phase(app,phase)
+    assert sum(x.value=='Cementing Design Program' for x in app.title)==1
+    assert any('B6 current identity' in x.value for x in app.caption)
+    assert list(app.radio(key='_app_mode_key').options)==['Phase I: Document Control','Phase II & III: Well Data','Phase IV: Fluids Sequence','Phase V: Cement Program','Phase VI: Pre-flush & Spacer','Phase VII: Lab Report','Phase IX: Centralizer','Phase X: Procedure & Export']

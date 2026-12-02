@@ -34,13 +34,13 @@ def test_original_cement_qc_controls_and_visual_order(cement):
     CASE.phase(app, 'phase7')
     titles = [x.value for x in app.markdown if x.value.startswith('#### ')]
     expected = ['#### Rheology Test', '#### Fluid Loss and Free Water Test',
-                '#### Thickening Time Test', '#### Compressive Strength Test']
+                '#### Thickening time test', '#### Compressive Strength Test']
     assert [x for x in titles if x in expected] == expected
     assert not any('Enter Time (HH:MM)' in w.label for w in app.text_input)
     hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
     sequence = list(app.tabs[0])
-    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening Time Test')
+    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening time test')
     compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Compressive Strength Test')
     hours_position = next(i for i, w in enumerate(sequence) if getattr(w, 'key', None) == hours[0].key)
     assert thickening < hours_position < compressive
@@ -184,3 +184,11 @@ def test_template_only_three_text_cells_and_real_render(cement, tmp_path):
     qc = app.session_state['lab_qc_params']['Main']
     assert table.rows[3].cells[4].text == qc['thickening_test_start']
     assert [table.rows[3].cells[i].text for i in (6, 7, 8)] == [qc[k] for k in ('thickening_30_bc', 'thickening_50_bc', 'thickening_time')]
+
+
+def test_b6_computed_qc_values_are_neutral_not_review_success(cement):
+    app=CASE.app(deepcopy(cement))
+    CASE.phase(app,'phase7')
+    assert any('API FL (St. 2x):' in x.value for x in app.info)
+    assert any('**FW:**' in x.value for x in app.info)
+    assert not any('API FL (St. 2x):' in x.value or '**FW:**' in x.value or ' result:' in x.value for x in app.success)

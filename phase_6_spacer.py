@@ -290,7 +290,7 @@ def render():
         water_amt = round_half_up(pf_vol, 1)
 
         if selected_type == "Fresh Water Only":
-            st.success(f"**Water Volume Required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
+            st.info(f"**Water Volume Required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
             st.info(f"**Generated Note:** Pump **{water_amt:.1f} bbl** Fresh Water ahead as mechanical wash.")
 
         elif selected_type == "Water + Chemical Wash":
@@ -310,7 +310,7 @@ def render():
                 pf_cfg["wash_multiplier"] = wash_mult
             with col3:
                 wash_amt = round_half_up(pf_vol * wash_mult, 1)
-                st.success(f"**Chemical Wash Amount:**\n\n**{wash_amt:.1f}** gal")
+                st.info(f"**Chemical Wash Amount:**\n\n**{wash_amt:.1f}** gal")
             st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
         elif selected_type == "Brine (Water + NaCl)":
@@ -330,7 +330,7 @@ def render():
                 pf_cfg["nacl_multiplier"] = nacl_mult
             with col3:
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl Amount:**\n\n**{nacl_amt:.1f}** lb")
+                st.info(f"**NaCl Amount:**\n\n**{nacl_amt:.1f}** lb")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
 
         else:  # Combined (Water + NaCl + Wash)
@@ -349,7 +349,7 @@ def render():
                 )
                 pf_cfg["nacl_multiplier"] = nacl_mult
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl:** {nacl_amt:.1f} lb")
+                st.info(f"**NaCl:** {nacl_amt:.1f} lb")
             with col3:
                 wash_mult = st.number_input(
                     "Wash (gal/bbl)",
@@ -362,7 +362,7 @@ def render():
                 )
                 pf_cfg["wash_multiplier"] = wash_mult
                 wash_amt = round_half_up(pf_vol * wash_mult, 1)
-                st.success(f"**Wash:** {wash_amt:.1f} gal")
+                st.info(f"**Wash:** {wash_amt:.1f} gal")
             with col4:
                 st.metric("Total Fluid", f"{water_amt:.1f} bbl")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
@@ -386,7 +386,7 @@ def render():
     # 2. SPACER CONFIGURATION
     # -------------------------------------------------------------
     if active_spacers:
-        st.subheader("Spacer Formulation")
+        st.subheader("Spacer formulation")
         tabs = st.tabs(active_spacers)
 
         for i, spacer_name in enumerate(active_spacers):
