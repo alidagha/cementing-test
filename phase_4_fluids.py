@@ -153,7 +153,7 @@ def render_preflush_material_name() -> None:
 
 def render():
     st.header("Phase IV: Fluids Sequence")
-    st.markdown("**Displacement Fluid density is sourced from Phase II & III.**")
+    st.markdown("**Displacement density: Phase II & III.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here
@@ -237,8 +237,7 @@ def render():
     inactive_drafts = st.session_state.get("inactive_slurry_drafts", {})
     if inactive_drafts:
         names = ", ".join(sorted(inactive_drafts))
-        st.info(f"Saved inactive slurry drafts: {names}. Re-select a slurry to restore its formulation; "
-                "review its Phase VII lab results before Word export.")
+        st.info(f"Saved inactive slurry drafts: {names}. Re-select to restore; review Phase VII lab results before Word export.")
 
     st.markdown("---")
     
@@ -373,7 +372,7 @@ def render():
                     # Phase II's range fields — shows the single number this
                     # text actually resolves to for every downstream calculation,
                     # without changing the free-text range-input behavior itself.
-                    st.markdown(f"↳ Used in calculations: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))
+                    st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf**" + (" (range mean)" if any(c in p["density"] for c in "-/") else ""))
 
                 # FIX (found by testing): the Mass Balance formula (Phase V)
                 # has a denominator that approaches zero as slurry weight

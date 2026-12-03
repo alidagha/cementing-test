@@ -390,7 +390,6 @@ def refresh_cement_calculations(state):
 
 def render():
     st.header("Phase V: Cement Program")
-    st.markdown("Define slurry composition, mixing and placement.")
     
     # 1. Strict SSOT Tab Derivation: Directly from Phase IV ordered active sequence
     active_pipeline = st.session_state.get("fluids_config", {}).get("active", [])
@@ -619,9 +618,7 @@ def render():
                     else:
                         st.caption(f"Modelled placement: {interval['top']} → {interval['bottom']}. "
                                    f"Returned/dumped at Surface: {interval['returned_bbl']:.2f} bbl.")
-                    st.markdown("Optional Word Top/Bottom overrides below affect presentation only. "
-                               "Engineering placement uses Phase IV volume and explicit Hardware capacity; "
-                               "it is theoretical, not measured field TOC.")
+                    st.markdown("Optional Word Top/Bottom overrides affect report presentation only. Phase IV volume and explicit Hardware capacity determine theoretical placement, not measured TOC.")
                     bottom_key = f"_report_bottom_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
                     st.number_input("Word Bottom override (m MD)", min_value=0.0,
                                     value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,
@@ -629,7 +626,7 @@ def render():
                                     args=(slurry, "report_bottom_depth", bottom_key),
                                     help="Leave blank to use calculated placement; zero means Surface.")
                 else:
-                    st.caption("Enter the approved top of cement for this slurry. Select Surface only when the planned top is the surface; an unknown top remains explicitly unreported.")
+                    st.caption("Enter the approved TOC. Select Surface only for planned surface placement; unknown tops remain unreported.")
                 top_options = ["Not entered", "Depth (m MD)"]
                 if volume_driven or slurry != "Tail":
                     top_options.append("Surface")
@@ -695,10 +692,12 @@ def render():
 
             st.markdown("---")
             st.markdown("#### Materials & additives")
-            st.markdown("**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.")
-            st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
-            st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
-            st.markdown("For an unlisted material, select **'Other (Custom)'** in Name and enter both fields.")
+            st.markdown("Salt: % BWOW, always in mix water. Listed brands reset material type and physical state to catalog values.")
+            with st.expander("Materials & additives guidance", expanded=False):
+                st.markdown("**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.")
+                st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
+                st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
+                st.markdown("For an unlisted material, select **'Other (Custom)'** in Name and enter both fields.")
             
             # Initialize only when the key is absent: old projects can contain
             # a full table without the newer initialized-slurries marker.

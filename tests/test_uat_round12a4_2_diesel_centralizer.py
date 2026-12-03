@@ -411,6 +411,18 @@ def test_diesel_does_not_create_phase9_auxiliary_controls(catalog):
                    for item in app.caption)
     assert not any((widget.key or "").startswith("_centralizer_aux_") for widget in app.number_input)
     assert "Diesel" not in app.session_state["centralizer_config"]["aux_rheology"]
+    disclosure = [x for x in app.expander if x.label == 'Calculation sources']
+    assert len(disclosure) == 1 and not disclosure[0].proto.expanded
+    details = [m.value for m in disclosure[0].get('markdown')]
+    expected = ['Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.',
+                'Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.']
+    assert details == expected
+    compact = 'Dynamic inputs: Mud PV/YP — Phase II & III; Displacement pump rate — Phase IV; rheology and applicable Gel — Phase VII.'
+    assert compact not in details and [m.value for m in app.markdown].count(compact) == 1
+    assert all([m.value for m in app.markdown].count(value) == 1 for value in expected)
+    assert not disclosure[0].get('button') and not disclosure[0].get('radio')
+    assert '_centralizer_result' not in app.session_state
+
 
 
 def test_auxiliary_missing_rheology_guidance_uses_the_single_lab_source():
@@ -420,3 +432,13 @@ def test_auxiliary_missing_rheology_guidance_uses_the_single_lab_source():
         "[MissingRheology] Missing Bingham parameters (PV/Ty) for fluid 'Spacer Ahead'. "
         "Complete Spacer Ahead rheology in Phase VII BHCT — Ramp-Down. "
         "Exactly all seven RPM readings are required.")
+
+
+def test_b10_static_has_no_dynamic_disclosure_or_implicit_execution(catalog):
+    from test_uat_round9f_phase9 import ui_app
+    app = ui_app(project(catalog, physics='static'))
+    assert not app.exception and not app.error
+    assert not [x for x in app.expander if x.label == 'Calculation sources']
+    assert not any(m.value.startswith('Dynamic inputs:') for m in app.markdown)
+    assert '_centralizer_result' not in app.session_state
+    assert not any((w.key or '').startswith('_centralizer_aux_') for w in app.number_input)

@@ -84,12 +84,11 @@ def _render_standalone_spacer(load_sig):
         return
     st.markdown("#### Spacer additives data")
     st.write(f"Volume: {recipe['volume_bbl']:.1f} bbl | Weight: {recipe['density_pcf']:g} pcf")
-    st.write(f"Fresh Water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
-             f"{recipe['water_total_bbl']:.2f} bbl (including Dead Volume).")
+    st.write(f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
+             f"{recipe['water_total_bbl']:.2f} bbl (incl. dead volume).")
     with st.container(key="b8_static_spacer_additives", border=False, gap=None):
         st.table(pd.DataFrame(_standalone_field_display(recipe)))
-    st.markdown("Doses are per bbl fresh water, including Defoamer. "
-               "The last column includes Dead Volume for every material.")
+    st.markdown("Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.")
     if recipe["inventory"]:
         inventory_headers = {
             "available_lb": "Available (lb)",
@@ -101,7 +100,7 @@ def _render_standalone_spacer(load_sig):
                                  for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
         st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))
     st.info(recipe["note"])
-    st.markdown(f"Operational mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; "
+    st.markdown(f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; "
                f"programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. "
                f"Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; "
                f"volume: {recipe['closure']['volume_bbl']:.3g} bbl; "
@@ -177,7 +176,6 @@ def compute_preflush_payload(preflush_config: dict, pf_info: dict) -> dict:
 
 def render():
     st.header("Phase VI: Pre-flush & Spacer")
-    st.markdown("Define pre-flush wash and spacer formulations.")
 
     load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
     
@@ -246,8 +244,7 @@ def render():
         render_preflush_material_name()
 
         st.info(
-            f"**Pre-flush Total Volume (From Phase IV):** {pf_vol:.1f} bbl | "
-            f"**Target Density (From Phase IV):** {pf_density_str} pcf"
+            f"**Phase IV — Volume:** {pf_vol:.1f} bbl | **Target density:** {pf_density_str} pcf"
         )
 
         pf_cfg = st.session_state["preflush_config"]

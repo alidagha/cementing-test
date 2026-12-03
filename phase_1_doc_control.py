@@ -235,7 +235,7 @@ def _seed(widget_key, shadow_key):
 
 def render():
     st.header("Phase I: Document Control")
-    st.markdown("Enter program metadata in accordance with NIDC standards.")
+    st.caption("NIDC program metadata.")
     
     # 1. Initialize Flat Canonical State (shadow keys — survive navigation)
     doc = st.session_state.get("doc_control", {})
@@ -285,7 +285,7 @@ def render():
             help="Enter hole diameter (e.g. 26\", 12 1/4\", 8 1/2\") or injection string context for plugs (e.g. Inside 9 5/8\" CSG)."
         )
         st.session_state["hole_size"] = st.session_state[hole_widget_key]
-        st.markdown(f"↳ Default for {st.session_state['job_type']}: {materials_db.DEFAULT_HOLE_SIZES.get(st.session_state['job_type'], '—')} (your edited value is retained)")
+        st.markdown(f"↳ Default: {materials_db.DEFAULT_HOLE_SIZES.get(st.session_state['job_type'], '—')} (your edit is retained).")
         
         # Well Location & Names
         for label, shadow_key in [("Field", "field"), ("Well Location", "well_location"),
@@ -397,8 +397,7 @@ def render():
 
     st.markdown("---")
     st.info(
-        f"**Summary:** {st.session_state['job_type']} (Hole: {st.session_state['hole_size']}) | "
-        f"Well: {st.session_state['well_name']} | Rig: {st.session_state['rig_name']} | "
+        f"**Summary:** Hole: {st.session_state['hole_size']} | Rig: {st.session_state['rig_name']} | "
         f"Method: **{st.session_state['cementing_method']}**"
     )
     st.session_state.pop("_doc_control_remount", None)

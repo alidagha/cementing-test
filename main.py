@@ -615,13 +615,13 @@ else:
                                 serialize_item({"report_date": date.today()}))))
 if _has_unsaved_changes:
     _project_manager_slot.warning("⚠️ You have unsaved changes.")
-    _project_manager_slot.caption("Prepare, then download the project file to save your changes.")
+    _project_manager_slot.caption("Prepare, then download to save.")
 elif st.session_state.get("_saved_from_upload"):
-    _project_manager_slot.caption("💾 Project loaded. Download again after editing to save changes.")
+    _project_manager_slot.caption("💾 Project loaded. Download again after editing.")
 elif st.session_state.get("_saved_at"):
     _project_manager_slot.caption(f"💾 All changes saved at {st.session_state['_saved_at']}.")
 else:
-    _project_manager_slot.caption("💾 Nothing is saved automatically. Download your project (above) before closing this tab.")
+    _project_manager_slot.caption("💾 No autosave. Download your project before closing.")
 
 def _clear_all_session_data(preserved_keys=None):
     """Wipes all well/project data from session_state, keeping only the

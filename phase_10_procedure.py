@@ -1406,7 +1406,7 @@ def _store_report_edit(text_key, widget_key):
 
 def _render_report_editor(key, spec, label, height, widget_key, regenerate_label):
     if spec["pending"]:
-        st.warning("Inputs changed, or this text came from an older project. Your text is preserved. Review it, then keep it or regenerate before export.")
+        st.warning("Inputs changed or text is from an older project. Your text is preserved; review, keep or regenerate before export.")
         with st.expander("Preview text generated from current inputs"):
             st.text(spec["generated"])
     if st.button(regenerate_label, key=f"_regenerate_{key}",
@@ -2060,7 +2060,6 @@ def render():
         except ValueError as exc:
             st.warning(str(exc))
             return
-    st.markdown("Review the official executive summary and execution instructions, then build and download the complete Word report.")
 
     # FIX (requested): before this, the first sign of an incomplete project
     # (e.g. a slurry picked in Phase IV with no additives ever set in Phase
@@ -2232,7 +2231,7 @@ def render():
 
     # 4. Document Generation & In-Memory Streaming
     st.subheader("4. Word export (.docx)")
-    st.markdown("The report uses the existing template and includes all project phases, tables, the executive summary and notes.")
+    st.markdown("Existing Word template: all project phases, tables, executive summary and notes.")
     if DocxTemplate is None:
         invalidate_document(st.session_state)
         st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
