@@ -1,6 +1,8 @@
 """Pure Centralizer projections and frozen-engine solver execution; no UI or state writes."""
 import json
 import math
+from hashlib import sha256
+from io import BytesIO, TextIOWrapper
 from collections.abc import Sequence
 from copy import deepcopy
 from numbers import Real
@@ -21,6 +23,7 @@ from engineering_tools import (parse_fractional_size, require_positive_density,
 INCH_TO_M = 0.0254
 LBF_TO_N = 0.45359237 * Gravity
 CATALOG_PATH = Path(__file__).with_name("ds_cent_products.json")
+_official_catalog_validation_digest = None
 # Owner-locked Round 9E adapter-boundary conversions.
 BPM_TO_M3_S = 0.00264979
 CP_TO_PA_S = 0.001
@@ -76,7 +79,15 @@ def to_engine_product(product):
 
 def load_official_catalog(path=CATALOG_PATH):
     """Load the certified official catalog and validate count, identity and fields."""
-    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    global _official_catalog_validation_digest
+    path = Path(path)
+    raw = path.read_bytes()
+    digest = sha256(raw).digest() if path == CATALOG_PATH else None
+    # Preserve read_text's UTF-8/universal-newline behavior on this exact snapshot.
+    with TextIOWrapper(BytesIO(raw), encoding="utf-8") as text:
+        document = json.loads(text.read())
+    if digest is not None and digest == _official_catalog_validation_digest:
+        return document["products"]
     if not isinstance(document, dict) or not isinstance(document.get("products"), list):
         raise ValueError("Official catalog must contain a products list.")
     products = document["products"]
@@ -91,6 +102,8 @@ def load_official_catalog(path=CATALOG_PATH):
             raise ValueError(f"Duplicate official product nr {nr}.")
         seen.add(nr)
         to_engine_product(product)
+    if digest is not None:
+        _official_catalog_validation_digest = digest
     return products
 
 
