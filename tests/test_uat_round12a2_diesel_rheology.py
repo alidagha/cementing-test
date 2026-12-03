@@ -77,20 +77,23 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     assert not app.error and not app.exception
     labels = [item.label for group in (app.checkbox, app.number_input, app.text_input, app.selectbox, app.button)
               for item in group]
-    forbidden = ("Cement SG", "Base Cement", "Mix Water", "Filtrate", "Free Water", "Thickening",
+    forbidden = ("Cement SG", "Base cement", "Mix water", "Filtrate", "Free water collected", "Thickening",
                  "UCA", "Crush", "Sync with Phase V", "Keep reviewed lab entries", "Confirm measured lab results")
+    # Predicate controls only: current forbidden wording cannot slip through the exclusion.
+    assert all(any(word in current for word in forbidden) for current in
+               ("Base cement", "Free water collected (90° angle) (mL)", "Filtrate at 30 min (mL)"))
     assert not any(word in label for label in labels for word in forbidden)
     assert not app.dataframe
     assert_no_cement_diesel(app.session_state.to_dict())
     if cement_only:
         assert any("No cement slurries were selected in Phase IV." in warning.value for warning in app.warning)
         assert not any(word in item.value for item in app.markdown
-                       for word in ("Blend & Additives", "Rheology Test"))
+                       for word in ("Blend & additives", "Rheology test"))
         assert app.session_state["lab_qc_params"]["Diesel"] == readings_before
         assert status(app.session_state)["level"] == "empty"
     else:
         assert not any(word in item.value for item in app.markdown
-                       for word in ("Blend & Additives", "600 mL", "cement lab"))
+                       for word in ("Blend & additives", "600 mL", "cement lab"))
         assert status(app.session_state)["level"] == "ok"
 
 

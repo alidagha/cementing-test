@@ -201,7 +201,7 @@ def test_r17b2_manual_review_build_keep_regenerate_restore(r17b2_sources, tmp_pa
     r17b2_build(app, client, tmp_path / 'client.docx')
     receipt = r17b2_engineering(app.session_state.to_dict())
     manual = app.session_state['exec_summary_text'] + '\n\nOperator-reviewed summary annotation.'
-    next(w for w in app.text_area if w.label.startswith('Executive Summary Text')).set_value(manual).run()
+    audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True).set_value(manual).run()
     CASE.phase(app, 'phase2_3')
     next(w for w in app.selectbox if w.label == 'Volume Basis').set_value('excess').run()
     CASE.phase(app, 'phase10')

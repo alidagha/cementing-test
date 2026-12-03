@@ -442,7 +442,7 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         self.case.export(app)
         original_procedure = app.session_state['procedure_text']
         manual = 'Owner-reviewed Executive Summary.'
-        next(w for w in app.text_area if w.label == 'Executive Summary Text (Official NIDC Format):').set_value(manual).run()
+        audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True).set_value(manual).run()
         self.case.phase(app, 'phase2_3')
         next(w for w in app.selectbox if w.label == 'Volume Basis').set_value('client_request').run()
         self.assertNotIn('_compiled_doc_bytes', app.session_state)

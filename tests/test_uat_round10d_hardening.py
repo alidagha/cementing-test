@@ -38,6 +38,9 @@ def built_state(tmp_path_factory, legacy_word_fixture):
     execute_centralizer(app.session_state)
     app, calls = run_build(app.session_state.to_dict())
     assert len(calls) == 1 and not app.error
+    downloadable = list(app.get('download_button'))
+    assert any(b.proto.label == 'Download final document (.docx)' and
+               '_btn_download_doc_' in b.proto.id for b in downloadable)
     inspect_word(app.session_state["_compiled_doc_bytes"])
     assert (app.session_state["fluids_config"], app.session_state["fluid_data"]) == sources
     (tmp_path_factory.mktemp("valid-export") / "representable-optional-fluids.docx").write_bytes(
@@ -63,7 +66,8 @@ def test_original_short_optional_source_stays_valid_but_blocks_word_and_old_down
     audit.AuditRegressions().phase(app, "phase10")
     assert any("HH:MM" in item.value and "Pre Flush" in item.value for item in app.error)
     assert next(b for b in app.button if b.label == "Build Word Document").disabled
-    assert not any("Download Final Document" in b.proto.label for b in app.get("download_button"))
+    assert not any(b.proto.label == 'Download final document (.docx)' or
+                   '_btn_download_doc_' in b.proto.id for b in app.get("download_button"))
     (tmp_path / "original-short-plan-block.json").write_text(json.dumps({
         "error": str(error.value), "original_optional_volumes_bbl": [2., 2., 2.],
         "raw_preflush_minutes": state["fluid_data"]["Pre Flush"]["duration_min"],

@@ -51,7 +51,14 @@ def test_spacer_tab_and_only_applicable_sections():
     assert "Spacer lab data" in [item.value for item in app.subheader]
     assert "Blend & additives — 600 mL cup" in text
     assert "#### Rheology test" in text
-    assert not any(word in text for word in ("Test Basic Data", "Thickening", "Compressive", "Free Water"))
+    forbidden = ("Well references", "Thickening time test", "Compressive strength test",
+                 "Fluid loss and free water test")
+    assert not any(word in text for word in forbidden)
+    # Real existing Main fixture proves these current cement-only headings are detected.
+    control = CASE.configured_app('CSG 9 5/8"', include_standalone_spacer=False)
+    CASE.phase(control, 'phase7')
+    control_text = "\n".join(item.value for item in control.markdown)
+    assert all(word in control_text for word in forbidden)
     assert len(app.dataframe) == 1
 
 
