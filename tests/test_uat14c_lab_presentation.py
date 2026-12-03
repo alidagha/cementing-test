@@ -294,6 +294,7 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
     app = CASE.app(state)
     CASE.phase(app, 'phase5')
     CASE.healthy(app)
+    assert_b10_guidance(app)
     corrections = [t.value for t in app.table if 'System uses' in t.value.columns]
     assert len(corrections) == 1
     assert corrections[0].iloc[0]['You selected'] == 'Dry Blend'
@@ -327,6 +328,41 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
         app.session_state['cement_additives_dfs'][name] = app.session_state['cement_additives_dfs']['Main'].copy(deep=True)
     CASE.phase(app, 'phase5')
     CASE.healthy(app)
+    assert_b10_guidance(app)
     assert [t.label for t in app.tabs] == ['Scavenger', 'Main', 'Lead', 'Tail']
     assert len([t for t in app.table if 'System uses' in t.value.columns]) == 4
     (folder / 'multi-source.json').write_bytes(save_project(app))
+
+
+def assert_b10_guidance(app):
+    summaries = 'Salt: % BWOW, always in mix water. Listed brands reset material type and physical state to catalog values.'
+    expected = ["**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.",
+                "**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.",
+                "**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.",
+                "For an unlisted material, select **'Other (Custom)'** in Name and enter both fields."]
+    for tab in app.tabs:
+        disclosures = [x for x in tab.get('expander') if x.label == 'Materials & additives guidance']
+        assert len(disclosures) == 1 and not disclosures[0].proto.expanded
+        assert [m.value for m in disclosures[0].get('markdown')] == expected
+        markdown = [m.value for m in tab.get('markdown')]
+        assert markdown.count(summaries) == 1
+        assert all(markdown.count(value) == 1 for value in expected)
+        for kind in ('dataframe','table','number_input','text_input','selectbox','button'):
+            assert not disclosures[0].get(kind)
+        assert tab.get('dataframe')
+
+
+def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
+    from standalone_spacer import formulation_from_state, lab_sample
+    state = spacer_state(job='CSG 9 5/8"'); app = CASE.app(state); CASE.phase(app,'phase6')
+    recipe = formulation_from_state(app.session_state)
+    values = [m.value for m in app.markdown]
+    assert f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); {recipe['water_total_bbl']:.2f} bbl (incl. dead volume)." in values
+    assert 'Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.' in values
+    closure = f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; volume: {recipe['closure']['volume_bbl']:.3g} bbl; density: {recipe['closure']['density_pcf']:.3g} pcf."
+    assert closure in values and recipe['note'] in [i.value for i in app.info]
+    CASE.phase(app,'phase7'); sample = lab_sample(formulation_from_state(app.session_state))
+    assert 'Calculated sample; all masses in g, including liquids. Only Lot No. is editable.' in [m.value for m in app.markdown]
+    assert f"Total mass: {sample['mass_g']:.1f} g / 600 mL" in [m.value for m in app.markdown]
+    assert 'Enter measured Lab QC; review calculated API quantities (600 mL cup).' in [m.value for m in app.markdown]
+    CASE.healthy(app)

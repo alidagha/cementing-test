@@ -613,7 +613,7 @@ def _render_spacer_lab(load_sig, bhct, bhst):
         return
     qc = st.session_state["lab_qc_params"]["Spacer"]
     st.markdown("#### Blend & additives — 600 mL cup")
-    st.markdown("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")
+    st.markdown("Calculated sample; all masses in g, including liquids. Only Lot No. is editable.")
     key = f"_editor_lab_tbl_spacer_{load_sig}_{st.session_state.get('_lab_grid_revision_Spacer', 0)}"
     persistent_data_editor(
         _spacer_lab_display(grid), persist_to=("lab_grid_dfs", "Spacer"), normalize=_commit_spacer_lots,
@@ -654,9 +654,9 @@ def render():
     
     # 1. Strict SSOT Tab Derivation from Phase IV sequence
     active_slurries = phase7_lab_fluids(st.session_state, include_mud=True)
-    st.markdown("Enter measured fluid rheology using the shared Fann 35 workflow."
+    st.markdown("Enter measured rheology (Fann 35)."
                 if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)
-                else "Enter measured Lab QC results and review calculated API lab quantities on the 600 mL cup basis.")
+                else "Enter measured Lab QC; review calculated API quantities (600 mL cup).")
     
     if not active_slurries:
         st.warning("⚠ No cement slurries were selected in Phase IV.")

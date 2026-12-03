@@ -85,7 +85,7 @@ def test_top_controls_respect_effective_mode_and_job(reviewed_plug, mode, depth,
 
 def test_phase5_literal_pins_reject_one_changed_byte_in_memory():
     from test_round13b_b3_ct_schematic import (before_typo02b_display, ui03_original_display_source,
-        before_b6_visual, before_b7_professional, before_b8_alignment)
+        before_b6_visual, before_b7_professional, before_b8_alignment, before_b10_disclosure)
     # Mutate the historical layer, independently of the strict new display inverse.
     source = before_typo02b_display(Path("phase_5_cement.py").read_bytes(), "phase_5_cement.py")
     changed = bytes([source[0] ^ 1]) + source[1:]
@@ -110,7 +110,7 @@ def test_phase5_literal_pins_reject_one_changed_byte_in_memory():
             exec(code, {"hashlib": hashlib, "name": "phase_5_cement.py",
                         "ui03_original_display_source": ui03_original_display_source,
                         "before_b6_visual": before_b6_visual, "before_b7_professional": before_b7_professional,
-                        "before_b8_alignment": before_b8_alignment,
+                        "before_b8_alignment": before_b8_alignment, "before_b10_disclosure": before_b10_disclosure,
                         "Path": lambda _: SimpleNamespace(read_bytes=lambda: data)})
 
         verify(source)

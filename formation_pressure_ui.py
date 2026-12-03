@@ -97,7 +97,7 @@ def render_formation_inputs(state, commit_basic):
         return
     if domain is None:
         return  # The shared live panel presents the applicability explanation.
-    st.caption('Endpoint MD and every TVD are read-only. Enter pressures in psig; add intermediate stations explicitly.')
+    st.caption('Endpoint MD and all TVD are read-only. Pressures: psig. Add intermediate stations explicitly.')
     for column, heading in zip(st.columns([1.1, 1.1, 1.6, 1.6, 1.4]),
                                ('MD (m)', 'TVD (m)', 'Pore Pressure (psig)', 'Fracture Pressure (psig)', 'Stations')):
         column.markdown(f'**{heading}**')

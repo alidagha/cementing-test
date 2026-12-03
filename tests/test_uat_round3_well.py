@@ -78,8 +78,8 @@ class Round3WellUAT(unittest.TestCase):
         for raw in ('80-82','80/82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
             text='\n'.join(c.value for c in app.markdown)
-            self.assertIn('General effective density: **81.0 pcf** (mean of range)',text)
-            self.assertIn('BHSP density basis: **82.0 pcf** (upper end of range)',text)
+            self.assertIn('Effective density: **81.0 pcf** (range mean)',text)
+            self.assertIn('BHSP density basis: **82.0 pcf** (upper end)',text)
         for raw in ('81','-80-82','0-82','80--82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
             self.assertFalse(any('BHSP density basis' in c.value for c in app.markdown))
@@ -141,3 +141,21 @@ class Round3WellUAT(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+def test_b10_effective_pv_yp_and_fluid_density_remain_visible():
+    case = audit.AuditRegressions(); app = case.app(audit.well_profile_fixture(3500.,3000.))
+    case.phase(app, 'phase2_3')
+    for pv,yp,expected_pv,expected_yp in [('45','15',45.,15.),('45-50','10-20',47.5,15.)]:
+        app.text_input(key='_w_plastic_viscosity').set_value(pv).run()
+        app.text_input(key='_w_yield_point').set_value(yp).run()
+        text = [m.value for m in app.markdown]
+        suffix = ' (range mean)' if '-' in pv else ''
+        assert f'↳ Effective: **{expected_pv:.1f} cP**'+suffix in text
+        assert f'↳ Effective: **{expected_yp:.1f} lb/100ft²**'+suffix in text
+        assert app.session_state['effective_pv'] == expected_pv
+        assert app.session_state['effective_yp'] == expected_yp
+    case.phase(app,'phase4'); app.checkbox(key='chk_fluid_Main').check().run()
+    app.text_input(key='den_Main').set_value('115-118').run()
+    assert '↳ Effective: **116.5 pcf** (range mean)' in [m.value for m in app.markdown]
+    assert app.session_state['fluid_data']['Main']['effective_density'] == 116.5

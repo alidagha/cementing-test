@@ -224,3 +224,17 @@ def test_b6_one_application_title_and_same_interaction_well_identity(phase):
     assert sum(x.value=='Cementing Design Program' for x in app.title)==1
     assert any('B6 current identity' in x.value for x in app.caption)
     assert list(app.radio(key='_app_mode_key').options)==['Phase I: Document Control','Phase II & III: Well Data','Phase IV: Fluids Sequence','Phase V: Cement Program','Phase VI: Pre-flush & Spacer','Phase VII: Lab Report','Phase IX: Centralizer','Phase X: Procedure & Export']
+
+
+def test_b10_compact_shell_keeps_unique_doc_facts_and_no_autosave():
+    app = CASE.app()
+    assert 'NIDC program metadata.' in [x.value for x in app.caption]
+    assert '💾 No autosave. Download your project before closing.' in [x.value for x in app.caption]
+    for key,value in [('_w_well_name','B10 Well'),('_w_rig_name','B10 Rig')]:
+        app.text_input(key=key).set_value(value).run()
+    summaries = [x.value for x in app.info if x.value.startswith('**Summary:**')]
+    assert summaries == [f"**Summary:** Hole: {app.session_state['hole_size']} | Rig: B10 Rig | Method: **{app.session_state['cementing_method']}**"]
+    assert 'B10 Well' not in summaries[0]
+    assert any('B10 Well' in x.value for x in app.caption)
+    assert any(x.value == 'You have unsaved changes.' for x in app.warning), [x.value for x in app.warning]
+    assert 'Prepare, then download to save.' in [x.value for x in app.caption]

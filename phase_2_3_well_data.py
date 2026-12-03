@@ -181,7 +181,7 @@ def _render_schematic_inputs(load_sig):
     if not inputs:
         return
     st.markdown("#### Well schematic — additional drawing data")
-    st.caption("Drawing only. Existing Hardware and engineering calculations remain authoritative.")
+    st.caption("Drawing only; Hardware remains authoritative for calculations.")
     if st.session_state.get("_schematic_input_error"):
         st.warning(st.session_state["_schematic_input_error"])
     config = st.session_state.get("schematic_config", {})
@@ -256,7 +256,7 @@ def _render_well_profile():
         _profile_number("TD / MD (m)", "well_geometry", "td_m", "_w_vertical_td",
                         min_value=0.0, step=10.0, format="%.1f")
     elif geometry.get("type") == "Directional":
-        st.caption("Survey station order is authoritative. Start at MD 0 and use strictly increasing MD.")
+        st.caption("Start at MD 0; MD must increase in station order.")
         key = f"_survey_editor_{st.session_state.get('last_loaded_hash', 'new')}"
         persistent_data_editor(geometry["survey"], key=key, persist_to=("well_geometry", "survey"),
                                num_rows="dynamic", hide_index=True,
@@ -328,7 +328,6 @@ def _vertical_td_suggestion():
 
 def render():
     st.header("Phase II & III: Well Data")
-    st.markdown("Define well geometry, drilling fluid properties and temperatures.")
     
     # 1. Canonical State Initialization (shadow keys — survive navigation)
     auto_fields = st.session_state.setdefault("well_auto_fields", {})
@@ -393,7 +392,7 @@ def render():
 
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
     st.subheader("Tubular and casing hardware")
-    st.markdown("Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
+    st.markdown("Double-click to edit. For **Open Hole Size**, Weight is automatically zero; ID is Bit Size.")
     
     # Hold unfinished grid rows separately: an MD entered before Description
     # is a real operator edit, but must not become a hardware/export row yet.
@@ -697,14 +696,14 @@ def render():
         _eff_md = parse_effective_numeric(st.session_state["mud_density"], default=None)
         if _eff_md is not None:
             is_range = any(c in st.session_state["mud_density"] for c in "-/")
-            density_caption = f"↳ General effective density: **{_eff_md:.1f} pcf**" + (" (mean of range)" if is_range else "")
+            density_caption = f"↳ Effective density: **{_eff_md:.1f} pcf**" + (" (range mean)" if is_range else "")
             if is_range:
                 try:
                     bhsp_density = require_bhsp_density(st.session_state["mud_density"])
                 except ValueError:
                     pass  # Invalid ranges have no valid BHSP basis to display.
                 else:
-                    density_caption += f"; ↳ BHSP density basis: **{bhsp_density:.1f} pcf** (upper end of range)"
+                    density_caption += f"; BHSP density basis: **{bhsp_density:.1f} pcf** (upper end)"
             st.markdown(density_caption)
         
     with col_m3:
@@ -715,7 +714,7 @@ def render():
         )
         _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
         if _eff_pv is not None:
-            st.markdown(f"↳ Used in calculations: **{_eff_pv:.1f} cP**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
+            st.markdown(f"↳ Effective: **{_eff_pv:.1f} cP**" + (" (range mean)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
         
     with col_m4:
         st.text_input(
@@ -725,7 +724,7 @@ def render():
         )
         _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
         if _eff_yp is not None:
-            st.markdown(f"↳ Used in calculations: **{_eff_yp:.1f} lb/100ft²**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
+            st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
     # Clean bridge for mathematical models downstream
     st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)
