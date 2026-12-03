@@ -26,6 +26,15 @@ migrate_material_properties(st.session_state)
 
 st.set_page_config(page_title="Cementing Design Program", layout="wide", page_icon="🛢️")
 
+st.html("""
+<style>
+:is([class^="st-key-b8_static_"], [class*=" st-key-b8_static_"])
+  [data-testid="stTable"] table :is(th, td) {
+    text-align: center !important;
+}
+</style>
+""")
+
 def serialize_item(obj, path="project"):
     """Recursively serializes objects including DataFrames and Dates for JSON export."""
     if isinstance(obj, pd.DataFrame):

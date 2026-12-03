@@ -194,7 +194,7 @@ def test_b6_computed_qc_values_are_neutral_not_review_success(cement):
     assert not any('API FL (St. 2x):' in x.value or '**FW:**' in x.value or ' result:' in x.value for x in app.success)
 
 
-@pytest.mark.parametrize('kind', ['spacer', 'survey', 'crossing', 'hardware', 'additives', 'centralizer'])
+@pytest.mark.parametrize('kind', ['spacer', 'survey', 'crossing', 'hardware', 'additives', 'centralizer', 'cement_lab'])
 def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_path, cement):
     """Use existing engineering fixtures; exported sources support native browser checks."""
     import json
@@ -214,12 +214,12 @@ def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_p
         for name in ('Material', 'Concentration', 'Unit', 'Mass'):
             assert configs[name]['disabled'] is True
         assert not configs['Lot No'].get('disabled', False)
-        assert configs['Material']['alignment'] == 'left'
+        assert configs['Material']['alignment'] == 'center'
         assert configs['Concentration']['alignment'] == configs['Mass']['alignment'] == 'center'
         assert configs['Unit']['alignment'] == configs['Lot No']['alignment'] == 'center'
         source = app.session_state['lab_grid_dfs']['Spacer']
         pd.testing.assert_frame_equal(source, ps.spacer_lab_grid(app.session_state))
-    elif kind in ('hardware', 'additives', 'centralizer'):
+    elif kind in ('hardware', 'additives', 'centralizer', 'cement_lab'):
         if kind == 'centralizer':
             from test_uat_round9f_phase9 import configured, ui_app
             import centralizer_adapter
@@ -227,6 +227,13 @@ def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_p
             app.button(key='_centralizer_execute').click().run()
             frame = app.dataframe[-1]
             names = ('Zone #', 'Computed Density', 'Count', 'Spacing (m)', 'Min Standoff (%)', 'Status')
+        elif kind == 'cement_lab':
+            app = CASE.app(deepcopy(cement))
+            CASE.phase(app, 'phase7')
+            frame = next(w for w in app.dataframe if '_editor_lab_tbl_' in w.proto.id)
+            names = ('Material', 'Concentration', 'Mass', 'Lot No')
+            configs = json.loads(frame.proto.columns)
+            assert configs['Unit']['type_config']['type'] == 'selectbox'
         else:
             app = CASE.app(deepcopy(cement))
             CASE.phase(app, 'phase2_3' if kind == 'hardware' else 'phase5')
@@ -263,7 +270,7 @@ def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_p
         else:
             frame = next(w for w in app.dataframe if 'Boundary' in w.value.columns)
             configs = json.loads(frame.proto.columns)
-            assert configs['Boundary']['alignment'] == 'left'
+            assert configs['Boundary']['alignment'] == 'center'
             for column in ('MD (m)', 'TVD (m)', 'Pressure (psi)'):
                 assert configs[column]['alignment'] == 'center'
             security = model.chart_readiness(app.session_state, True)['model']['static_security']
@@ -273,3 +280,53 @@ def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_p
     folder = Path(os.environ.get('B7_NATIVE_EVIDENCE', tmp_path))
     folder.mkdir(parents=True, exist_ok=True)
     (folder / (kind + '-source.json')).write_bytes(raw)
+
+
+def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
+    import ast
+    import json
+    import os
+    from pathlib import Path
+    from test_uat_round10c_integration import save_project
+    import phase_5_cement as cement_ui
+    state = CASE.configured_app('CSG 9 5/8"', additives=True).session_state.to_dict()
+    state['cement_additives_dfs']['Main'].loc[0, 'Mix Method'] = 'Dry Blend'
+    app = CASE.app(state)
+    CASE.phase(app, 'phase5')
+    CASE.healthy(app)
+    corrections = [t.value for t in app.table if 'System uses' in t.value.columns]
+    assert len(corrections) == 1
+    assert corrections[0].iloc[0]['You selected'] == 'Dry Blend'
+    assert corrections[0].iloc[0]['System uses'] == 'In Mix Water'
+    assert any('lbs or gal' in t.value.columns and len(t.value) for t in app.table)
+    raw = save_project(app)
+    assert b'b8_static_' not in raw
+    folder = Path(os.environ.get('B8_EVIDENCE', tmp_path))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'auto-source.json').write_bytes(raw)
+    keys = [cement_ui.get_slurry_key(name, family)
+            for name in ('Scavenger', 'Main', 'Lead', 'Lead #1', 'Lead #2', 'Tail')
+            for family in ('b8_static_cement_auto', 'b8_static_cement_blend', 'b8_static_cement_additives')]
+    assert len(keys) == len(set(keys)) == 18
+    html_calls = [n for n in ast.walk(ast.parse(Path('main.py').read_bytes()))
+                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                  and isinstance(n.func.value, ast.Name) and n.func.value.id == 'st' and n.func.attr == 'html']
+    assert len(html_calls) == 1 and isinstance(html_calls[0].args[0], ast.Constant)
+    css = html_calls[0].args[0].value
+    assert 'text-align: center !important;' in css and 'st-key-b8_static_' in css
+    assert 'javascript' not in css.casefold() and 'url(' not in css.casefold()
+    assert all(k.arg != 'unsafe_allow_javascript' for k in html_calls[0].keywords)
+    # Use the established multi-slurry UI entry pattern without fabricating review.
+    CASE.phase(app, 'phase4')
+    for name in ('Scavenger', 'Lead', 'Tail'):
+        app.checkbox(key='chk_fluid_' + name).check().run()
+        app.number_input(key='vol_' + name).set_value(50.).run()
+        app.text_input(key='den_' + name).set_value('118').run()
+        app.text_input(key='rate_' + name).set_value('4').run()
+        app.session_state['cement_params'][name] = deepcopy(app.session_state['cement_params']['Main'])
+        app.session_state['cement_additives_dfs'][name] = app.session_state['cement_additives_dfs']['Main'].copy(deep=True)
+    CASE.phase(app, 'phase5')
+    CASE.healthy(app)
+    assert [t.label for t in app.tabs] == ['Scavenger', 'Main', 'Lead', 'Tail']
+    assert len([t for t in app.table if 'System uses' in t.value.columns]) == 4
+    (folder / 'multi-source.json').write_bytes(save_project(app))

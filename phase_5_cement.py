@@ -833,7 +833,8 @@ def render():
                     })
             if _override_rows:
                 with st.expander(f"ℹ️ {len(_override_rows)} row(s) auto-corrected by the material database", expanded=True):
-                    st.table(pd.DataFrame(_override_rows))
+                    with st.container(key=get_slurry_key(slurry, "b8_static_cement_auto"), border=False, gap=None):
+                        st.table(pd.DataFrame(_override_rows))
 
             # -------------------------------------------------------------
             # MASS BALANCE ENGINE (FROM CMT CALCULATOR 03-3.XLS)
@@ -970,11 +971,13 @@ def render():
 
             # UI Display
             st.markdown("#### Blend data (bulk & dry powders)")
-            st.table(blend_df)
+            with st.container(key=get_slurry_key(slurry, "b8_static_cement_blend"), border=False, gap=None):
+                st.table(blend_df)
             
             st.markdown("#### Additives data (mix water solution)")
             if not adds_df.empty:
-                st.table(adds_df)
+                with st.container(key=get_slurry_key(slurry, "b8_static_cement_additives"), border=False, gap=None):
+                    st.table(adds_df)
             else:
                 st.info("No chemical additives configured in mix water.")
 

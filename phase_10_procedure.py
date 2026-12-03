@@ -2206,7 +2206,8 @@ def render():
                  + ", ".join(unreadable_card_volumes))
         
     if summary_cards:
-        st.table(pd.DataFrame(summary_cards))
+        with st.container(key="b8_static_logistics", border=False, gap=None):
+            st.table(pd.DataFrame(summary_cards))
         st.info(f"**Total Slurry Volume:** {total_slurry_vol:.1f} bbl | **Total Cement Sacks:** {total_well_sacks:.1f} sacks (~{total_well_sacks * 0.05:.1f} Metric Tons)")
     else:
         st.warning("⚠ No cement slurries are active in the fluid train.")

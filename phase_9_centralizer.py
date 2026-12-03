@@ -472,7 +472,8 @@ def render():
             st.warning("Required target standoff was not achieved in one or more zones. The calculation is valid.")
         with st.expander("Installation MD", expanded=False):
             table = pd.DataFrame(installations, columns=["Zone #", "Centralizer #", "Installation MD (m)"])
-            st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
-                     height=300 if len(installations) > 8 else "content")
+            with st.container(key="b8_static_installation_md", border=False, gap=None):
+                st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
+                         height=300 if len(installations) > 8 else "content")
     else:
         st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")

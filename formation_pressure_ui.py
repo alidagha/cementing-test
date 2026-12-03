@@ -177,5 +177,5 @@ def render_static_security(state):
         st.dataframe(pd.DataFrame([{'Boundary': row['boundary'], 'MD (m)': f"{row['md_m']:.1f}",
             'TVD (m)': f"{row['tvd_m']:.1f}", 'Pressure (psi)': f"{row['pressure_psi']:.0f}"}
             for row in security['crossings']]), hide_index=True,
-                     column_config={column: st.column_config.Column(alignment="left" if column == "Boundary" else "center")
+                     column_config={column: st.column_config.Column(alignment="center")
                                     for column in ("Boundary", "MD (m)", "TVD (m)", "Pressure (psi)")})

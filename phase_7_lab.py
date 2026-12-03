@@ -621,7 +621,7 @@ def _render_spacer_lab(load_sig, bhct, bhst):
         disabled=["Material", "Concentration", "Unit", "Mass"],
         column_config={column: st.column_config.TextColumn("Mass (g)" if column == "Mass" else
                                                          "Lot no." if column == "Lot No" else column,
-                                                         alignment={"Material": "left", "Concentration": "center", "Unit": "center", "Mass": "center", "Lot No": "center"}[column])
+                                                         alignment={"Material": "center", "Concentration": "center", "Unit": "center", "Mass": "center", "Lot No": "center"}[column])
                        for column in LAB_GRID_COLUMNS})
     edited = st.session_state["lab_grid_dfs"]["Spacer"]
     from standalone_spacer import formulation_from_state, lab_sample
@@ -834,7 +834,7 @@ def render():
                     # Allow an unfinished row to reach session state as soon as
                     # its first cell is edited. Completeness is checked by the
                     # phase status and export guard when the user is done.
-                    "Material": st.column_config.TextColumn("Material", alignment="left"),
+                    "Material": st.column_config.TextColumn("Material", alignment="center"),
                     "Concentration": st.column_config.TextColumn("Concentration (% or gal/sk)", alignment="center"),
                     "Unit": st.column_config.SelectboxColumn("Unit", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),
                     "Mass": st.column_config.TextColumn("Mass (g)", default="", alignment="center"),

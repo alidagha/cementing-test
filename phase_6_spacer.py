@@ -86,7 +86,8 @@ def _render_standalone_spacer(load_sig):
     st.write(f"Volume: {recipe['volume_bbl']:.1f} bbl | Weight: {recipe['density_pcf']:g} pcf")
     st.write(f"Fresh Water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
              f"{recipe['water_total_bbl']:.2f} bbl (including Dead Volume).")
-    st.table(pd.DataFrame(_standalone_field_display(recipe)))
+    with st.container(key="b8_static_spacer_additives", border=False, gap=None):
+        st.table(pd.DataFrame(_standalone_field_display(recipe)))
     st.markdown("Doses are per bbl fresh water, including Defoamer. "
                "The last column includes Dead Volume for every material.")
     if recipe["inventory"]:
@@ -95,8 +96,9 @@ def _render_standalone_spacer(load_sig):
             "used_lb": "Used (lb)",
             "remaining_lb": "Remaining (lb)",
         }
-        st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
-                             for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
+        with st.container(key="b8_static_spacer_inventory", border=False, gap=None):
+            st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
+                                 for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
         st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))
     st.info(recipe["note"])
     st.markdown(f"Operational mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; "
