@@ -33,15 +33,15 @@ def test_original_cement_qc_controls_and_visual_order(cement):
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
     titles = [x.value for x in app.markdown if x.value.startswith('#### ')]
-    expected = ['#### Rheology Test', '#### Fluid Loss and Free Water Test',
-                '#### Thickening Time Test', '#### Compressive Strength Test']
+    expected = ['#### Rheology test', '#### Fluid loss and free water test',
+                '#### Thickening time test', '#### Compressive strength test']
     assert [x for x in titles if x in expected] == expected
     assert not any('Enter Time (HH:MM)' in w.label for w in app.text_input)
     hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
     sequence = list(app.tabs[0])
-    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening Time Test')
-    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Compressive Strength Test')
+    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening time test')
+    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Compressive strength test')
     hours_position = next(i for i, w in enumerate(sequence) if getattr(w, 'key', None) == hours[0].key)
     assert thickening < hours_position < compressive
     assert all(w.label != 'IOD' for w in app.metric)
@@ -66,8 +66,8 @@ def test_original_cement_qc_controls_and_visual_order(cement):
 def test_phase6_neutral_original_heading():
     app = CASE.app(spacer_state())
     CASE.phase(app, 'phase6')
-    assert '### Spacer Additives Data' in [w.value for w in app.markdown]
-    assert not any('Spacer Additives Data</div>' in w.value for w in app.markdown)
+    assert '#### Spacer additives data' in [w.value for w in app.markdown]
+    assert not any('Spacer additives data</div>' in w.value for w in app.markdown)
 
 
 def test_new_water_lot_only_and_explicit_clear_roundtrip():
@@ -184,3 +184,149 @@ def test_template_only_three_text_cells_and_real_render(cement, tmp_path):
     qc = app.session_state['lab_qc_params']['Main']
     assert table.rows[3].cells[4].text == qc['thickening_test_start']
     assert [table.rows[3].cells[i].text for i in (6, 7, 8)] == [qc[k] for k in ('thickening_30_bc', 'thickening_50_bc', 'thickening_time')]
+
+
+def test_b6_computed_qc_values_are_neutral_not_review_success(cement):
+    app=CASE.app(deepcopy(cement))
+    CASE.phase(app,'phase7')
+    assert any('API FL (St. 2x):' in x.value for x in app.info)
+    assert any('**FW:**' in x.value for x in app.info)
+    assert not any('API FL (St. 2x):' in x.value or '**FW:**' in x.value or ' result:' in x.value for x in app.success)
+
+
+@pytest.mark.parametrize('kind', ['spacer', 'survey', 'crossing', 'hardware', 'additives', 'centralizer', 'cement_lab'])
+def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_path, cement):
+    """Use existing engineering fixtures; exported sources support native browser checks."""
+    import json
+    import os
+    from pathlib import Path
+    import pandas as pd
+    from test_uat_round10c_integration import save_project
+    from test_uat_round8a_chart_model import balanced_state
+    import cement_chart_model as model
+    if kind == 'spacer':
+        from test_round13a_a2_spacer_lab import measured, hydraulic_lab_state
+        state = measured(hydraulic_lab_state())
+        app = CASE.app(state)
+        CASE.phase(app, 'phase7')
+        frame = next(w for w in app.dataframe if '_editor_lab_tbl_spacer_' in w.proto.id)
+        configs = json.loads(frame.proto.columns)
+        for name in ('Material', 'Concentration', 'Unit', 'Mass'):
+            assert configs[name]['disabled'] is True
+        assert not configs['Lot No'].get('disabled', False)
+        assert configs['Material']['alignment'] == 'center'
+        assert configs['Concentration']['alignment'] == configs['Mass']['alignment'] == 'center'
+        assert configs['Unit']['alignment'] == configs['Lot No']['alignment'] == 'center'
+        source = app.session_state['lab_grid_dfs']['Spacer']
+        pd.testing.assert_frame_equal(source, ps.spacer_lab_grid(app.session_state))
+    elif kind in ('hardware', 'additives', 'centralizer', 'cement_lab'):
+        if kind == 'centralizer':
+            from test_uat_round9f_phase9 import configured, ui_app
+            import centralizer_adapter
+            app = ui_app(configured(centralizer_adapter.load_official_catalog()))
+            app.button(key='_centralizer_execute').click().run()
+            frame = app.dataframe[-1]
+            names = ('Zone #', 'Computed Density', 'Count', 'Spacing (m)', 'Min Standoff (%)', 'Status')
+        elif kind == 'cement_lab':
+            app = CASE.app(deepcopy(cement))
+            CASE.phase(app, 'phase7')
+            frame = next(w for w in app.dataframe if '_editor_lab_tbl_' in w.proto.id)
+            names = ('Material', 'Concentration', 'Mass', 'Lot No')
+            configs = json.loads(frame.proto.columns)
+            assert configs['Unit']['type_config']['type'] == 'selectbox'
+        else:
+            app = CASE.app(deepcopy(cement))
+            CASE.phase(app, 'phase2_3' if kind == 'hardware' else 'phase5')
+            frame = next(w for w in app.dataframe if ('_editor_hardware_' if kind == 'hardware' else '_editor_additives_') in w.proto.id)
+            names = ('MD (m)', 'Size (in)', 'ID (in)', 'Joint (m)', 'Weight (ppf)', 'Collapse (psi)', 'Burst (psi)') if kind == 'hardware' else ('User Input', 'Density')
+        configs = json.loads(frame.proto.columns)
+        assert all(configs[column]['alignment'] == 'center' for column in names)
+        if kind == 'additives':
+            assert configs['User Input']['type_config']['format'] == '%.3f'
+            assert configs['Density']['type_config']['format'] == '%.2f'
+        if kind == 'hardware':
+            assert configs['ID (in)']['type_config']['format'] == '%.3f'
+        if kind == 'centralizer':
+            zone = app.session_state['_centralizer_result']['zones'][0]
+            assert frame.value.iloc[0]['Count'] == len(zone['centralizer_md'])
+    else:
+        state = balanced_state()
+        if kind == 'survey':
+            state['well_geometry']['type'] = 'Directional'
+            state['well_geometry']['survey'] = pd.DataFrame({'MD': [0., 1000.], 'Deviation': [30., 30.], 'Azimuth': [0., 0.]})
+        else:
+            hydro = model.build_chart_model(state)['hydrostatic']
+            rows = []
+            for md, delta in zip([500., 625., 750., 875., 1000.], [-100., 100., -100., 100., -100.]):
+                pressure = model._linear_pressure(hydro['tvd_m'], hydro['pressure_psi'], md)
+                rows.append({'md_m': md, 'pore_psi': 1., 'frac_psi': pressure - delta})
+            state['formation_pressure_config'] = {'mode': 'advanced', 'profile': rows}
+        app = CASE.app(state)
+        CASE.phase(app, 'phase2_3')
+        if kind == 'survey':
+            frame = next(w for w in app.dataframe if '_survey_editor_' in w.proto.id)
+            assert frame.value['MD'].tolist() == [0., 1000.]
+            assert all(pd.api.types.is_numeric_dtype(frame.value[c]) for c in ('MD', 'Deviation', 'Azimuth'))
+        else:
+            frame = next(w for w in app.dataframe if 'Boundary' in w.value.columns)
+            configs = json.loads(frame.proto.columns)
+            assert configs['Boundary']['alignment'] == 'center'
+            for column in ('MD (m)', 'TVD (m)', 'Pressure (psi)'):
+                assert configs[column]['alignment'] == 'center'
+            security = model.chart_readiness(app.session_state, True)['model']['static_security']
+            assert frame.value['MD (m)'].tolist() == [f"{r['md_m']:.1f}" for r in security['crossings']]
+    CASE.healthy(app)
+    raw = save_project(app)
+    folder = Path(os.environ.get('B7_NATIVE_EVIDENCE', tmp_path))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / (kind + '-source.json')).write_bytes(raw)
+
+
+def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
+    import ast
+    import json
+    import os
+    from pathlib import Path
+    from test_uat_round10c_integration import save_project
+    import phase_5_cement as cement_ui
+    state = CASE.configured_app('CSG 9 5/8"', additives=True).session_state.to_dict()
+    state['cement_additives_dfs']['Main'].loc[0, 'Mix Method'] = 'Dry Blend'
+    app = CASE.app(state)
+    CASE.phase(app, 'phase5')
+    CASE.healthy(app)
+    corrections = [t.value for t in app.table if 'System uses' in t.value.columns]
+    assert len(corrections) == 1
+    assert corrections[0].iloc[0]['You selected'] == 'Dry Blend'
+    assert corrections[0].iloc[0]['System uses'] == 'In Mix Water'
+    assert any('lbs or gal' in t.value.columns and len(t.value) for t in app.table)
+    raw = save_project(app)
+    assert b'b8_static_' not in raw
+    folder = Path(os.environ.get('B8_EVIDENCE', tmp_path))
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'auto-source.json').write_bytes(raw)
+    keys = [cement_ui.get_slurry_key(name, family)
+            for name in ('Scavenger', 'Main', 'Lead', 'Lead #1', 'Lead #2', 'Tail')
+            for family in ('b8_static_cement_auto', 'b8_static_cement_blend', 'b8_static_cement_additives')]
+    assert len(keys) == len(set(keys)) == 18
+    html_calls = [n for n in ast.walk(ast.parse(Path('main.py').read_bytes()))
+                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                  and isinstance(n.func.value, ast.Name) and n.func.value.id == 'st' and n.func.attr == 'html']
+    assert len(html_calls) == 1 and isinstance(html_calls[0].args[0], ast.Constant)
+    css = html_calls[0].args[0].value
+    assert 'text-align: center !important;' in css and 'st-key-b8_static_' in css
+    assert 'javascript' not in css.casefold() and 'url(' not in css.casefold()
+    assert all(k.arg != 'unsafe_allow_javascript' for k in html_calls[0].keywords)
+    # Use the established multi-slurry UI entry pattern without fabricating review.
+    CASE.phase(app, 'phase4')
+    for name in ('Scavenger', 'Lead', 'Tail'):
+        app.checkbox(key='chk_fluid_' + name).check().run()
+        app.number_input(key='vol_' + name).set_value(50.).run()
+        app.text_input(key='den_' + name).set_value('118').run()
+        app.text_input(key='rate_' + name).set_value('4').run()
+        app.session_state['cement_params'][name] = deepcopy(app.session_state['cement_params']['Main'])
+        app.session_state['cement_additives_dfs'][name] = app.session_state['cement_additives_dfs']['Main'].copy(deep=True)
+    CASE.phase(app, 'phase5')
+    CASE.healthy(app)
+    assert [t.label for t in app.tabs] == ['Scavenger', 'Main', 'Lead', 'Tail']
+    assert len([t for t in app.table if 'System uses' in t.value.columns]) == 4
+    (folder / 'multi-source.json').write_bytes(save_project(app))

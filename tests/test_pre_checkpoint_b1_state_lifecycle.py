@@ -220,7 +220,7 @@ def test_operational_fluid_deactivation_restore_and_policy_specific_formulation(
         assert app.session_state["fluid_data"][fluid]["volume"] == expected["volume"]
         if fluid == "Spacer":
             CASE.phase(app, "phase6")
-            assert next(w for w in app.selectbox if w.label == "Weighting Agent Mode").value is None
+            assert next(w for w in app.selectbox if w.label == "Weighting agent mode").value is None
             assert eng.compute_phase_status(app.session_state)["phase6"]["level"] != "ok"
             audit.configure_standalone_spacer(app, dead_vol=2.)
             assert app.session_state[standalone.CONFIG_KEY] == expected_formulation

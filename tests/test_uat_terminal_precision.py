@@ -167,7 +167,7 @@ class TerminalPrecision(unittest.TestCase):
         for field, key in (('yield', 'yield_ft3_per_sk'), ('mix_water', 'field_water_bbl'),
                            ('total_sacks', 'field_sacks'), ('solution', 'field_solution_bbl')):
             self.assertEqual(p[field], result[key])
-        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh Water'),
+        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh water'),
                          f"{result['field_water_bbl']:.2f} bbl")
         self.assertEqual(source, lab_source_signature(app.session_state, 'Main'))
         self.assertEqual(reviewed, app.session_state['lab_qc_params']['Main'])
@@ -814,6 +814,8 @@ def test_wnf02_real_old_cache_rebuild_and_zero_plan_ui_block(wnf02_projects,wnf0
     source=pickle.dumps((app.session_state['fluids_config'],app.session_state['fluid_data'],app.session_state['lab_qc_params']))
     case.phase(app,'phase10');assert '_compiled_doc_bytes' not in app.session_state
     case.export(app);new_bytes=app.session_state['_compiled_doc_bytes'];new_sig=app.session_state['_compiled_doc_signature']
+    assert any(e.proto.label == 'Download final document (.docx)' and
+               '_btn_download_doc_' in e.proto.id for e in app.get('download_button'))
     assert old_sig!=new_sig and old_bytes!=new_bytes
     assert pickle.dumps((app.session_state['fluids_config'],app.session_state['fluid_data'],app.session_state['lab_qc_params']))==source
     case.phase(app,'phase1');case.phase(app,'phase10')
@@ -846,6 +848,7 @@ def test_wnf02_real_old_cache_rebuild_and_zero_plan_ui_block(wnf02_projects,wnf0
     assert any('HH:MM' in e.value and 'Spacer Behind' in e.value for e in app.error)
     assert '_compiled_doc_bytes' not in app.session_state and '_compiled_doc_signature' not in app.session_state
     assert next(b for b in app.button if b.label=='Build Word Document').disabled
-    assert not any('Download Final Document' in e.proto.label for e in app.get('download_button'))
+    assert not any(e.proto.label == 'Download final document (.docx)' or
+                   '_btn_download_doc_' in e.proto.id for e in app.get('download_button'))
     assert app.session_state['fluid_data']['Main']['volume']==50.
     assert app.session_state['fluid_data']['Spacer Behind']['duration_min']==.1

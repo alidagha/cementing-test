@@ -212,7 +212,7 @@ def test_uat21_ct_summary_word_has_same_text_as_editor_and_keeps_template_style(
     source = homa_summary_source(valid_ct)
     app = CASE.app(audit.round_trip(source))
     CASE.phase(app, 'phase10')
-    editor = next(w for w in app.text_area if w.label == 'Executive Summary Text (Official NIDC Format):')
+    editor = audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True)
     build = next(w for w in app.button if w.label == 'Build Word Document')
     assert not build.disabled, [w.value for w in app.error]
     build.click().run(timeout=90)

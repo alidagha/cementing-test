@@ -72,7 +72,7 @@ def _change_rows(index, action, epoch):
 
 def render_formation_inputs(state, commit_basic):
     """Native row widgets enforce endpoint/TVD locking before any edit occurs."""
-    st.subheader('Formation Pressure')
+    st.subheader('Formation pressure')
     config = state.get('formation_pressure_config', {'mode': 'basic', 'profile': []})
     load = str(state.get('last_loaded_hash', 'new'))
     mode_key = f'_formation_mode_{load}'
@@ -136,7 +136,7 @@ def render_formation_inputs(state, commit_basic):
 
 def render_static_security(state):
     """Both phases use one current B-1 preparation and format its records only."""
-    st.subheader('Static Well Security')
+    st.subheader('Static well security')
     if state.get('job_type') in ('CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT'):
         st.info('Static Well Security: Not applicable for Plug/Squeeze.')
         return
@@ -176,4 +176,6 @@ def render_static_security(state):
         st.caption('Crossings / boundary contacts')
         st.dataframe(pd.DataFrame([{'Boundary': row['boundary'], 'MD (m)': f"{row['md_m']:.1f}",
             'TVD (m)': f"{row['tvd_m']:.1f}", 'Pressure (psi)': f"{row['pressure_psi']:.0f}"}
-            for row in security['crossings']]), hide_index=True)
+            for row in security['crossings']]), hide_index=True,
+                     column_config={column: st.column_config.Column(alignment="center")
+                                    for column in ("Boundary", "MD (m)", "TVD (m)", "Pressure (psi)")})

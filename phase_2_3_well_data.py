@@ -180,7 +180,7 @@ def _render_schematic_inputs(load_sig):
         return
     if not inputs:
         return
-    st.markdown("#### Well Schematic — Additional Drawing Data")
+    st.markdown("#### Well schematic — additional drawing data")
     st.caption("Drawing only. Existing Hardware and engineering calculations remain authoritative.")
     if st.session_state.get("_schematic_input_error"):
         st.warning(st.session_state["_schematic_input_error"])
@@ -245,7 +245,7 @@ def _render_well_profile():
     geometry = st.session_state["well_geometry"]
     geothermal = st.session_state["geothermal_config"]
     st.session_state["_w_geometry_type"] = geometry.get("type")
-    st.selectbox("Well Geometry", ["Vertical", "Directional"], index=None,
+    st.selectbox("Well geometry", ["Vertical", "Directional"], index=None,
                  key="_w_geometry_type", on_change=_commit_profile_widget,
                  args=("well_geometry", "type", "_w_geometry_type"))
     if geometry.get("type") == "Vertical":
@@ -260,18 +260,20 @@ def _render_well_profile():
         key = f"_survey_editor_{st.session_state.get('last_loaded_hash', 'new')}"
         persistent_data_editor(geometry["survey"], key=key, persist_to=("well_geometry", "survey"),
                                num_rows="dynamic", hide_index=True,
-                               column_config={c: st.column_config.NumberColumn(c) for c in SURVEY_COLUMNS})
+                               column_config={c: st.column_config.NumberColumn(c, alignment="center") for c in SURVEY_COLUMNS})
     refresh_well_derived(st.session_state)
     cols = st.columns(2)
     for col, field, label in zip(cols, ("geo_md", "geo_tvd"), ("MD (m)", "TVD (m)")):
         value = st.session_state[field]
         col.metric(label, "—" if value is None else f"{value:.3f}")
     if geometry.get("type") == "Directional" and not st.session_state["_survey_result"].empty:
-        st.dataframe(st.session_state["_survey_result"], hide_index=True)
+        st.dataframe(st.session_state["_survey_result"], hide_index=True,
+                     column_config={column: st.column_config.Column(alignment="center")
+                                    for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})
     _profile_number("Surface Temperature (degF)", "geothermal_config", "surface_temp",
                     "_w_surface_temp", step=1.0, format="%.2f")
     st.session_state["_w_temperature_source"] = geothermal.get("source")
-    st.selectbox("Temperature Source", ["BHST", "Temperature Gradient"], index=None,
+    st.selectbox("Temperature source", ["BHST", "Temperature Gradient"], index=None,
                  key="_w_temperature_source", on_change=_commit_profile_widget,
                  args=("geothermal_config", "source", "_w_temperature_source"))
     source = geothermal.get("source")
@@ -326,7 +328,7 @@ def _vertical_td_suggestion():
 
 def render():
     st.header("Phase II & III: Well Data")
-    st.markdown("Configure tubular hardware, drilling fluid properties, and geothermal temperature profile.")
+    st.markdown("Define well geometry, drilling fluid properties and temperatures.")
     
     # 1. Canonical State Initialization (shadow keys — survive navigation)
     auto_fields = st.session_state.setdefault("well_auto_fields", {})
@@ -390,8 +392,8 @@ def render():
                 ], index=table.index, dtype=object)
 
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
-    st.subheader("1. Tubular and Casing Hardware")
-    st.markdown("**Guide:** Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
+    st.subheader("Tubular and casing hardware")
+    st.markdown("Double-click a cell to edit it. For **Open Hole Size**, Weight is automatically set to zero and ID is used as Bit Size.")
     
     # Hold unfinished grid rows separately: an MD entered before Description
     # is a real operator edit, but must not become a hardware/export row yet.
@@ -427,13 +429,15 @@ def render():
                 "MD (m)",
                 help="Single depth (e.g. 3927.0) or interval (e.g. 1200.0-2816.0)",
                 default="0.0",
-                required=True
+                required=True,
+                alignment="center"
             ),
             "Size (in)": st.column_config.TextColumn(
                 "Size (in)",
                 help="e.g. 20, 13 3/8, 9 5/8, 7, 5",
                 default="",
-                required=False
+                required=False,
+                alignment="center"
             ),
             "ID (in)": st.column_config.NumberColumn(
                 "ID (in)",
@@ -441,7 +445,8 @@ def render():
                 format="%.3f",
                 step=0.001,
                 default=0.000,
-                required=False
+                required=False,
+                alignment="center"
             ),
             "Joint (m)": st.column_config.NumberColumn(
                 "Joint (m)",
@@ -449,7 +454,8 @@ def render():
                 format="%.1f",
                 step=0.1,
                 default=None if st.session_state.get("job_type") == materials_db.CT_JOB else 12.2,
-                required=False
+                required=False,
+                alignment="center"
             ),
             "Weight (ppf)": st.column_config.NumberColumn(
                 "Weight (ppf)",
@@ -457,7 +463,8 @@ def render():
                 format="%.1f",
                 step=0.5,
                 default=0.0,
-                required=False
+                required=False,
+                alignment="center"
             ),
             "Grade": st.column_config.SelectboxColumn(
                 "Grade",
@@ -471,7 +478,8 @@ def render():
                 format="%.0f",
                 step=10.0,
                 default=0.0,
-                required=False
+                required=False,
+                alignment="center"
             ),
             "Burst (psi)": st.column_config.NumberColumn(
                 "Burst (psi)",
@@ -479,9 +487,10 @@ def render():
                 format="%.0f",
                 step=10.0,
                 default=0.0,
-                required=False
+                required=False,
+                alignment="center"
             ),
-            **{field: st.column_config.TextColumn(field, help="Correct the unreadable numeric cell.")
+            **{field: st.column_config.TextColumn(field, help="Correct the unreadable numeric cell.", alignment="center")
                  for field in text_columns}
         },
         num_rows="dynamic",
@@ -570,7 +579,7 @@ def render():
     for warn in dimension_warnings:
         st.warning(f"⚠ **Tubular Geometry Alert:** {warn}")
 
-    st.subheader("Cement Placement Reference")
+    st.subheader("Cement placement reference")
     job_type = st.session_state.get("job_type", "")
     placement = st.session_state.setdefault("placement_config", {})
     if placement.get("job_type") != job_type:
@@ -668,19 +677,19 @@ def render():
     st.markdown("---")
     
     # --- SECTION 2: DRILLING FLUID DATA ---
-    st.subheader("2. Drilling Fluid Data")
+    st.subheader("Drilling fluid data")
     
     col_m1, col_m2, col_m3, col_m4 = st.columns(4)
     with col_m1:
         _seed("_w_mud_type", "mud_type")
         if st.session_state["_w_mud_type"] not in MUD_TYPES:
             st.session_state["_w_mud_type"] = MUD_TYPES[0]
-        st.selectbox("Mud Type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
+        st.selectbox("Mud type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
         st.session_state["mud_type"] = st.session_state["_w_mud_type"]
         
     with col_m2:
         st.text_input(
-            "Mud Weight (pcf)", 
+            "Mud weight (pcf)", 
             value=st.session_state["mud_density"], key="_w_mud_density", on_change=_commit_well_widget, args=("mud_density",),
             help="Single density (e.g. 82.0) or range (e.g. 80-82)"
         )
@@ -700,23 +709,23 @@ def render():
         
     with col_m3:
         st.text_input(
-            "Plastic Viscosity (cp)", 
+            "Plastic viscosity (cP)", 
             value=st.session_state["plastic_viscosity"], key="_w_plastic_viscosity", on_change=_commit_well_widget, args=("plastic_viscosity",),
             help="e.g. 45 or 45-50"
         )
         _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
         if _eff_pv is not None:
-            st.markdown(f"↳ Used in calculations as: **{_eff_pv:.1f} cp**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
+            st.markdown(f"↳ Used in calculations: **{_eff_pv:.1f} cP**" + (" (mean of range)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
         
     with col_m4:
         st.text_input(
-            "Yield Point (lb/100ft²)", 
+            "Yield point (lb/100ft²)", 
             value=st.session_state["yield_point"], key="_w_yield_point", on_change=_commit_well_widget, args=("yield_point",),
             help="e.g. 15 or 10-20"
         )
         _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
         if _eff_yp is not None:
-            st.markdown(f"↳ Used in calculations as: **{_eff_yp:.1f} lb/100ft²**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
+            st.markdown(f"↳ Used in calculations: **{_eff_yp:.1f} lb/100ft²**" + (" (mean of range)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
     # Clean bridge for mathematical models downstream
     st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)
@@ -730,12 +739,12 @@ def render():
     st.markdown("---")
     
     # --- SECTION 3: GEOTHERMAL TEMPERATURE PROFILE ---
-    st.subheader("3. Geothermal Temperature Profile")
+    st.subheader("Geothermal temperature profile")
     _render_well_profile()
     cols = st.columns(2)
     with cols[0]:
         _seed("_w_bhct", "bhct")
-        st.number_input("BHCT (degF)", value=None, min_value=60.0, max_value=400.0,
+        st.number_input("BHCT (°F)", value=None, min_value=60.0, max_value=400.0,
                         step=5.0, key="_w_bhct", on_change=_commit_well_widget, args=("bhct",),
                         help="Shared well circulating temperature for every fluid and slurry.")
         suggestion = _bhct_suggestion()

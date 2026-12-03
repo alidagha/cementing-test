@@ -109,10 +109,10 @@ class Round4MassBalance(unittest.TestCase):
         app = self.configured_app(audit.BATCH1_JOBS[0])
         self.phase(app, 'phase5')
         labels = [m.label for m in app.metric]
-        for label in ('Fresh Water', 'Base Fluid', 'Mix Water', 'Mix. Fluid'):
+        for label in ('Fresh water', 'Base fluid', 'Mix water', 'Mix fluid'):
             self.assertIn(label, labels)
         for m in app.metric:
-            if m.label == 'Mix Water': self.assertIn('gal/sk', m.value)
+            if m.label == 'Mix water': self.assertIn('gal/sk', m.value)
 
     def test_manual_sack_conversion_rounding_boundary(self):
         app = self.configured_app(audit.BATCH1_JOBS[0])

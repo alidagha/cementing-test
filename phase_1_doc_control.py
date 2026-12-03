@@ -235,7 +235,7 @@ def _seed(widget_key, shadow_key):
 
 def render():
     st.header("Phase I: Document Control")
-    st.markdown("Enter the operational metadata for the cementing program in accordance with NIDC standards.")
+    st.markdown("Enter program metadata in accordance with NIDC standards.")
     
     # 1. Initialize Flat Canonical State (shadow keys — survive navigation)
     doc = st.session_state.get("doc_control", {})
@@ -331,23 +331,23 @@ def render():
     # document, distinct from "Made By" (which names the department/preparer
     # generically, not a specific reviewer chain with accountability).
     st.markdown("---")
-    st.subheader("Approval & Revision")
+    st.subheader("Approval & revision")
     col_a1, col_a2, col_a3, col_a4 = st.columns(4)
     with col_a1:
         _seed("_w_prepared_by", "prepared_by")
-        st.text_input("Prepared By", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
+        st.text_input("Prepared by", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
         st.session_state["prepared_by"] = st.session_state["_w_prepared_by"]
     with col_a2:
         _seed("_w_checked_by", "checked_by")
-        st.text_input("Checked By", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
+        st.text_input("Checked by", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
         st.session_state["checked_by"] = st.session_state["_w_checked_by"]
     with col_a3:
         _seed("_w_approved_by", "approved_by")
-        st.text_input("Approved By", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
+        st.text_input("Approved by", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
         st.session_state["approved_by"] = st.session_state["_w_approved_by"]
     with col_a4:
         _seed("_w_revision_no", "revision_no")
-        st.text_input("Revision No.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
+        st.text_input("Revision no.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
         st.session_state["revision_no"] = st.session_state["_w_revision_no"]
 
     with st.expander("Request and approval details (optional)"):

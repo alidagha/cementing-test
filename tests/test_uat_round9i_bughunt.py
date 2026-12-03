@@ -279,7 +279,7 @@ def test_real_job_selector_cycle_does_not_leak_completion_or_jump(catalog):
         status = tools.compute_phase_status(app.session_state)["phase9"]
         if job in ('CMT PLUG', 'CMT SQUEEZE'):
             assert status["level"] == "ok" and "Not applicable" in status["message"]
-            assert not any(b.label == "Execute Centralizer" for b in app.button)
+            assert not any(b.label == "Execute centralizer" for b in app.button)
         elif job != state["job_type"]:
             assert status["level"] != "ok"
             assert not phase9.result_is_current(app.session_state.to_dict(), catalog)

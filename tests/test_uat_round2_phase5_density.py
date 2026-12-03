@@ -169,7 +169,7 @@ class Round2DensityUAT(unittest.TestCase):
         proto = self.editor(app).proto
         self.assertEqual(list(proto.column_order), REQUIRED_ADDITIVE_COLUMNS + ['Density'])
         config = json.loads(proto.columns)['Density']
-        self.assertEqual(config['label'], 'Measured Density (g/cm³)')
+        self.assertEqual(config['label'], 'Measured density (g/cm³)')
         self.assertEqual(config['type_config']['format'], '%.2f')
         self.assertFalse(config.get('disabled', False))
 

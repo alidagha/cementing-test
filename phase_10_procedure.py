@@ -2028,7 +2028,7 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             st.selectbox(label, options, format_func=(lambda token: tokens[token]["label"] if token else "Not specified")
                          if tokens is not None else str, **args)
 
-    with st.expander("Executive Summary reference details (optional)"):
+    with st.expander("Executive summary reference details (optional)"):
         st.markdown("Report wording only. Volumes, densities, targets and slurry intervals remain engineering inputs in their existing phases.")
         widget("placement_context_rows", "Placement context rows", config, tokens=rows, multiple=True)
         if "SQUEEZE" in job_type:
@@ -2060,7 +2060,7 @@ def render():
         except ValueError as exc:
             st.warning(str(exc))
             return
-    st.markdown("Review the official executive summary and execution instructions, then export the complete engineering report to Word.")
+    st.markdown("Review the official executive summary and execution instructions, then build and download the complete Word report.")
 
     # FIX (requested): before this, the first sign of an incomplete project
     # (e.g. a slurry picked in Phase IV with no additives ever set in Phase
@@ -2087,7 +2087,7 @@ def render():
     with st.expander(f"{_icon} Export readiness checklist", expanded=bool(_not_ok or issues)):
         for key, name in _phase_names.items():
             v = _status[key]
-            line = f"{'✅' if v['level'] == 'ok' else ('⚠️' if v['level'] == 'warning' else '⚪')} **Phase {name}** — {v['message']}"
+            line = f"{'➖' if (key == 'phase9' and v['level'] == 'ok' and v['message'].startswith('Not applicable (')) else ('✅' if v['level'] == 'ok' else ('⚠️' if v['level'] == 'warning' else '⚪'))} **Phase {name}** — {v['message']}"
             if v["level"] == "ok":
                 st.markdown(line)
             elif v["level"] == "warning":
@@ -2139,19 +2139,19 @@ def render():
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
         st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
-    st.subheader("1. Executive Summary (Proposal Preamble)")
+    st.subheader("1. Executive summary (proposal preamble)")
     _render_report_editor("exec_summary_text", specs["exec_summary_text"],
-                          "Executive Summary Text (Official NIDC Format):", 240,
+                          "Executive summary text (official NIDC format):", 240,
                           f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
     st.markdown("---")
-    st.subheader("2. Rig Execution Procedure")
+    st.subheader("2. Rig execution procedure")
     _render_report_editor("procedure_text", specs["procedure_text"],
-                          "Execution Instructions (Official Company Format):", 380,
+                          "Execution instructions (official company format):", 400,
                           f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
     st.markdown("---")
 
     # 3. Executive Logistics & Material Summary
-    st.subheader("3. Logistics & Material Summary")
+    st.subheader("3. Logistics & material summary")
     
     slurry_archetypes = materials_db.CEMENT_FORMULATION_FLUIDS
     active_slurries = [
@@ -2206,7 +2206,8 @@ def render():
                  + ", ".join(unreadable_card_volumes))
         
     if summary_cards:
-        st.table(pd.DataFrame(summary_cards))
+        with st.container(key="b8_static_logistics", border=False, gap=None):
+            st.table(pd.DataFrame(summary_cards))
         st.info(f"**Total Slurry Volume:** {total_slurry_vol:.1f} bbl | **Total Cement Sacks:** {total_well_sacks:.1f} sacks (~{total_well_sacks * 0.05:.1f} Metric Tons)")
     else:
         st.warning("⚠ No cement slurries are active in the fluid train.")
@@ -2230,8 +2231,8 @@ def render():
         invalidate_document(st.session_state)
 
     # 4. Document Generation & In-Memory Streaming
-    st.subheader("4. Document Generation (.docx)")
-    st.markdown("Build the Word document from all project phases, tables, the executive summary, and notes using the existing report template.")
+    st.subheader("4. Word export (.docx)")
+    st.markdown("The report uses the existing template and includes all project phases, tables, the executive summary and notes.")
     if DocxTemplate is None:
         invalidate_document(st.session_state)
         st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
@@ -2304,7 +2305,7 @@ def render():
         with col_down:
             if "_compiled_doc_bytes" in st.session_state:
                 st.download_button(
-                    label="Download Final Document (.docx)",
+                    label="Download final document (.docx)",
                     data=st.session_state["_compiled_doc_bytes"],
                     file_name=st.session_state["_compiled_doc_filename"],
                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

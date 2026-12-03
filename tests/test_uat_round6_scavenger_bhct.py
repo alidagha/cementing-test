@@ -277,9 +277,17 @@ def test_scavenger_ui_has_no_placement_or_full_lab_controls():
     assert not [w for w in app.selectbox if w.key == phase5_owner_key(app, "Scavenger", "top_mode")]
     assert not [w for w in app.number_input if w.key == phase5_owner_key(app, "Scavenger", "top_depth")]
     case.phase(app, "phase7")
-    for widget in (*app.number_input, *app.text_input, *app.checkbox):
-        if "Scavenger" in widget.label:
-            assert not any(label in widget.label for label in ("Free Water", "Filtrate", "Surface Sample", "70 Bc", "Cell", "CS @", "Force", "Crush Test", "UCA"))
+    def full_lab_owned(widget, owner):
+        key = widget.key or ""
+        return (key.startswith("_qc_") and key.endswith(lab_widget_key(app, "_in_" + owner + "_"))
+                or key.startswith("_comp_" + owner + "_"))
+    controls = (*app.number_input, *app.text_input, *app.checkbox)
+    # Genuine Main controls prove the owner predicate catches renamed Full-Lab inputs.
+    main_free_water = audit.keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_',
+                                            'Free water collected (90° angle) (mL)')
+    assert full_lab_owned(main_free_water, 'main')
+    assert any(full_lab_owned(widget, 'main') for widget in controls)
+    assert not any(full_lab_owned(widget, 'scavenger') for widget in controls)
     assert "compressive" not in app.session_state["lab_qc_params"]["Scavenger"]
 
 

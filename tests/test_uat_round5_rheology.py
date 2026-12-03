@@ -157,7 +157,7 @@ def test_first_edit_navigation_drafts_and_review_invalidation():
     assert next(w for w in restored.text_input if w.key == lab_widget_key(restored, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     # Both BHCT dataset conditions consume the single canonical well temperature.
     case.phase(restored,'phase2_3')
-    next(w for w in restored.number_input if w.label=='BHCT (degF)').set_value(155.0).run()
+    next(w for w in restored.number_input if w.label=='BHCT (°F)').set_value(155.0).run()
     case.phase(restored,'phase7')
     assert sum(f"{restored.session_state['bhct']} °F (BHCT)" in c.value for c in restored.markdown)==2
     for field in ('gel_10_sec','gel_10_min'):

@@ -24,7 +24,16 @@ commit_pending_zone_numbers()
 restore_canonical_fields(st.session_state)
 migrate_material_properties(st.session_state)
 
-st.set_page_config(page_title="Cementing Report Engine", layout="wide", page_icon="🛢️")
+st.set_page_config(page_title="Cementing Design Program", layout="wide", page_icon="🛢️")
+
+st.html("""
+<style>
+:is([class^="st-key-b8_static_"], [class*=" st-key-b8_static_"])
+  [data-testid="stTable"] table :is(th, td) {
+    text-align: center !important;
+}
+</style>
+""")
 
 def serialize_item(obj, path="project"):
     """Recursively serializes objects including DataFrames and Dates for JSON export."""
@@ -204,6 +213,9 @@ def _phase_caption(key):
     if key == "phase10":
         return ""
     level = _phase_status.get(key, {}).get("level", "empty")
+    if (key == "phase9" and level == "ok"
+            and _phase_status.get(key, {}).get("message", "").startswith("Not applicable (")):
+        return "➖ Not applicable"
     if level == "warning" and key in ("phase2_3", "phase9") and _navigation_sources_not_started(st.session_state):
         level = "empty"
     description = {"ok": "Complete", "warning": "Needs review", "empty": "Not started"}
@@ -230,6 +242,8 @@ app_mode = _PHASE_LABELS[app_mode_key]
 if app_mode_key != "phase1":
     from phase_1_doc_control import leave_document_control
     leave_document_control()
+
+_app_header_slot = st.container()
 
 if app_mode == "Phase I: Document Control":
     import phase_1_doc_control
@@ -276,7 +290,7 @@ if _current_phase_status != _phase_status:
 # SIDEBAR: PROJECT MANAGEMENT & NAVIGATION
 # (everything below reads post-routing state, so it's always current)
 # ==========================================
-st.title("Cementing Engineering Report Automation")
+_app_header_slot.title("Cementing Design Program")
 
 # FIX (requested): persistent summary bar — visible from every phase, not
 # just Phase I — so it's always obvious which well/job the open session
@@ -285,11 +299,11 @@ st.title("Cementing Engineering Report Automation")
 # whether you're still looking at the well you think you are.
 _summary_well = str(st.session_state.get("well_name", "")).strip() or "Untitled Well"
 _summary_job = str(st.session_state.get("job_type", "")).strip() or "Job Type not set"
-st.caption(f"📍 **{_summary_well}** — {_summary_job}")
+_app_header_slot.caption(f"📍 **{_summary_well}** — {_summary_job}")
 
-st.markdown("---")
+_app_header_slot.markdown("---")
 
-_project_manager_slot.title("Project Manager")
+_project_manager_slot.title("Project manager")
 
 # 1. Export / Download Project
 project_filename = cementing_program_basename(st.session_state.get("doc_control", {})) + ".json"
@@ -566,7 +580,7 @@ def _download_project(project_json, filename):
     # A download starts before a pending editor blur/rerun can finish. Prepare
     # with a regular button first; the modal prevents further source edits
     # while these exact bytes are offered, without another saved-state cache.
-    st.markdown("Download the current project file below, or close this dialog to continue editing.")
+    st.markdown("Download the current project file, or close this dialog to continue editing.")
     if st.download_button(
         label="Download Project (.json)",
         data=project_json,
@@ -601,7 +615,7 @@ else:
                                 serialize_item({"report_date": date.today()}))))
 if _has_unsaved_changes:
     _project_manager_slot.warning("⚠️ You have unsaved changes.")
-    _project_manager_slot.caption("Prepare a project download above, then download the file to save your changes.")
+    _project_manager_slot.caption("Prepare, then download the project file to save your changes.")
 elif st.session_state.get("_saved_from_upload"):
     _project_manager_slot.caption("💾 Project loaded. Download again after editing to save changes.")
 elif st.session_state.get("_saved_at"):

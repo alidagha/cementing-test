@@ -254,10 +254,10 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     assert list(restored.table[0].value.columns) == sp.FIELD_COLUMNS
     if mode == "Limestone + Barite":
         stocks = {k: decoded[sp.CONFIG_KEY][k] for k in ("limestone_available_lb", "barite_available_lb")}
-        widget(restored, "selectbox", "Weighting Agent Mode").set_value("Barite").run()
+        widget(restored, "selectbox", "Weighting agent mode").set_value("Barite").run()
         CASE.phase(restored, "phase1")
         CASE.phase(restored, "phase6")
-        widget(restored, "selectbox", "Weighting Agent Mode").set_value("Limestone + Barite").run()
+        widget(restored, "selectbox", "Weighting agent mode").set_value("Limestone + Barite").run()
         assert all(restored.session_state[sp.CONFIG_KEY][k] == v for k, v in stocks.items())
         assert sp.formulation_from_state(restored.session_state) == expected
 
@@ -299,7 +299,7 @@ def test_sibling_generic_editor_navigation_and_roundtrip_are_unchanged(fluid):
     app = CASE.app(s)
     CASE.phase(app, "phase4")
     CASE.phase(app, "phase6")
-    assert not any(w.label == "Weighting Agent Mode" for w in app.selectbox)
+    assert not any(w.label == "Weighting agent mode" for w in app.selectbox)
     assert not any(e.key and e.key.startswith("_editor_spacer_") for e in app.dataframe)
     CASE.phase(app, "phase4")
     app.text_input(key="matname_"+fluid).set_value("Operational & "+fluid)
@@ -333,9 +333,9 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert app.session_state[sp.CONFIG_KEY]["dead_vol"] == 6.
     assert "_compiled_doc_bytes" not in app.session_state
     CASE.phase(app, "phase6")
-    widget(app, "selectbox", "Weighting Agent Mode").set_value("Limestone + Barite").run()
-    widget(app, "number_input", "Available Limestone (lb)").set_value(3000.).run()
-    widget(app, "number_input", "Available Barite (lb)").set_value(10000.)
+    widget(app, "selectbox", "Weighting agent mode").set_value("Limestone + Barite").run()
+    widget(app, "number_input", "Available limestone (lb)").set_value(3000.).run()
+    widget(app, "number_input", "Available barite (lb)").set_value(10000.)
     CASE.phase(app, "phase4")
     app.number_input(key="vol_Spacer").set_value(21.)
     CASE.phase(app, "phase6")
@@ -393,9 +393,9 @@ def test_incomplete_draft_readiness_restore_and_no_legacy_recipe_authority():
     assert et.compute_phase_status(restored)["phase6"]["level"] != "ok"
     app = CASE.app(restored)
     CASE.phase(app, "phase6")
-    assert widget(app, "selectbox", "Weighting Agent Mode").value is None
+    assert widget(app, "selectbox", "Weighting agent mode").value is None
     assert presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value is None
-    widget(app, "selectbox", "Weighting Agent Mode").set_value("Barite").run()
+    widget(app, "selectbox", "Weighting agent mode").set_value("Barite").run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(0.).run()
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] == "ok"
 
@@ -415,7 +415,7 @@ def test_deactivation_restore_reactivation_clears_formulation_not_operational_dr
     CASE.phase(app, "phase4")
     app.checkbox(key="chk_fluid_Spacer").check().run()
     CASE.phase(app, "phase6")
-    assert widget(app, "selectbox", "Weighting Agent Mode").value is None
+    assert widget(app, "selectbox", "Weighting agent mode").value is None
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] != "ok"
 
 

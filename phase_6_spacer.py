@@ -55,7 +55,7 @@ def _render_standalone_spacer(load_sig):
         invalidate_document(st.session_state)
         return
     choices = {"mode": MODES, "tank_name": materials_db.get_available_tanks(job)}
-    for field, label in (("mode", "Weighting Agent Mode"), ("tank_name", "Mixing Tank")):
+    for field, label in (("mode", "Weighting agent mode"), ("tank_name", "Mixing tank")):
         key = f"_standalone_spacer_{field}_{load_sig}"
         if config.get(field) is not None and config[field] not in choices[field]:
             config[field] = None
@@ -66,10 +66,10 @@ def _render_standalone_spacer(load_sig):
         options = choices[field]
         config[field] = st.selectbox(label, options, index=None, key=key,
                                     on_change=_commit_standalone_spacer, args=(field, key))
-    fields = [("dead_vol", "Dead Volume (bbl)")]
+    fields = [("dead_vol", "Dead volume (bbl)")]
     if config.get("mode") == "Limestone + Barite":
-        fields += [("limestone_available_lb", "Available Limestone (lb)"),
-                   ("barite_available_lb", "Available Barite (lb)")]
+        fields += [("limestone_available_lb", "Available limestone (lb)"),
+                   ("barite_available_lb", "Available barite (lb)")]
     for field, label in fields:
         key = f"_standalone_spacer_{field}_{load_sig}"
         if key not in st.session_state:
@@ -82,11 +82,12 @@ def _render_standalone_spacer(load_sig):
         invalidate_document(st.session_state)
         st.warning(str(exc))
         return
-    st.markdown("### Spacer Additives Data")
+    st.markdown("#### Spacer additives data")
     st.write(f"Volume: {recipe['volume_bbl']:.1f} bbl | Weight: {recipe['density_pcf']:g} pcf")
     st.write(f"Fresh Water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
              f"{recipe['water_total_bbl']:.2f} bbl (including Dead Volume).")
-    st.table(pd.DataFrame(_standalone_field_display(recipe)))
+    with st.container(key="b8_static_spacer_additives", border=False, gap=None):
+        st.table(pd.DataFrame(_standalone_field_display(recipe)))
     st.markdown("Doses are per bbl fresh water, including Defoamer. "
                "The last column includes Dead Volume for every material.")
     if recipe["inventory"]:
@@ -95,8 +96,9 @@ def _render_standalone_spacer(load_sig):
             "used_lb": "Used (lb)",
             "remaining_lb": "Remaining (lb)",
         }
-        st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
-                             for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
+        with st.container(key="b8_static_spacer_inventory", border=False, gap=None):
+            st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
+                                 for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
         st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))
     st.info(recipe["note"])
     st.markdown(f"Operational mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; "
@@ -175,7 +177,7 @@ def compute_preflush_payload(preflush_config: dict, pf_info: dict) -> dict:
 
 def render():
     st.header("Phase VI: Pre-flush & Spacer")
-    st.markdown("Configure Pre-flush wash systems and Spacer chemical formulations.")
+    st.markdown("Define pre-flush wash and spacer formulations.")
 
     load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
     
@@ -226,7 +228,7 @@ def render():
     # 1. PRE-FLUSH CONFIGURATION
     # -------------------------------------------------------------
     if has_preflush:
-        st.subheader("Pre-flush Formulation")
+        st.subheader("Pre-flush formulation")
         pf_info = fluid_data.get("Pre Flush", {})
         pf_vol = safe_float(pf_info.get("volume"), None) if isinstance(pf_info, dict) else None
         try:
@@ -290,16 +292,16 @@ def render():
         water_amt = round_half_up(pf_vol, 1)
 
         if selected_type == "Fresh Water Only":
-            st.success(f"**Water Volume Required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
+            st.info(f"**Water volume required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
             st.info(f"**Generated Note:** Pump **{water_amt:.1f} bbl** Fresh Water ahead as mechanical wash.")
 
         elif selected_type == "Water + Chemical Wash":
             col1, col2, col3 = st.columns(3)
             with col1:
-                st.info(f"**Base Water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 wash_mult = st.number_input(
-                    "Wash Ratio (gal/bbl water)",
+                    "Wash ratio (gal/bbl water)",
                     min_value=0.0,
                     step=0.5,
                     value=float(pf_cfg.get("wash_multiplier", 3.0)),
@@ -310,16 +312,16 @@ def render():
                 pf_cfg["wash_multiplier"] = wash_mult
             with col3:
                 wash_amt = round_half_up(pf_vol * wash_mult, 1)
-                st.success(f"**Chemical Wash Amount:**\n\n**{wash_amt:.1f}** gal")
+                st.info(f"**Chemical wash amount:**\n\n**{wash_amt:.1f}** gal")
             st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
         elif selected_type == "Brine (Water + NaCl)":
             col1, col2, col3 = st.columns(3)
             with col1:
-                st.info(f"**Base Water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 nacl_mult = st.number_input(
-                    "NaCl Ratio (lbs/bbl water)",
+                    "NaCl ratio (lb/bbl water)",
                     min_value=0.0,
                     step=1.0,
                     value=float(pf_cfg.get("nacl_multiplier", 126.0)),
@@ -330,16 +332,16 @@ def render():
                 pf_cfg["nacl_multiplier"] = nacl_mult
             with col3:
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl Amount:**\n\n**{nacl_amt:.1f}** lbs")
+                st.info(f"**NaCl amount:**\n\n**{nacl_amt:.1f}** lb")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
 
         else:  # Combined (Water + NaCl + Wash)
             col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2])
             with col1:
-                st.info(f"**Base Water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 nacl_mult = st.number_input(
-                    "NaCl (lbs/bbl)",
+                    "NaCl (lb/bbl)",
                     min_value=0.0,
                     step=1.0,
                     value=float(pf_cfg.get("nacl_multiplier", 126.0)),
@@ -349,7 +351,7 @@ def render():
                 )
                 pf_cfg["nacl_multiplier"] = nacl_mult
                 nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-                st.success(f"**NaCl:** {nacl_amt:.1f} lbs")
+                st.info(f"**NaCl:** {nacl_amt:.1f} lb")
             with col3:
                 wash_mult = st.number_input(
                     "Wash (gal/bbl)",
@@ -362,9 +364,9 @@ def render():
                 )
                 pf_cfg["wash_multiplier"] = wash_mult
                 wash_amt = round_half_up(pf_vol * wash_mult, 1)
-                st.success(f"**Wash:** {wash_amt:.1f} gal")
+                st.info(f"**Wash:** {wash_amt:.1f} gal")
             with col4:
-                st.metric("Total Fluid", f"{water_amt:.1f} bbl")
+                st.metric("Total fluid", f"{water_amt:.1f} bbl")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
         # Expose payload for Phase X report automation
@@ -386,7 +388,7 @@ def render():
     # 2. SPACER CONFIGURATION
     # -------------------------------------------------------------
     if active_spacers:
-        st.subheader("Spacer Formulation")
+        st.subheader("Spacer formulation")
         tabs = st.tabs(active_spacers)
 
         for i, spacer_name in enumerate(active_spacers):

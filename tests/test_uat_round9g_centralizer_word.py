@@ -373,7 +373,7 @@ def test_phase_ix_edit_removes_actual_compiled_download(word_state):
     assert not next(b for b in app.button if b.label=='Build Word Document').disabled
     assert engineering_tools.compute_phase_status(app.session_state)['phase9']['level'] == 'warning'
     assert '_compiled_doc_bytes' not in app.session_state
-    assert not app.get('download_button') or all(b.proto.label!='Download Final Document (.docx)' for b in app.get('download_button'))
+    assert not app.get('download_button') or all(b.proto.label!='Download final document (.docx)' for b in app.get('download_button'))
 
 
 @pytest.mark.parametrize('change',['table','note','drawing','header','page_break'])

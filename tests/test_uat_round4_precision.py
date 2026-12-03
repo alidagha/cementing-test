@@ -91,10 +91,10 @@ class Round4Precision(unittest.TestCase):
         app = self.benchmark_app()
         state = app.session_state.to_dict()
         result = self.assert_auto_precision(state)
-        for label, source, unit in [('Calculated Yield', 'yield_ft3_per_sk', 'cuft/sk'),
-                                    ('Base Fluid', METRICS[0], 'gal/sk'),
-                                    ('Mix Water', METRICS[1], 'gal/sk'),
-                                    ('Mix. Fluid', METRICS[2], 'gal/sk')]:
+        for label, source, unit in [('Calculated yield', 'yield_ft3_per_sk', 'cuft/sk'),
+                                    ('Base fluid', METRICS[0], 'gal/sk'),
+                                    ('Mix water', METRICS[1], 'gal/sk'),
+                                    ('Mix fluid', METRICS[2], 'gal/sk')]:
             metric = next(m for m in app.metric if m.label == label)
             self.assertEqual(metric.value, f'{result[source]:.3f} {unit}')
             self.assertNotEqual(float(metric.value.split()[0]), result[source])

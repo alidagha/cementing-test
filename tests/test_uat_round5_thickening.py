@@ -138,7 +138,7 @@ def test_bhct_edit_blocks_old_document_then_reconfirmation_updates_flc():
     case.export(app)
     assert '_compiled_doc_bytes' in app.session_state
     case.phase(app, 'phase2_3')
-    next(w for w in app.number_input if w.label == 'BHCT (degF)').set_value(166.0)
+    next(w for w in app.number_input if w.label == 'BHCT (°F)').set_value(166.0)
     case.phase(app, 'phase10')
     assert compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
     assert '_compiled_doc_bytes' not in app.session_state

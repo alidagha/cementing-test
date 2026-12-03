@@ -139,11 +139,11 @@ def render_preflush_material_name() -> None:
     choice_key, text_key = "_w_preflush_name_choice", "_w_preflush_name_custom"
     # Callbacks commit before rerouting; seed from canonical state before mount.
     st.session_state[choice_key] = mode
-    st.selectbox("Material Name", options, key=choice_key,
+    st.selectbox("Material name", options, key=choice_key,
                  on_change=_commit_preflush_name, args=(choice_key, True))
     if mode == "Custom":
         st.session_state[text_key] = name if isinstance(name, str) and name != "Custom" else ""
-        st.text_input("Custom Material Name", key=text_key,
+        st.text_input("Custom material name", key=text_key,
                       on_change=_commit_preflush_name, args=(text_key,))
     try:
         require_preflush_material_name(name)
@@ -153,7 +153,7 @@ def render_preflush_material_name() -> None:
 
 def render():
     st.header("Phase IV: Fluids Sequence")
-    st.markdown("Configure the fluid sequence. **Displacement Fluid density is sourced from Phase II.**")
+    st.markdown("**Displacement Fluid density is sourced from Phase II & III.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here
@@ -206,7 +206,7 @@ def render():
         return
 
     # 3. Fluid Selection Checklist with SSOT Reconcile
-    st.subheader("1. Fluid Selection Checklist")
+    st.subheader("Fluid selection")
     cols = st.columns(5)
     selected_fluids = []
     active_set = set(cfg.get("active", []))
@@ -243,7 +243,7 @@ def render():
     st.markdown("---")
     
     # 4. Operational Parameters
-    st.subheader("2. Operational Parameters (Volume, Density, Rate)")
+    st.subheader("Pumping parameters")
     
     if not active_fluids_list:
         st.warning("⚠ Select at least one fluid to continue.")
@@ -314,7 +314,7 @@ def render():
             widget_key = f"matname_{fluid}"
             st.session_state[widget_key] = "" if material_name is None else str(material_name)
             entered_name = st.text_input(
-                "Material Name",
+                "Material name",
                 help="Descriptive fluid name shown in the 'Name' column (e.g. 'Cement Slurry', 'Salt Saturated Water', 'Mud').",
                 key=f"matname_{fluid}",
                 on_change=_commit_fluid_widget,
@@ -345,9 +345,9 @@ def render():
                     "Density (pcf)",
                     value=disp_density_text if _mud_density_set else "Not set in Phase II & III",
                     disabled=True,
-                    help=(f"Dynamic reference to Phase II (Effective: {disp_effective_density:.2f} pcf)"
+                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.2f} pcf)"
                           if _mud_density_set
-                          else "Dynamic reference to Phase II — set Mud Weight there first."),
+                          else "Dynamic reference to Phase II & III — set Mud Weight there first."),
                     key="den_disp_live"
                 )
             else:
@@ -373,7 +373,7 @@ def render():
                     # Phase II's range fields — shows the single number this
                     # text actually resolves to for every downstream calculation,
                     # without changing the free-text range-input behavior itself.
-                    st.markdown(f"↳ Used in calculations as: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))
+                    st.markdown(f"↳ Used in calculations: **{disp_effective_density:.1f} pcf**" + (" (mean of range)" if any(c in p["density"] for c in "-/") else ""))
 
                 # FIX (found by testing): the Mass Balance formula (Phase V)
                 # has a denominator that approaches zero as slurry weight
@@ -392,15 +392,14 @@ def render():
                 # confusing rather than as two independent checks.
                 if disp_effective_density > 0 and fluid in materials_db.CEMENT_FORMULATION_FLUIDS and not (75.0 <= disp_effective_density <= 180.0):
                     st.warning(
-                        f"⚠ **Plausibility Check:** {fluid} density is {disp_effective_density:.1f} pcf — outside the "
-                        "typical range for a cement slurry (~75-180 pcf). Please verify this isn't a typo; an implausible "
-                        "value here can make the Phase V yield/sack calculation silently wrong or zero."
+                        f"{fluid} density is {disp_effective_density:.1f} pcf, outside the typical cement-slurry range (~75–180 pcf). "
+                        "Verify the entered value; an implausible density can produce incorrect or zero Phase V yield/sack results."
                     )
                 
         # Pump Rate Input
         with col3:
             p["pump_rate"] = st.text_input(
-                "Rate (bpm)",
+                "Pump rate (bpm)",
                 value=str(p.get("pump_rate", "")),
                 help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",
                 key=f"rate_{fluid}",
@@ -426,9 +425,15 @@ def render():
         cumul_str = format_to_hr_mm(cumulative_time_min) if cumulative_time_valid else "INVALID RATE"
 
         with col4:
-            st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
+            if duration_str == "INVALID RATE":
+                st.error("Duration:\n\n**INVALID RATE**")
+            else:
+                st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
         with col5:
-            st.success(f"Cumul. Time:\n\n**{cumul_str}** (hr:mm)")
+            if not cumulative_time_valid:
+                st.error("Cumulative time:\n\n**INVALID RATE**")
+            else:
+                st.info(f"Cumulative time:\n\n**{cumul_str}** (hr:mm)")
 
         fluid_data_payload[fluid] = build_fluid_record(
             name=fluid,

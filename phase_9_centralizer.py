@@ -282,9 +282,9 @@ def _zones_action(action, index=None):
 
 
 def _render_custom_manager(config):
-    with st.expander("Project Custom Centralizers (maximum 5)"):
+    with st.expander("Project custom centralizers (maximum 5)"):
         saved = {p["custom_id"]: p for p in config["custom_products"]}
-        st.caption(f"{len(saved)} of 5 Custom Centralizers saved.")
+        st.caption(f"{len(saved)} of 5 custom centralizers saved.")
         choice = st.selectbox("Custom product to manage", [None, *saved],
             format_func=lambda value: "Add new Custom Centralizer" if value is None else f"{saved[value]['identification']} [{value}]",
             key="_centralizer_custom_choice")
@@ -311,7 +311,7 @@ def _render_custom_manager(config):
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
-        if choice is not None and st.button("Delete Custom Centralizer", key="_centralizer_delete_custom"):
+        if choice is not None and st.button("Delete custom centralizer", key="_centralizer_delete_custom"):
             delete_custom_product(st.session_state, choice)
             st.session_state.pop("_centralizer_custom_choice", None)
             st.rerun()
@@ -373,9 +373,9 @@ def _render_zones(config, candidates, geometry_ready):
                 st.write({label:p[field] for label,field in (("Manufacturer","manufacturer"),
                     ("Starting Force (lbf)","starting_force_lbf"), ("Running Force (lbf)","running_force_lbf"),
                     ("Max OD (in)","max_od_in"), ("Min OD (in)","min_od_in"))})
-        st.button(f"Delete Zone {index + 1}", key=f"{prefix}_delete", on_click=_zones_action, args=("delete", index))
-    st.button("Add Zone", key="_centralizer_add_zone", on_click=_zones_action, args=("add",))
-    st.button("Auto-Populate Zones", key="_centralizer_auto_zones", on_click=_zones_action, args=("auto",),
+        st.button(f"Delete zone {index + 1}", key=f"{prefix}_delete", on_click=_zones_action, args=("delete", index))
+    st.button("Add zone", key="_centralizer_add_zone", on_click=_zones_action, args=("add",))
+    st.button("Auto-populate zones", key="_centralizer_auto_zones", on_click=_zones_action, args=("auto",),
               disabled=not geometry_ready or config["placement_mode"] != "optimize",
               help="Drafts zones for Optimize from measured Hardware. Products remain unselected.")
 
@@ -410,7 +410,7 @@ def render():
     geometry_ready = False
     try:
         top, shoe, pipe_size, _ = adapter.geometry_for_zones(st.session_state)
-        st.markdown(f"Active Centralizer string: {top:g}–{shoe:g} m MD")
+        st.markdown(f"Active centralizer string: {top:g}–{shoe:g} m MD")
         candidates = product_candidates(products, config["custom_products"], pipe_size)
         geometry_ready = True
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
@@ -418,9 +418,9 @@ def render():
         st.warning(f"Complete current geometry in Phase II/III: {exc}")
     _render_zones(config, candidates, geometry_ready)
     if config["physics_mode"] == "dynamic":
-        st.markdown("Mud PV/YP: Phase II. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.")
+        st.markdown("Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.")
         st.markdown("Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.")
-    if st.button("Execute Centralizer", type="primary", key="_centralizer_execute"):
+    if st.button("Execute centralizer", type="primary", key="_centralizer_execute"):
         try:
             with st.spinner("Calculating centralizer placement…"):
                 execute(st.session_state, products)
@@ -463,14 +463,17 @@ def render():
                          "Count": zone["count"], "Spacing (m)": zone["spacing_m"],
                          "Min Standoff (%)": None if measured is None else measured * 100, "Status": status})
         st.dataframe(pd.DataFrame(rows), hide_index=True,
-                     column_config={"Status": st.column_config.TextColumn(help=(
+                     column_config={**{column: st.column_config.Column(alignment="center")
+                                       for column in ("Zone #", "Computed Density", "Count", "Spacing (m)", "Min Standoff (%)")},
+                                    "Status": st.column_config.TextColumn(alignment="center", help=(
                          "Optimize assesses the target during the engine's placement search. "
                          "Minimum standoff comes from the final whole-string profile."))})
         if any(row["Status"] == "Target missed" for row in rows):
             st.warning("Required target standoff was not achieved in one or more zones. The calculation is valid.")
         with st.expander("Installation MD", expanded=False):
             table = pd.DataFrame(installations, columns=["Zone #", "Centralizer #", "Installation MD (m)"])
-            st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
-                     height=300 if len(installations) > 8 else "content")
+            with st.container(key="b8_static_installation_md", border=False, gap=None):
+                st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
+                         height=300 if len(installations) > 8 else "content")
     else:
-        st.info("Needs Review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")
+        st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")

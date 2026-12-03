@@ -39,8 +39,8 @@ def test_gradient_source_owns_bhst_without_gradient_provenance():
 def test_fresh_ui_has_explicit_unselected_geometry_and_temperature():
     app = audit.AuditRegressions().app()
     audit.AuditRegressions().phase(app, "phase2_3")
-    geometry = next(w for w in app.selectbox if w.label == "Well Geometry")
-    source = next(w for w in app.selectbox if w.label == "Temperature Source")
+    geometry = next(w for w in app.selectbox if w.label == "Well geometry")
+    source = next(w for w in app.selectbox if w.label == "Temperature source")
     assert geometry.value is None
     assert source.value is None
 

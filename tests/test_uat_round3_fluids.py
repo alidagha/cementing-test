@@ -172,7 +172,7 @@ class Round3FluidsUAT(unittest.TestCase):
         app = self.app(self.project(extra_spacers=True)); self.phase(app, "phase4"); self.phase(app, "phase6")
         editors = [e for e in app.dataframe if "_editor_spacer_tbl_" in e.proto.id]
         self.assertEqual(len(editors), 0)
-        mode = next(w for w in app.selectbox if w.label == "Weighting Agent Mode")
+        mode = next(w for w in app.selectbox if w.label == "Weighting agent mode")
         self.assertEqual(mode.options, ["Limestone", "Barite", "Ferro Bar", "Limestone + Barite"])
         self.assertIsNone(mode.value)
         self.assertIsNone(presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value)
