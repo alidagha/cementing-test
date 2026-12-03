@@ -113,7 +113,7 @@ def test_valid_source_edits_retire_download_without_implicit_simulation(built_st
         assert not app.error
         assert not next(b for b in app.button if b.label == "Build Word Document").disabled
     assert "_compiled_doc_bytes" not in app.session_state
-    assert not any(button.proto.label == "Download Final Document (.docx)" for button in app.get("download_button"))
+    assert not any(button.proto.label == "Download final document (.docx)" for button in app.get("download_button"))
 
 
 @pytest.mark.parametrize("fluid", pumping.fcm.SPACER_TYPES)

@@ -613,7 +613,7 @@ def test_na_ui_has_no_centralizer_controls_or_solver(catalog, job):
          patch.object(adapter,"solve_dynamic",side_effect=AssertionError("N/A solver")):
         app = ui_app(state)
     assert any("Not applicable" in item.value for item in app.info)
-    assert not any(button.label == "Execute Centralizer" for button in app.button)
+    assert not any(button.key == "_centralizer_execute" for button in app.button)
     assert "centralizer_config" not in app.session_state
 
 

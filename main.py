@@ -294,7 +294,7 @@ _app_header_slot.caption(f"📍 **{_summary_well}** — {_summary_job}")
 
 _app_header_slot.markdown("---")
 
-_project_manager_slot.title("Project Manager")
+_project_manager_slot.title("Project manager")
 
 # 1. Export / Download Project
 project_filename = cementing_program_basename(st.session_state.get("doc_control", {})) + ".json"

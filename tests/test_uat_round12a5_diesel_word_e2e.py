@@ -349,7 +349,7 @@ def test_real_inactive_wbm_restore_obm_selection_and_export_do_not_reactivate_di
         expected = state[key]['params'] if key == 'fluids_config' else state[key]
         assert source['Diesel'] == expected['Diesel']
     CASE.phase(app, 'phase2_3')
-    next(w for w in app.selectbox if w.label == 'Mud Type').set_value('OBM').run()
+    next(w for w in app.selectbox if w.label == 'Mud type').set_value('OBM').run()
     CASE.phase(app, 'phase4')
     assert not app.checkbox(key='chk_fluid_Diesel').value
     assert app.session_state['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']

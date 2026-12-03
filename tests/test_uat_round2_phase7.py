@@ -94,9 +94,9 @@ class Round2LabUAT(unittest.TestCase):
     def test_first_entries_navigation_and_fresh_restore_preserve_blank_and_entered(self):
         app=self.fresh_lab()
         self.phase(app,'phase2_3')
-        self.number(app,'BHCT (degF)').set_value(155.0)
+        self.number(app,'BHCT (°F)').set_value(155.0)
         self.phase(app,'phase1');self.phase(app,'phase2_3')
-        self.assertEqual(self.number(app,'BHCT (degF)').value,155)
+        self.assertEqual(self.number(app,'BHCT (°F)').value,155)
         self.phase(app,'phase7')
         for s in SLURRIES[:-1]:
             self.assertEqual(app.session_state[f'lab_payload_{s}']['bhct'],155)
@@ -194,9 +194,9 @@ class Round2LabUAT(unittest.TestCase):
         app=self.app(p);self.phase(app,'phase2_3')
         with patch('phase_2_3_well_data.st.session_state',app.session_state):suggestion=_bhct_suggestion()[1]
         expected=max(60,min(400,round(suggestion['temp_degF'])))
-        self.assertIsNone(self.number(app,'BHCT (degF)').value)
+        self.assertIsNone(self.number(app,'BHCT (°F)').value)
         next(b for b in app.button if b.key=='_apply_well_bhct').click().run()
-        self.assertEqual(self.number(app,'BHCT (degF)').value,expected)
+        self.assertEqual(self.number(app,'BHCT (°F)').value,expected)
         self.phase(app,'phase7')
         for s in SLURRIES:
             with self.subTest(slurry=s):

@@ -335,19 +335,19 @@ def render():
     col_a1, col_a2, col_a3, col_a4 = st.columns(4)
     with col_a1:
         _seed("_w_prepared_by", "prepared_by")
-        st.text_input("Prepared By", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
+        st.text_input("Prepared by", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
         st.session_state["prepared_by"] = st.session_state["_w_prepared_by"]
     with col_a2:
         _seed("_w_checked_by", "checked_by")
-        st.text_input("Checked By", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
+        st.text_input("Checked by", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
         st.session_state["checked_by"] = st.session_state["_w_checked_by"]
     with col_a3:
         _seed("_w_approved_by", "approved_by")
-        st.text_input("Approved By", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
+        st.text_input("Approved by", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
         st.session_state["approved_by"] = st.session_state["_w_approved_by"]
     with col_a4:
         _seed("_w_revision_no", "revision_no")
-        st.text_input("Revision No.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
+        st.text_input("Revision no.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
         st.session_state["revision_no"] = st.session_state["_w_revision_no"]
 
     with st.expander("Request and approval details (optional)"):

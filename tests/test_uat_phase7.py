@@ -82,7 +82,7 @@ class Phase7UAT(unittest.TestCase):
         self.assertNotEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
         self.assertTrue(next(b for b in app.button if b.label == "Confirm measured lab results").disabled)
         self.phase(app, "phase2_3")
-        self.input(app, "BHCT (degF)").set_value(155.0).run()
+        self.input(app, "BHCT (°F)").set_value(155.0).run()
         self.phase(app, "phase1")
         self.phase(app, "phase7")
         self.assertEqual(app.session_state["bhct"], 155)
@@ -92,25 +92,25 @@ class Phase7UAT(unittest.TestCase):
     def test_main_bhct_first_entry_clear_and_restore(self):
         app = self.lab()
         self.phase(app, "phase2_3")
-        self.input(app, "BHCT (degF)").set_value(140.0)
+        self.input(app, "BHCT (°F)").set_value(140.0)
         self.phase(app, "phase1")
         self.phase(app, "phase2_3")
-        self.assertEqual(self.input(app, "BHCT (degF)").value, 140)
+        self.assertEqual(self.input(app, "BHCT (°F)").value, 140)
         saved = audit.round_trip(app.session_state.to_dict())
         restored = self.app(saved)
         self.phase(restored, "phase2_3")
-        self.assertEqual(self.input(restored, "BHCT (degF)").value, 140)
-        self.input(restored, "BHCT (degF)").set_value(None).run()
+        self.assertEqual(self.input(restored, "BHCT (°F)").value, 140)
+        self.input(restored, "BHCT (°F)").set_value(None).run()
         self.phase(restored, "phase10")
         self.phase(restored, "phase2_3")
-        self.assertIsNone(self.input(restored, "BHCT (degF)").value)
+        self.assertIsNone(self.input(restored, "BHCT (°F)").value)
         self.assertIsNone(audit.round_trip(restored.session_state.to_dict())["well_data"]["bhct"])
 
     def test_legacy_main_150_and_90_angle_preserved(self):
         app = self.lab(qc={"Main": {"free_water": 1.5}}, bhct=150)
         self.assertEqual(app.session_state["bhct"], 150)
-        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)').value, 1.5)
-        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)').value)
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_', 'Free water collected (90° angle) (mL)').value, 1.5)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)').value)
         self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value)
         self.phase(app, "phase10")
         self.phase(app, "phase7")
@@ -129,7 +129,7 @@ class Phase7UAT(unittest.TestCase):
                 self.phase(app, "phase2_3")
                 self.assertFalse(any("Suggested SQUEEZE" in c.value for c in app.caption))
                 self.assertFalse(any(b.label.startswith("Apply ") and "°F" in b.label for b in app.button))
-                self.assertIsNone(self.input(app, "BHCT (degF)").value)
+                self.assertIsNone(self.input(app, "BHCT (°F)").value)
 
     def test_high_tvd_bhct_suggestion_only_applies_on_click(self):
         for tvd in (10000 / M_TO_FT, 3100.0):
@@ -137,27 +137,27 @@ class Phase7UAT(unittest.TestCase):
                 app = self.lab(tvd=tvd)
                 self.phase(app, "phase2_3")
                 self.assertTrue(any("Suggested BHCT" in c.value for c in app.caption))
-                self.assertIsNone(self.input(app, "BHCT (degF)").value)
-                self.input(app, "BHCT (degF)").set_value(140.0).run()
+                self.assertIsNone(self.input(app, "BHCT (°F)").value)
+                self.input(app, "BHCT (°F)").set_value(140.0).run()
                 app.run()
-                self.assertEqual(self.input(app, "BHCT (degF)").value, 140)
+                self.assertEqual(self.input(app, "BHCT (°F)").value, 140)
                 button = next(b for b in app.button if b.label.startswith("Apply ") and "°F" in b.label)
                 button.click().run()
                 expected = max(60, min(400, round(suggest_bhct(tvd * M_TO_FT, max_rbhest_f=200)["temp_degF"])))
-                self.assertEqual(self.input(app, "BHCT (degF)").value, expected)
+                self.assertEqual(self.input(app, "BHCT (°F)").value, expected)
                 self.assertEqual(app.session_state["well_data"]["bhct"], expected)
 
     def test_free_water_angles_first_edits_navigation_and_restore(self):
         app = self.lab()
         for angle, value in ((90, 1.5), (45, 2.5)):
-            keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free Water Collected ({angle}° angle) (ml)').set_value(value)
+            keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free water collected ({angle}° angle) (mL)').set_value(value)
             self.phase(app, "phase1")
             self.phase(app, "phase7")
-            self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free Water Collected ({angle}° angle) (ml)').value, value)
+            self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_' if angle == 90 else '_qc_fw45_in_main_', f'Free water collected ({angle}° angle) (mL)').value, value)
         restored = self.app(audit.round_trip(app.session_state.to_dict()))
         self.phase(restored, "phase7")
-        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)').value, 1.5)
-        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)').value, 2.5)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw_in_main_', 'Free water collected (90° angle) (mL)').value, 1.5)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)').value, 2.5)
         self.assertEqual(restored.session_state["lab_qc_params"]["Main"]["free_water"], 1.5)
 
     def test_surface_hours_independent_first_entry_and_restore(self):
@@ -208,8 +208,8 @@ class Phase7UAT(unittest.TestCase):
         valid = self.configured_app(audit.BATCH1_JOBS[0])
         self.export(valid)
         saved = valid.session_state.to_dict()
-        for field, prefix, label, value in (("free_water", '_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)', 1.5),
-                                    ("free_water_45", '_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 2.5),
+        for field, prefix, label, value in (("free_water", '_qc_fw_in_main_', 'Free water collected (90° angle) (mL)', 1.5),
+                                    ("free_water_45", '_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)', 2.5),
                                     ("surface_hardened_hours", '_qc_surface_hours_in_main_', 'Surface Sample Hours', 9.25)):
             with self.subTest(field=field):
                 app = self.app(deepcopy(saved))
@@ -277,8 +277,8 @@ class Phase7UAT(unittest.TestCase):
         for job in audit.BATCH1_JOBS:
             with self.subTest(job=job):
                 app = self.configured_app(job)
-                for prefix, label, value in (('_qc_fw_in_main_', 'Free Water Collected (90° angle) (ml)', 1.5),
-                                     ('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 2.5),
+                for prefix, label, value in (('_qc_fw_in_main_', 'Free water collected (90° angle) (mL)', 1.5),
+                                     ('_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)', 2.5),
                                      ('_qc_surface_hours_in_main_', 'Surface Sample Hours', 8.0)):
                     keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
                 app.session_state["lab_qc_params"]["Main"]["thickening_endpoint"] = "100 Bc"

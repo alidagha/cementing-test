@@ -2028,7 +2028,7 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             st.selectbox(label, options, format_func=(lambda token: tokens[token]["label"] if token else "Not specified")
                          if tokens is not None else str, **args)
 
-    with st.expander("Executive Summary reference details (optional)"):
+    with st.expander("Executive summary reference details (optional)"):
         st.markdown("Report wording only. Volumes, densities, targets and slurry intervals remain engineering inputs in their existing phases.")
         widget("placement_context_rows", "Placement context rows", config, tokens=rows, multiple=True)
         if "SQUEEZE" in job_type:
@@ -2141,12 +2141,12 @@ def render():
         st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
     st.subheader("1. Executive summary (proposal preamble)")
     _render_report_editor("exec_summary_text", specs["exec_summary_text"],
-                          "Executive Summary Text (Official NIDC Format):", 240,
+                          "Executive summary text (official NIDC format):", 240,
                           f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
     st.markdown("---")
     st.subheader("2. Rig execution procedure")
     _render_report_editor("procedure_text", specs["procedure_text"],
-                          "Execution Instructions (Official Company Format):", 400,
+                          "Execution instructions (official company format):", 400,
                           f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
     st.markdown("---")
 
@@ -2304,7 +2304,7 @@ def render():
         with col_down:
             if "_compiled_doc_bytes" in st.session_state:
                 st.download_button(
-                    label="Download Final Document (.docx)",
+                    label="Download final document (.docx)",
                     data=st.session_state["_compiled_doc_bytes"],
                     file_name=st.session_state["_compiled_doc_filename"],
                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

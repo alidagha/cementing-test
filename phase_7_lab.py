@@ -111,7 +111,7 @@ def _commit_compressive(slurry, test, field, key):
 
 
 def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
-    st.markdown("#### Compressive Strength Test")
+    st.markdown("#### Compressive strength test")
     data = compressive_inputs(qc)
     for test, title in (("uca", "UCA"), ("crush", "Crush Test")):
         row = data[test]
@@ -244,7 +244,7 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
 
 
 def _render_rheology(slurry, qc, load_sig):
-    st.markdown("#### Rheology Test")
+    st.markdown("#### Rheology test")
     data = qc.setdefault("rheology", {})
     token = get_slurry_key(slurry, "").strip("_")
     for dataset, label in RHEOLOGY_DATASETS:
@@ -612,20 +612,21 @@ def _render_spacer_lab(load_sig, bhct, bhst):
         st.error(f"Spacer: {exc}. Complete the current formulation in Phase VI.")
         return
     qc = st.session_state["lab_qc_params"]["Spacer"]
-    st.markdown("#### Blend & Additives — 600 mL Cup")
+    st.markdown("#### Blend & additives — 600 mL cup")
     st.markdown("Computed final Spacer sample. Mass is in grams for every ingredient, including liquids; only Lot No. is editable.")
     key = f"_editor_lab_tbl_spacer_{load_sig}_{st.session_state.get('_lab_grid_revision_Spacer', 0)}"
     persistent_data_editor(
         _spacer_lab_display(grid), persist_to=("lab_grid_dfs", "Spacer"), normalize=_commit_spacer_lots,
         key=key, num_rows="fixed", width="stretch",
         disabled=["Material", "Concentration", "Unit", "Mass"],
-        column_config={column: st.column_config.TextColumn("Mass (grams)" if column == "Mass" else
-                                                         "Lot No." if column == "Lot No" else column)
+        column_config={column: st.column_config.TextColumn("Mass (g)" if column == "Mass" else
+                                                         "Lot no." if column == "Lot No" else column,
+                                                         alignment={"Material": "left", "Concentration": "center", "Unit": "center", "Mass": "center", "Lot No": "center"}[column])
                        for column in LAB_GRID_COLUMNS})
     edited = st.session_state["lab_grid_dfs"]["Spacer"]
     from standalone_spacer import formulation_from_state, lab_sample
     sample = lab_sample(formulation_from_state(st.session_state))
-    st.markdown(f"Total Mass: {sample['mass_g']:.1f} g / 600 mL")
+    st.markdown(f"Total mass: {sample['mass_g']:.1f} g / 600 mL")
     _, issues = _render_rheology("Spacer", qc, load_sig)
     temperature_valid = lab_temperature_valid(bhct, bhst)
     try:
@@ -693,7 +694,7 @@ def render():
     
     for i, slurry in enumerate(active_slurries):
         with tabs[i]:
-            st.subheader(f"{slurry} Rheology" if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS else f"{slurry} Lab Data")
+            st.subheader(f"{slurry} rheology" if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS else f"{slurry} lab data")
             
             if slurry == materials_db.MUD_LAB_FLUID:
                 st.session_state["_mud_rpm_owner"] = _mud_rpm_context(st.session_state)
@@ -833,11 +834,11 @@ def render():
                     # Allow an unfinished row to reach session state as soon as
                     # its first cell is edited. Completeness is checked by the
                     # phase status and export guard when the user is done.
-                    "Material": st.column_config.TextColumn("Material"),
-                    "Concentration": st.column_config.TextColumn("Concentration (% or gal/sk)"),
+                    "Material": st.column_config.TextColumn("Material", alignment="left"),
+                    "Concentration": st.column_config.TextColumn("Concentration (% or gal/sk)", alignment="center"),
                     "Unit": st.column_config.SelectboxColumn("Unit", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),
-                    "Mass": st.column_config.TextColumn("Mass (grams)", default=""),
-                    "Lot No": st.column_config.TextColumn("Lot No", default="")
+                    "Mass": st.column_config.TextColumn("Mass (g)", default="", alignment="center"),
+                    "Lot No": st.column_config.TextColumn("Lot no.", default="", alignment="center")
                 },
                 num_rows="dynamic",
                 key=editor_key,
@@ -865,12 +866,12 @@ def render():
                 st.markdown("#### QC & core lab results")
             rheology, rheology_issues = _render_rheology(slurry, qc, load_sig)
             if full_lab:
-                st.markdown("#### Fluid Loss and Free Water Test")
+                st.markdown("#### Fluid loss and free water test")
                 col2, col3 = st.columns(2)
                 with col2:
                     fl_key = f"_qc_fl_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     qc["api_fl"] = st.number_input(
-                        "Filtrate @ 30 min (ml)",
+                        "Filtrate at 30 min (mL)",
                         min_value=0.0,
                         step=1.0,
                         value=float(qc.get("api_fl", 0.0)),
@@ -885,7 +886,7 @@ def render():
                 with col3:
                     fw_key = f"_qc_fw_{get_slurry_key(slurry, 'in')}_{load_sig}"
                     qc["free_water"] = st.number_input(
-                        "Free Water Collected (90° angle) (ml)",
+                        "Free water collected (90° angle) (mL)",
                         min_value=0.0,
                         step=0.1,
                         value=float(qc.get("free_water", 0.0)),
@@ -898,7 +899,7 @@ def render():
                     if fw45_key not in st.session_state:
                         st.session_state[fw45_key] = float(qc["free_water_45"]) if qc["free_water_45"] is not None else None
                     qc["free_water_45"] = st.number_input(
-                        "Free Water Collected (45° angle) (ml)",
+                        "Free water collected (45° angle) (mL)",
                         min_value=0.0, step=0.1, value=None, key=fw45_key,
                         on_change=_commit_lab_qc, args=(slurry, "free_water_45", fw45_key)
                     )

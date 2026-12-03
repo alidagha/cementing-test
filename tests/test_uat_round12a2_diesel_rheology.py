@@ -280,7 +280,7 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     CASE.phase(app, "phase7")
     before = deepcopy(app.session_state["lab_qc_params"]["Diesel"])
     CASE.phase(app, "phase2_3")
-    element(app, "selectbox", "Mud Type").set_value("WBM")
+    element(app, "selectbox", "Mud type").set_value("WBM")
     CASE.phase(app, "phase1")
     saved = audit.round_trip(app.session_state.to_dict())
     assert saved["lab_qc_params"]["Diesel"] == before
@@ -290,7 +290,7 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     assert "Displacement Fluid" in saved["fluids_config"]["active"]
     assert [tab.label for tab in restored.tabs] == ["Displacement Fluid (Mud)"]
     CASE.phase(restored, "phase2_3")
-    element(restored, "selectbox", "Mud Type").set_value("OBM").run()
+    element(restored, "selectbox", "Mud type").set_value("OBM").run()
     CASE.phase(restored, "phase4")
     assert not restored.checkbox(key="chk_fluid_Diesel").value
     restored.checkbox(key="chk_fluid_Diesel").check().run()

@@ -157,7 +157,7 @@ BATCH1_JOBS = ('CSG 9 5/8"', 'CMT PLUG', 'CMT SQUEEZE', 'LNR 7"', 'TIE BACK LNR 
 
 def configure_standalone_spacer(app, mode="Limestone", dead_vol=0.):
     """Enter a current A1 formulation through its real Phase-VI controls."""
-    next(w for w in app.selectbox if w.label == "Weighting Agent Mode").set_value(mode).run()
+    next(w for w in app.selectbox if w.label == "Weighting agent mode").set_value(mode).run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(dead_vol).run()
     assert not app.exception, [e.message for e in app.exception]
 
@@ -451,7 +451,7 @@ class AuditRegressions(unittest.TestCase):
         self.assertTrue(next(b for b in app.button if b.label == "Build Word Document").disabled)
         for key in ("_compiled_doc_bytes", "_compiled_doc_filename", "_compiled_doc_signature"):
             self.assertNotIn(key, app.session_state)
-        self.assertFalse(any(b.proto.label == "Download Final Document (.docx)"
+        self.assertFalse(any(b.proto.label == "Download final document (.docx)"
                              for b in app.get("download_button")))
         readiness = next(e for e in app.expander if "Export readiness checklist" in e.label)
         self.assertFalse(readiness.label.startswith("✅"))
@@ -1294,6 +1294,12 @@ def keyed_lab_widget(app, kind, prefix, label):
     key = lab_widget_key(app, prefix)
     matches = [w for w in getattr(app, kind) if w.key == key]
     assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
+    aliases = {'Filtrate @ 30 min (ml)': ('_qc_fl_in_', 'Filtrate at 30 min (mL)'),
+               'Free Water Collected (90° angle) (ml)': ('_qc_fw_in_', 'Free water collected (90° angle) (mL)'),
+               'Free Water Collected (45° angle) (ml)': ('_qc_fw45_in_', 'Free water collected (45° angle) (mL)')}
+    if label in aliases:
+        owner, label = aliases[label]
+        assert kind == 'number_input' and prefix.startswith(owner)
     assert matches[0].label == label
     return matches[0]
 
@@ -1302,6 +1308,17 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
     matches = [w for w in getattr(app, kind) if
                ((w.key or "").startswith(key) if prefix else w.key == key)]
     assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
+    aliases = {'Dead Volume (bbl)': ('number_input', ('_dv_', '_standalone_spacer_dead_vol_'), 'Dead volume (bbl)'),
+               'Mixing Tank': ('selectbox', ('_tank_choice_', '_standalone_spacer_tank_name_'), 'Mixing tank'),
+               'Base Cement': ('selectbox', ('_cemb_',), 'Base cement'),
+               'Material Name': ('selectbox', ('_w_preflush_name_choice',), 'Material name'),
+               'Custom Material Name': ('text_input', ('_w_preflush_name_custom',), 'Custom material name'),
+               'Rate (bpm)': ('text_input', ('rate_',), 'Pump rate (bpm)'),
+               'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive summary text (official NIDC format):'),
+               'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Execution instructions (official company format):')}
+    if label in aliases:
+        expected_kind, owners, label = aliases[label]
+        assert kind == expected_kind and key.startswith(owners)
     assert matches[0].label == label
     return matches[0]
 

@@ -139,11 +139,11 @@ def render_preflush_material_name() -> None:
     choice_key, text_key = "_w_preflush_name_choice", "_w_preflush_name_custom"
     # Callbacks commit before rerouting; seed from canonical state before mount.
     st.session_state[choice_key] = mode
-    st.selectbox("Material Name", options, key=choice_key,
+    st.selectbox("Material name", options, key=choice_key,
                  on_change=_commit_preflush_name, args=(choice_key, True))
     if mode == "Custom":
         st.session_state[text_key] = name if isinstance(name, str) and name != "Custom" else ""
-        st.text_input("Custom Material Name", key=text_key,
+        st.text_input("Custom material name", key=text_key,
                       on_change=_commit_preflush_name, args=(text_key,))
     try:
         require_preflush_material_name(name)
@@ -314,7 +314,7 @@ def render():
             widget_key = f"matname_{fluid}"
             st.session_state[widget_key] = "" if material_name is None else str(material_name)
             entered_name = st.text_input(
-                "Material Name",
+                "Material name",
                 help="Descriptive fluid name shown in the 'Name' column (e.g. 'Cement Slurry', 'Salt Saturated Water', 'Mud').",
                 key=f"matname_{fluid}",
                 on_change=_commit_fluid_widget,
@@ -345,9 +345,9 @@ def render():
                     "Density (pcf)",
                     value=disp_density_text if _mud_density_set else "Not set in Phase II & III",
                     disabled=True,
-                    help=(f"Dynamic reference to Phase II (Effective: {disp_effective_density:.2f} pcf)"
+                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.2f} pcf)"
                           if _mud_density_set
-                          else "Dynamic reference to Phase II — set Mud Weight there first."),
+                          else "Dynamic reference to Phase II & III — set Mud Weight there first."),
                     key="den_disp_live"
                 )
             else:
@@ -392,15 +392,14 @@ def render():
                 # confusing rather than as two independent checks.
                 if disp_effective_density > 0 and fluid in materials_db.CEMENT_FORMULATION_FLUIDS and not (75.0 <= disp_effective_density <= 180.0):
                     st.warning(
-                        f"⚠ **Plausibility Check:** {fluid} density is {disp_effective_density:.1f} pcf — outside the "
-                        "typical range for a cement slurry (~75-180 pcf). Please verify this isn't a typo; an implausible "
-                        "value here can make the Phase V yield/sack calculation silently wrong or zero."
+                        f"{fluid} density is {disp_effective_density:.1f} pcf, outside the typical cement-slurry range (~75–180 pcf). "
+                        "Verify the entered value; an implausible density can produce incorrect or zero Phase V yield/sack results."
                     )
                 
         # Pump Rate Input
         with col3:
             p["pump_rate"] = st.text_input(
-                "Rate (bpm)",
+                "Pump rate (bpm)",
                 value=str(p.get("pump_rate", "")),
                 help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",
                 key=f"rate_{fluid}",

@@ -64,15 +64,15 @@ def test_all_jobs_navigate_without_implicit_execution_or_false_completion(job):
         if job in ('CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"'):
             assert not adapter.centralizer_applicable(job)
             assert status == {"level": "ok", "message": "Not applicable (shallow casing)."}
-            assert not any(button.label == "Execute Centralizer" for button in app.button)
+            assert not any(button.label == "Execute centralizer" for button in app.button)
         elif job in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB):
             assert not adapter.centralizer_applicable(job)
             assert status == {"level": "ok", "message": "Not applicable (Plug/Squeeze)."}
-            assert not any(button.label == "Execute Centralizer" for button in app.button)
+            assert not any(button.label == "Execute centralizer" for button in app.button)
         else:
             assert adapter.centralizer_applicable(job)
             assert status["level"] == "warning"
-            assert any(button.label == "Execute Centralizer" for button in app.button)
+            assert any(button.label == "Execute centralizer" for button in app.button)
 
 
 @pytest.mark.parametrize("kind", ["casing", "liner", "tieback"])
