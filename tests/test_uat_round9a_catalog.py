@@ -234,3 +234,157 @@ def test_arial_companion_inverse_rejects_unapproved_bytes(fault):
     assert bad != source
     with pytest.raises(AssertionError):
         original_companion_source(bad)
+
+
+@pytest.fixture
+def validation_memo_source(tmp_path, monkeypatch):
+    """Fresh disposable content at the existing read boundary; tracked bytes untouched."""
+    module = adapter()
+    document = json.loads(module.CATALOG_PATH.read_text(encoding='utf-8'))
+    document['products'][0]['ownership_probe'] = {'values': [1, {'nested': 2}]}
+    target = tmp_path / 'catalog.json'
+    target.write_text(json.dumps(document), encoding='utf-8')
+    original_read = Path.read_bytes
+    def read(path):
+        return original_read(target if path == module.CATALOG_PATH else path)
+    monkeypatch.setattr(Path, 'read_bytes', read)
+    monkeypatch.setattr(module, '_official_catalog_validation_digest', None)
+    return module, target, document
+
+
+def test_apro03_success_memo_skips_only_validation_and_returns_fresh_nested_data(validation_memo_source, monkeypatch):
+    module, target, document = validation_memo_source
+    calls = []
+    original = module.to_engine_product
+    def validate(row):
+        calls.append(row['nr'])
+        return original(row)
+    monkeypatch.setattr(module, 'to_engine_product', validate)
+    first = module.load_official_catalog()
+    assert len(calls) == 4692
+    second = module.load_official_catalog()
+    assert len(calls) == 4692 and first == second == document['products']
+    assert first is not second and first[0] is not second[0]
+    first[0]['ownership_probe']['values'][1]['nested'] = -1
+    assert second[0]['ownership_probe']['values'][1]['nested'] == 2
+    assert module.load_official_catalog()[0]['ownership_probe']['values'][1]['nested'] == 2
+    assert type(module._official_catalog_validation_digest) is bytes
+    assert len(module._official_catalog_validation_digest) == 32
+    assert module._official_catalog_validation_digest == hashlib.sha256(target.read_bytes()).digest()
+    # Explicit alternate path remains a full validation on every call.
+    module.load_official_catalog(target); module.load_official_catalog(target)
+    assert len(calls) == 3 * 4692
+
+
+def test_apro03_same_size_same_mtime_changed_content_validates(validation_memo_source, monkeypatch):
+    import os
+    module, target, document = validation_memo_source
+    original = module.to_engine_product; calls = []
+    def validate(row):
+        calls.append(row['nr']); return original(row)
+    monkeypatch.setattr(module, 'to_engine_product', validate)
+    first = module.load_official_catalog(); metadata = target.stat()
+    old = target.read_bytes(); document['products'][0]['max_od_in'] = 6.0
+    changed = json.dumps(document).encode(); assert len(changed) == len(old) and changed != old
+    target.write_bytes(changed); os.utime(target, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+    assert target.stat().st_size == metadata.st_size and target.stat().st_mtime_ns == metadata.st_mtime_ns
+    second = module.load_official_catalog()
+    assert second[0]['max_od_in'] == 6.0
+    assert first[0]['max_od_in'] == json.loads(old)['products'][0]['max_od_in']
+    assert len(calls) == 2 * 4692
+
+
+@pytest.mark.parametrize('fault', ['json','encoding','root','products','count','object','duplicate','nr','kind','bows','number'])
+def test_apro03_failed_content_never_reuses_success_and_repair_recovers(validation_memo_source, fault):
+    module, target, document = validation_memo_source
+    module.load_official_catalog(); good_digest = module._official_catalog_validation_digest
+    bad = deepcopy(document)
+    if fault == 'root': bad = []
+    elif fault == 'products': bad['products'] = {}
+    elif fault == 'count': bad['n_products'] = True
+    elif fault == 'object': bad['products'][0] = 4
+    elif fault == 'duplicate': bad['products'][1]['nr'] = bad['products'][0]['nr']
+    elif fault == 'nr': bad['products'][0]['nr'] = True
+    elif fault == 'kind': bad['products'][0]['kind'] = 'unknown'
+    elif fault == 'bows': bad['products'][0]['bows'] = 2.5
+    elif fault == 'number': bad['products'][0]['max_od_in'] = float('inf')
+    raw = b'{' if fault == 'json' else b'\xff' if fault == 'encoding' else json.dumps(bad).encode()
+    target.write_bytes(raw)
+    # Uncached original validation path is the independent error-semantics oracle.
+    with pytest.raises((ValueError, UnicodeError)) as explicit:
+        module.load_official_catalog(target)
+    with pytest.raises(type(explicit.value)) as default:
+        module.load_official_catalog()
+    assert str(default.value) == str(explicit.value)
+    assert module._official_catalog_validation_digest == good_digest
+    target.write_text(json.dumps(document), encoding='utf-8')
+    assert module.load_official_catalog() == document['products']
+
+
+def test_apro03_io_failures_newlines_and_alternate_paths_remain_independent(validation_memo_source, monkeypatch):
+    module, target, document = validation_memo_source
+    expected = module.load_official_catalog()
+    target.write_bytes(json.dumps(document, indent=2).replace('\n','\r\n').encode())
+    assert module.load_official_catalog() == expected
+    target.unlink()
+    with pytest.raises(FileNotFoundError): module.load_official_catalog()
+    target.write_text(json.dumps(document), encoding='utf-8')
+    assert module.load_official_catalog() == expected
+    original = Path.read_bytes
+    def denied(path):
+        if path == module.CATALOG_PATH: raise PermissionError('disposable permission denial')
+        return original(path)
+    monkeypatch.setattr(Path, 'read_bytes', denied)
+    with pytest.raises(PermissionError, match='disposable permission denial'): module.load_official_catalog()
+    assert module.load_official_catalog(target) == expected
+
+
+@pytest.mark.parametrize('invalid_second', [False, True])
+def test_apro03_interleaved_content_is_fail_closed_without_shared_products(validation_memo_source, monkeypatch, invalid_second):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, local
+    module, target, document = validation_memo_source
+    other = deepcopy(document); other['products'][0]['max_od_in'] = float('inf') if invalid_second else 6
+    snapshots = [json.dumps(document).encode(), json.dumps(other).encode()]
+    barrier = Barrier(2); worker = local(); original = module.to_engine_product
+    def read(path):
+        if path == module.CATALOG_PATH: return snapshots[worker.index]
+        return target.read_bytes()
+    def validate(row):
+        if row['nr'] == document['products'][0]['nr']: barrier.wait(timeout=10)
+        return original(row)
+    monkeypatch.setattr(Path, 'read_bytes', read); monkeypatch.setattr(module, 'to_engine_product', validate)
+    def load(index):
+        worker.index = index
+        return module.load_official_catalog()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = [pool.submit(load, i) for i in range(2)]
+        first = a.result(); assert first == document['products']
+        if invalid_second:
+            with pytest.raises(ValueError, match='finite'): b.result()
+            assert module._official_catalog_validation_digest == hashlib.sha256(snapshots[0]).digest()
+        else:
+            second = b.result(); assert second == other['products'] and second is not first
+            assert module._official_catalog_validation_digest in {hashlib.sha256(raw).digest() for raw in snapshots}
+            first[0]['ownership_probe']['values'].append('first-only')
+            assert second[0]['ownership_probe']['values'] == [1, {'nested': 2}]
+
+
+def test_apro03_adapter_change_does_not_bypass_build_identity_tamper_detection(tmp_path, monkeypatch):
+    import app_build_identity as build
+    from shutil import copyfile
+    identity = build.current_app_build_identity()
+    extracted = tmp_path / 'App'
+    extracted.mkdir()
+    for path in build._APP_ROOT.iterdir():
+        if path.is_file() and (path.suffix == '.py' or path.name in (
+                'ds_cent_products.json', 'master_template.docx', 'requirements.txt')):
+            copyfile(path, extracted / path.name)
+    with monkeypatch.context() as moved:
+        moved.setattr(build, '_APP_ROOT', extracted)
+        assert build.current_app_build_identity() == identity
+        source = extracted / 'centralizer_adapter.py'
+        source.write_bytes(source.read_bytes() + b'\n# External tamper control\n')
+        assert build._build_identity(extracted) != identity
+        with pytest.raises(ValueError, match='App build files changed'):
+            build.current_app_build_identity()
