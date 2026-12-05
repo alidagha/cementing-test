@@ -606,8 +606,9 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
     for values in select_survey_rows(payload["rows"]):
         table._tbl.append(deepcopy(row_template))
         row = table.rows[-1]
-        texts = [f"{values[0]:.1f}", f"{values[1]:.1f}", f"{values[2]:.2f}",
-                 f"{values[3]:.2f}", f"{values[4]/100:.3f}"]
+        texts = [f"{values[0]:.2f}" if payload["type"] == "Directional" else f"{values[0]:.1f}",
+                 f"{values[1]:.2f}" if payload["type"] == "Directional" else f"{values[1]:.1f}",
+                 f"{values[2]:.2f}", f"{values[3]:.2f}", f"{values[4]/100:.3f}"]
         for cell, text in zip(row.cells, texts):
             paragraph = cell.paragraphs[0]
             runs = paragraph.runs

@@ -260,16 +260,22 @@ def _render_well_profile():
         key = f"_survey_editor_{st.session_state.get('last_loaded_hash', 'new')}"
         persistent_data_editor(geometry["survey"], key=key, persist_to=("well_geometry", "survey"),
                                num_rows="dynamic", hide_index=True,
-                               column_config={c: st.column_config.NumberColumn(c, alignment="center") for c in SURVEY_COLUMNS})
+                               column_config={c: st.column_config.NumberColumn(
+                                   "MD (m)" if c == "MD" else c + " (°)",
+                                   format="%.2f", alignment="center") for c in SURVEY_COLUMNS})
     refresh_well_derived(st.session_state)
     cols = st.columns(2)
     for col, field, label in zip(cols, ("geo_md", "geo_tvd"), ("MD (m)", "TVD (m)")):
         value = st.session_state[field]
-        col.metric(label, "—" if value is None else f"{value:.3f}")
+        col.metric(label, "—" if value is None else (f"{value:.2f}" if geometry.get("type") == "Directional" else f"{value:.3f}"))
     if geometry.get("type") == "Directional" and not st.session_state["_survey_result"].empty:
-        st.dataframe(st.session_state["_survey_result"], hide_index=True,
-                     column_config={column: st.column_config.Column(alignment="center")
-                                    for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})
+        raw = st.session_state["_survey_result"]
+        display = raw.assign(**{"DLS (deg/100 m)": raw["DLS (deg/100 m)"] * 0.3048})
+        st.dataframe(display, hide_index=True,
+                     column_config={column: st.column_config.NumberColumn(
+                         "DLS (deg/100 ft)" if column == "DLS (deg/100 m)" else column + " (m)",
+                         format="%.3f" if column == "DLS (deg/100 m)" else "%.2f", alignment="center")
+                         for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})
     _profile_number("Surface Temperature (degF)", "geothermal_config", "surface_temp",
                     "_w_surface_temp", step=1.0, format="%.2f")
     st.session_state["_w_temperature_source"] = geothermal.get("source")
