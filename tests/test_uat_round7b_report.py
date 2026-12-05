@@ -211,8 +211,8 @@ def test_directional_word_prints_twenty_actual_stations(project):
     doc = actual_word(directional(project))
     rows = survey_table(doc).rows[3:]
     assert len(rows) == 20
-    assert rows[0].cells[0].text == "0.0"
-    assert rows[-1].cells[0].text == "3000.0"
+    assert rows[0].cells[0].text == "0.00"
+    assert rows[-1].cells[0].text == "3000.00"
 
 
 def test_full_survey_source_changes_document_signature(project):
@@ -254,7 +254,7 @@ def test_rows_are_real_ordered_unique_and_only_word_is_thinned(project, count):
     np.testing.assert_array_equal(spec["dep_data"][1], [row[1] for row in rows])
     doc = Document(BytesIO(compiled(ctx)))
     printed = [[c.text for c in row.cells] for row in survey_table(doc).rows[3:]]
-    assert printed == [[f"{md:.1f}", f"{tvd:.1f}", f"{inc:.2f}", f"{azi:.2f}", f"{dls/100:.3f}"]
+    assert printed == [[f"{md:.2f}", f"{tvd:.2f}", f"{inc:.2f}", f"{azi:.2f}", f"{dls/100:.3f}"]
                        for md, tvd, inc, azi, dls in selected]
     assert len(payload["rows"]) == count
     assert not ctx["note_vertical"]
@@ -780,3 +780,59 @@ def test_r15cd_effective_style_comparator_detects_mutation(project,mutation):
     elif mutation=="spacing":note.paragraph_format.space_after=Pt(9)
     else:note.alignment=WD_ALIGN_PARAGRAPH.CENTER
     with pytest.raises(AssertionError):r15cd_assert_note(doc,ctx["note_vertical"])
+
+
+@pytest.mark.parametrize('kind', ['Vertical', 'Directional'])
+def test_directional_precision_only_word_delta_against_fixed_main(project, kind):
+    import ast
+    import subprocess
+    from lxml import etree
+    state = directional(project, 31) if kind == 'Directional' else deepcopy(project)
+    if kind == 'Directional':
+        state['well_geometry']['survey'].loc[1, ['MD', 'Deviation', 'Azimuth']] = [100.123456, 20.123456, 220.123456]
+    ctx = context(state)
+    payload = deepcopy(ctx['well_profile_report'])
+    raw = subprocess.check_output(['git', 'show', '6ac6e08901a7e1854119d7574969f8a3df1ff9dd:well_report.py'])
+    function = next(n for n in ast.parse(raw).body if isinstance(n, ast.FunctionDef) and n.name == 'postprocess_well_report')
+    namespace = dict(output.__dict__)
+    exec(compile(ast.Module(body=[function], type_ignores=[]), 'fixed-main-well-report', 'exec'), namespace)
+    initial = rendered(ctx)
+    baseline = namespace['postprocess_well_report'](initial, payload, ctx['note_vertical'])
+    candidate = output.postprocess_well_report(initial, payload, ctx['note_vertical'])
+    assert payload == ctx['well_profile_report']
+    with ZipFile(BytesIO(baseline)) as old, ZipFile(BytesIO(candidate)) as new:
+        assert old.namelist() == new.namelist()
+        for name in old.namelist():
+            if name != 'word/document.xml':
+                assert old.read(name) == new.read(name), name
+        before, after = Document(BytesIO(baseline)), Document(BytesIO(candidate))
+        old_table, new_table = survey_table(before), survey_table(after)
+        assert len(old_table.rows) == len(new_table.rows) == min(len(payload['rows']), 20) + 3
+        assert [c.text for c in old_table.rows[2].cells] == [c.text for c in new_table.rows[2].cells]
+        for old_row, new_row, values in zip(old_table.rows[3:], new_table.rows[3:], output.select_survey_rows(payload['rows'])):
+            assert old_row.cells[4].text == new_row.cells[4].text == f'{values[4] / 100:.3f}'
+            assert [c.text for c in old_row.cells[2:]] == [c.text for c in new_row.cells[2:]]
+            for i in (0, 1):
+                assert old_row.cells[i].text == f'{values[i]:.1f}'
+                assert new_row.cells[i].text == (f'{values[i]:.2f}' if kind == 'Directional' else f'{values[i]:.1f}')
+                old_text, = old_row.cells[i]._tc.xpath('.//w:t')
+                new_text, = new_row.cells[i]._tc.xpath('.//w:t')
+                old_text.text = new_text.text
+        assert etree.tostring(before._element, method='c14n') == etree.tostring(after._element, method='c14n')
+        if kind == 'Vertical':
+            assert old.read('word/document.xml') == new.read('word/document.xml')
+
+
+@pytest.mark.parametrize('inclination,expected', [(0., '0.000'), (30., '0.030'), (34.56, '0.035')])
+def test_word_dls_stays_deg_per_m_independent_of_ui_conversion(project, inclination, expected):
+    state = directional(project, 2)
+    state['well_geometry']['survey'] = pd.DataFrame([[0., 0., 0.], [1000., inclination, 220.], [3000., inclination, 220.]], columns=['MD', 'Deviation', 'Azimuth'])
+    ctx = context(state)
+    rows = ctx['well_profile_report']['rows']
+    assert rows[1][4] == pytest.approx(inclination / 10., abs=1e-12)
+    doc = Document(BytesIO(compiled(ctx)))
+    table = survey_table(doc)
+    assert any('(deg/m)' in c.text for row in table.rows[:3] for c in row.cells)
+    assert table.rows[4].cells[4].text == expected
+    if inclination:
+        assert table.rows[4].cells[4].text != f'{inclination / 10. * .3048:.3f}'

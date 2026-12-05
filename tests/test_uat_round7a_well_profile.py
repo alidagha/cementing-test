@@ -294,3 +294,65 @@ def test_pending_temperature_edit_cannot_survive_a_source_switch(source,other,ke
     assert app.session_state["geothermal_config"]["value"] is None
     assert app.session_state["geothermal_config"]["surface_temp"] == 80.
     assert app.session_state["bhst"] is app.session_state["geo_gradient"] is None
+
+
+@pytest.mark.parametrize('inclination,canonical_dls,ui_text,word_text', [
+    (0., 0., '0.000', '0.000'), (30., 3., '0.914', '0.030'),
+    (34.56, 3.456, '1.053', '0.035'),
+])
+def test_directional_display_units_precision_and_detached_dls(inclination, canonical_dls, ui_text, word_text):
+    state = inputs()
+    state['well_geometry'] = {'version': 1, 'type': 'Directional',
+        'survey': survey([0., 1000.], [0., inclination], [0., 220.123456])}
+    case = audit.AuditRegressions()
+    app = case.app(state)
+    case.phase(app, 'phase2_3')
+    raw = app.session_state['_survey_result'].copy(deep=True)
+    original = app.session_state['well_geometry']['survey'].copy(deep=True)
+    assert raw.iloc[-1]['DLS (deg/100 m)'] == pytest.approx(canonical_dls, abs=1e-12)
+    for _ in range(2):
+        editor = next(x for x in app.dataframe if list(x.value.columns) == ['MD', 'Deviation', 'Azimuth'])
+        config = json.loads(editor.proto.columns)
+        for key, label in [('MD', 'MD (m)'), ('Deviation', 'Deviation (°)'), ('Azimuth', 'Azimuth (°)')]:
+            assert config[key]['label'] == label
+            assert config[key]['type_config']['format'] == '%.2f'
+            assert config[key]['alignment'] == 'center'
+        display = next(x for x in app.dataframe if 'DLS (deg/100 m)' in x.value.columns)
+        shown = display.value
+        expected = raw.assign(**{'DLS (deg/100 m)': raw['DLS (deg/100 m)'] * 0.3048})
+        pd.testing.assert_frame_equal(shown, expected)
+        columns = json.loads(display.proto.columns)
+        for key in raw.columns:
+            assert columns[key]['label'] == ('DLS (deg/100 ft)' if key == 'DLS (deg/100 m)' else key + ' (m)')
+            assert columns[key]['type_config']['format'] == ('%.3f' if key == 'DLS (deg/100 m)' else '%.2f')
+            assert columns[key]['alignment'] == 'center'
+        assert f"{shown.iloc[-1]['DLS (deg/100 m)']:.3f}" == ui_text
+        assert f'{canonical_dls / 100:.3f}' == word_text
+        assert next(x.value for x in app.metric if x.label == 'MD (m)') == '1000.00'
+        pd.testing.assert_frame_equal(app.session_state['_survey_result'], raw)
+        shown.loc[1, 'DLS (deg/100 m)'] = 999.
+        pd.testing.assert_frame_equal(app.session_state['_survey_result'], raw)
+        app.run()
+    restored = case.app(audit.round_trip(app.session_state.to_dict()))
+    pd.testing.assert_frame_equal(restored.session_state['well_geometry']['survey'], original)
+    pd.testing.assert_frame_equal(restored.session_state['_survey_result'], raw)
+
+
+def test_survey_display_retains_fractional_source_and_vertical_cards():
+    state = inputs()
+    state['well_geometry'] = {'version': 1, 'type': 'Directional',
+        'survey': survey([0., 1000.123456, 3000.654321], [0., 30.123456, 40.234567],
+                         [0., 220.123456, 230.234567])}
+    original = deepcopy(state)
+    refresh_well_derived(original)
+    case = audit.AuditRegressions(); app = case.app(state)
+    for phase in ('phase2_3', 'phase1', 'phase2_3'):
+        case.phase(app, phase)
+        pd.testing.assert_frame_equal(app.session_state['well_geometry']['survey'], original['well_geometry']['survey'])
+        pd.testing.assert_frame_equal(app.session_state['_survey_result'], original['_survey_result'])
+    assert original['_survey_result'].iloc[-1]['North'] < 0 and original['_survey_result'].iloc[-1]['East'] < 0
+    restored = audit.round_trip(app.session_state.to_dict())
+    pd.testing.assert_frame_equal(restored['well_geometry']['survey'], state['well_geometry']['survey'])
+    vertical = case.app(inputs(td=3000.123456));case.phase(vertical, 'phase2_3')
+    assert next(x.value for x in vertical.metric if x.label == 'MD (m)') == '3000.123'
+    assert vertical.number_input(key='_w_vertical_td').proto.format == '%.1f'
