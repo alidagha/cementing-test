@@ -1,4 +1,4 @@
-"""Process-fixed, opt-in CFW07E binding; no simulation, UI or persistent state.
+"""Process-fixed, default-enabled CFW07E binding; no simulation, UI or persistent state.
 
 Reads pinned sources and installed versions once. Owns only the two event-vertical
 kernel bindings. Normal module import serializes supported adapter startup.
@@ -66,7 +66,7 @@ def _initialize():
     existing = globals().get('_RECORD')
     if existing is not None:
         return _validate(existing)
-    flag = os.environ.get(FLAG, '0')
+    flag = os.environ.get(FLAG, '1')
     if flag not in ('0', '1'):
         raise ValueError(FLAG + ' must be 0 or 1')
     for name, digest in PINS.items():
@@ -151,7 +151,7 @@ def _initialize():
 
 
 def _validate(record):
-    if os.environ.get(FLAG, '0') != record.flag:
+    if os.environ.get(FLAG, '1') != record.flag:
         raise IntegrityFailure('Nonidentical runtime reinitialization refused')
     if any(a is not b for a,b in zip((record.engine._hb_q_pipe, record.engine._hb_q_slot), record.bound)):
         raise IntegrityFailure('Runtime binding drift')

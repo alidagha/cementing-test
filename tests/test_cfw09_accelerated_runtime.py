@@ -61,15 +61,17 @@ def test_exact_comparator_rejects_loss_and_unknown_types():
 def child(code, env=None):
     settings=dict(os.environ, PYTHONDONTWRITEBYTECODE='1', MPLCONFIGDIR=os.environ.get('MPLCONFIGDIR','/tmp/cfw09-mpl'))
     settings.update(env or {})
+    settings = {key: value for key, value in settings.items() if value is not None}
     return subprocess.run([sys.executable,'-B','-c',code],env=settings,capture_output=True,text=True,timeout=120)
 
 
-@pytest.mark.parametrize('flag', ['0','1'])
+@pytest.mark.parametrize('flag', ['0','1',None])
 def test_process_policy_and_pristine_bit_oracle(flag):
     r=child('''import sys,struct,json,concurrent.futures
 with concurrent.futures.ThreadPoolExecutor(4) as pool:
  records=list(pool.map(lambda _: __import__('cfw128_accelerator_bootstrap').current_runtime(),range(4)))
 b=__import__('cfw128_accelerator_bootstrap');r=b.current_runtime();assert all(x is r for x in records)
+assert r.mode == EXPECTED_MODE
 if r.mode=='OFF':assert 'numba' not in sys.modules and 'p2_kernels_cfw07e' not in sys.modules
 else:
  assert r.mode=='ON' and len(r.dispatchers)==4
@@ -95,7 +97,7 @@ try:b.current_runtime()
 except b.IntegrityFailure:pass
 else:raise AssertionError('engine drift accepted')
 r.engine._hb_q_pipe=old;assert b.current_runtime() is r
-print(r.fingerprint)''',{'CFW128_ACCELERATED_RUNTIME':flag})
+print(r.fingerprint)'''.replace('EXPECTED_MODE',repr('OFF' if flag=='0' else 'ON')),{'CFW128_ACCELERATED_RUNTIME':flag})
     assert r.returncode==0,r.stderr
     again=child('from cfw128_accelerator_bootstrap import current_runtime;print(current_runtime().fingerprint)',{'CFW128_ACCELERATED_RUNTIME':flag})
     assert again.returncode==0 and again.stdout==r.stdout
@@ -145,6 +147,9 @@ def test_native_capture(bug01_reviewed_report_base,job,tmp_path,monkeypatch):
     monkeypatch.setattr(a,'render_three_charts',chart)
     # Python3.12 public local-code monitoring: no global per-call hook overhead.
     runtime=boot.current_runtime();tool=sys.monitoring.PROFILER_ID
+    expected_mode = ('OFF' if os.environ.get(boot.FLAG, '1') == '0' else
+                     'FALLBACK' if os.environ.get('NUMBA_DISABLE_JIT', '0') == '1' else 'ON')
+    assert runtime.mode == expected_mode
     def returned(code,offset,value):
         if 'terms' in sys._getframe(1).f_locals:
             jit.append(code.co_name)
@@ -172,7 +177,12 @@ def test_native_capture(bug01_reviewed_report_base,job,tmp_path,monkeypatch):
             assert foreign.seal==a._prediction_seal(foreign)
         finally:
             saved.engine._hb_q_pipe,saved.engine._hb_q_slot=saved.bound
-            os.environ[boot.FLAG]=oldflag;boot._RECORD=saved
+            if oldflag is None:
+                os.environ.pop(boot.FLAG, None)
+            else:
+                os.environ[boot.FLAG]=oldflag
+            boot._RECORD=saved
+        assert os.environ.get(boot.FLAG) == oldflag and boot.current_runtime() is saved
         with pytest.raises(ValueError,match='stale App source/session'):
             a.validate_app_prediction(source,foreign,**scope)
     r=receipts[0];runtime=boot.current_runtime()
@@ -200,10 +210,15 @@ def test_native_capture(bug01_reviewed_report_base,job,tmp_path,monkeypatch):
 
 def test_fresh_process_native_pairs(tmp_path):
     snapshots={}
-    for mode,flag,disabled in [('OFF','0','0'),('ON','1','0'),('FALLBACK','1','1')]:
+    for mode,flag,disabled in [('OFF','0','0'),('ON',None,'0'),('FALLBACK','1','1')]:
         target=tmp_path/mode
         command=[sys.executable,'-B','-m','pytest','-q','-W','error','-p','no:cacheprovider',__file__,'-k','test_native_capture','--basetemp',str(target)]
-        result=subprocess.run(command,env=dict(os.environ,CFW128_ACCELERATED_RUNTIME=flag,NUMBA_DISABLE_JIT=disabled,PYTHONDONTWRITEBYTECODE='1'),capture_output=True,text=True,timeout=360)
+        settings=dict(os.environ,NUMBA_DISABLE_JIT=disabled,PYTHONDONTWRITEBYTECODE='1')
+        if flag is None:
+            settings.pop('CFW128_ACCELERATED_RUNTIME', None)
+        else:
+            settings['CFW128_ACCELERATED_RUNTIME']=flag
+        result=subprocess.run(command,env=settings,capture_output=True,text=True,timeout=360)
         (tmp_path/(mode+'-command.json')).write_text(json.dumps({'command':command,'cwd':str(Path.cwd()),'mode':mode,'flag':flag,'disable_jit':disabled,'exit_status':result.returncode}))
         (tmp_path/(mode+'-pytest.log')).write_text(result.stdout+result.stderr)
         assert result.returncode==0,result.stdout+result.stderr
