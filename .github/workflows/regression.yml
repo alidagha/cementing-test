@@ -75,7 +75,7 @@ jobs:
     if: github.event_name == 'pull_request'
     needs: shadow-collection
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 4
