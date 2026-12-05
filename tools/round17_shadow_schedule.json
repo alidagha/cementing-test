@@ -70,7 +70,8 @@
         "tests/test_uat_round8b_report.py",
         "tests/test_uat_round9a_catalog.py",
         "tests/test_uat_round9e_dynamic_solver.py",
-        "tests/test_round15_nested_geometry.py"
+        "tests/test_round15_nested_geometry.py",
+        "tests/test_cfw09_accelerated_runtime.py"
       ],
       "historical_pytest_phase_seconds": 3217.81,
       "mixed_run_projected_pytest_phase_seconds": 2589.9

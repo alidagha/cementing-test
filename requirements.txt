@@ -12,3 +12,5 @@ python-docx==1.2.0
 Jinja2==3.1.6
 matplotlib==3.10.8
 scipy==1.14.1
+numba==0.61.2
+llvmlite==0.44.0

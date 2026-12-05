@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ('tools/round17_shadow.py', 'tools/round17_shadow_plugin.py', 'tools/round17_shadow_schedule.json')
 SHARDS = ('A', 'B', 'C', 'D')
-SCHEDULE_SHA = '48c08da951c3ce5d26533bf8828346e827432321e26305ca57e9b525e8cf57c2'
+SCHEDULE_SHA = '6810b4fc34c441bfb855e5ab5a5ed5c9ed7f6c8e670e271404a8b58553b0b060'
 # Archived certified reference: diagnostic only, never a fixed current-source admission pin.
 ARCHIVED_BASELINE = {'head': '56afa9efbd52eb89b72f232cad092991decca4ff', 'run_id': '40665991772', 'attempt': '1', 'root_identity_sha256': '4639129d9f11427fea3bfefdedf28590412511e75ddd97a9d38e3413af2f512b', 'protected_source_sha256': '0bf884932475e9704d568dfef07a0e9ec33eb5ecbe1ffe180346e013ac028432', 'phase_counts_sha256': '7667b21d251e30e9da25c9d1faebe157ff2ad1a88c7d123bedc3b340cdd78179', 'roots_diagnostic': 4816, 'call_reports_diagnostic': 6110}
 PACKAGES = ('pytest', 'streamlit', 'pandas', 'numpy', 'pyarrow', 'docxtpl', 'python-docx', 'Jinja2', 'matplotlib')
