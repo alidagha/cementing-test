@@ -3029,13 +3029,13 @@ def test_cfw128_b2a_requirements_historical_consumers_reject_mutations(consumer,
     from test_uat_round8b_report import test_template_dependency_and_protected_sources_identical as chart
     fn={'ct':ct,'chart':chart}[consumer];fn()
     path=Path('requirements.txt').resolve();source=path.read_bytes();line=b'scipy==1.14.1\n'
-    if fault=='missing':changed=source[:-len(line)]
+    if fault=='missing':changed=source.replace(line,b'',1)
     elif fault=='changed_scipy':changed=source.replace(line,b'scipy==1.14.2\n')
     elif fault=='duplicate':changed=source+line
-    elif fault=='inserted':changed=line+source[:-len(line)]
+    elif fault=='inserted':changed=line+source.replace(line,b'',1)
     elif fault=='numpy':changed=source.replace(b'numpy==2.1.3',b'numpy==2.2.0')
     elif fault=='existing':changed=source.replace(b'pandas==2.2.3',b'pandas==2.2.4')
-    else:changed=source[:-len(line)]+b'new_dependency==1.0\n'+line
+    else:changed=source.replace(line,b'new_dependency==1.0\n'+line,1)
     assert changed!=source
     original=Path.read_bytes
     monkeypatch.setattr(Path,'read_bytes',lambda f:changed if f.resolve()==path else original(f))
@@ -3097,9 +3097,9 @@ def test_cfw128_b2a_runtime_pins_and_production_import_isolation():
     import numpy,scipy
     assert sys.version_info[:3]==(3,12,16)
     assert numpy.__version__=='2.1.3' and scipy.__version__=='1.14.1'
-    raw=Path('requirements.txt').read_bytes();assert raw.endswith(b'scipy==1.14.1\n') and raw.count(b'scipy==1.14.1\n')==1
+    raw=Path('requirements.txt').read_bytes();runtime=b'numba==0.61.2\nllvmlite==0.44.0\n';assert raw.endswith(runtime) and raw.count(b'scipy==1.14.1\n')==1
     original=subprocess.check_output(['git','show','4c92e4c9b4eab32d2525a356c4e74272fb9171aa:requirements.txt'])
-    assert raw==original+b'scipy==1.14.1\n'
+    assert raw==original+b'scipy==1.14.1\n'+runtime
     for f in Path('.').glob('*.py'):
         imports={n.module for n in ast.walk(ast.parse(f.read_text())) if isinstance(n,ast.ImportFrom)}
         imports|={a.name for n in ast.walk(ast.parse(f.read_text())) if isinstance(n,ast.Import) for a in n.names}
@@ -6063,9 +6063,25 @@ def gate3_original_numeric_font_source(source):
     return text.replace(stage, '    return render_three_charts(spec)\n', 1).encode()
 
 
+CFW09_PARENT_ADAPTER_SHA = '10fe27fc3e8dbf9207a449c9704e6faf5f5578e4c10aae47d70a47b3c92f84a4'
+CFW09_ADAPTER_PAIRS = ((b'from fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts\n\nVERTICAL_SHA256=', b'from fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts\n\nfrom cfw128_accelerator_bootstrap import current_runtime\n\nVERTICAL_SHA256='), (b'    return fingerprint([APP_PREDICTION, expected_app_source_sha, session_scope, _positional_source(state)])\n', b"    runtime = current_runtime()\n    payload = [APP_PREDICTION, expected_app_source_sha, session_scope, _positional_source(state)]\n    if runtime.mode != 'OFF':\n        payload.append(runtime.fingerprint)\n    return fingerprint(payload)\n"), (b'def run_app_prediction(state, *, expected_app_source_sha, session_scope):\n', b"def _notify_runtime(session_scope):\n    runtime = current_runtime()\n    if runtime.mode != 'FALLBACK':\n        return\n    import streamlit as st\n    from streamlit.runtime.scriptrunner import get_script_run_ctx\n    context = get_script_run_ctx(suppress_warning=True)\n    if context is None:\n        return\n    if context.session_id != session_scope:\n        raise ValueError('Live runtime notice requires the current session scope')\n    key = '_cfw09_runtime_notice'\n    token = (session_scope, runtime.fingerprint)\n    if st.session_state.get(key) != token:\n        st.warning('CFW128 acceleration is unavailable; using the pristine engine. ' + runtime.diagnostic)\n        st.session_state[key] = token\n\n\ndef run_app_prediction(state, *, expected_app_source_sha, session_scope):\n    _notify_runtime(session_scope)\n"))
+
+
+def cfw09_original_adapter_source(source, required=False):
+    import hashlib
+    active = any(after in source for before, after in CFW09_ADAPTER_PAIRS)
+    if not active and not required:
+        return source
+    for before, after in reversed(CFW09_ADAPTER_PAIRS):
+        assert source.count(after) == 1
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == CFW09_PARENT_ADAPTER_SHA
+    return source
+
+
 def gate3_assert_numeric_imports(path):
     import ast
-    tree=ast.parse(gate3_original_numeric_font_source(path.read_text().encode()))
+    tree=ast.parse(gate3_original_numeric_font_source(cfw09_original_adapter_source(path.read_text().encode(), required=True)))
     expected={'DOC58_SI_CANDIDATE_03_TF2R_ER03':'vertical','DOC58_G2D1_DIR_SCRATCH_01_ER03':'directional',
         'cfw128_er03_event_aligned_vertical':'event_vertical','cfw128_er03_event_aligned_directional':'event_directional'}
     actual=[(a.name,a.asname) for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names]
@@ -6561,6 +6577,19 @@ def gate4b_assert_sources_and_firewall():
             gate4b_remove_vertical_cache_additions(after)
         assert ast.dump(before)==ast.dump(after)
     permitted={'cfw128_er03_numeric_adapter.py':set(pins),'cfw128_er03_event_aligned_directional.py':{'cfw128_er03_event_aligned_vertical.py'}}
+    # OD-CFW-04: only the new bootstrap may bind these two verified event roles.
+    bootstrap = Path('cfw128_accelerator_bootstrap.py')
+    if bootstrap.is_file():
+        tree = ast.parse(bootstrap.read_text())
+        setup = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == '_initialize')
+        expected = [('cfw128_er03_event_aligned_vertical', 'engine'),
+                    ('cfw128_er03_event_aligned_directional', 'directional')]
+        engine_imports = [n for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom))
+                          and ((isinstance(n, ast.Import) and any(a.name + '.py' in pins for a in n.names))
+                               or (isinstance(n, ast.ImportFrom) and n.module + '.py' in pins))]
+        assert len(engine_imports) == 2 and all(n in setup.body for n in engine_imports)
+        assert [(a.name, a.asname) for n in engine_imports for a in n.names] == expected
+        permitted[bootstrap.name] = set(pins)
     for path in Path('.').glob('*.py'):
         tree=ast.parse(path.read_text());imports={a.name for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names}
         imports.update(n.module for n in ast.walk(tree) if isinstance(n,ast.ImportFrom))
@@ -10139,7 +10168,7 @@ def test_arial_numeric_presentation_import_inverse_negatives(fault, tmp_path):
     import subprocess
     from pathlib import Path
     source = Path('cfw128_er03_numeric_adapter.py').read_bytes()
-    original = gate3_original_numeric_font_source(source)
+    original = gate3_original_numeric_font_source(cfw09_original_adapter_source(source, required=True))
     assert original == subprocess.check_output(['git', 'show', 'da0b60bc0e79d967144bd676db59fc71ac08e9c0:cfw128_er03_numeric_adapter.py'])
     stage = b'    from chart_fonts import apply_arial\n'
     bad = {

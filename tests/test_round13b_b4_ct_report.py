@@ -713,7 +713,11 @@ def test_ct_report_uses_selected_catalog_tank_without_changing_formulation(valid
 
 
 def b2a_original_requirements(source):
-    """Reverse only the one exact Owner-authorized B2a appended SciPy line."""
+    """Reverse the exact CFW09 runtime suffix, then the original B2a SciPy line."""
+    runtime = b"numba==0.61.2\nllvmlite==0.44.0\n"
+    assert source.endswith(runtime)
+    assert source.count(b"numba==0.61.2\n") == source.count(b"llvmlite==0.44.0\n") == 1
+    source = source[:-len(runtime)]
     added = b"scipy==1.14.1\n"
     assert source.endswith(added) and source.count(added) == 1
     return source[:-len(added)]

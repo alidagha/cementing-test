@@ -30,6 +30,8 @@ from rheology import RPM_ORDER, RHEOLOGY_DATASETS, _gel
 from well_profile import tvd_at_md
 from fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts
 
+from cfw128_accelerator_bootstrap import current_runtime
+
 VERTICAL_SHA256='79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f'
 DIRECTIONAL_SHA256='2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61'
 EVENT_SHA256=('0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993', 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f')
@@ -286,7 +288,11 @@ def app_prediction_signature(state, *, expected_app_source_sha, session_scope):
         raise ValueError('Live App session required for CFW128 Design/Prediction.')
     if type(expected_app_source_sha) is not str or expected_app_source_sha != current_app_build_identity():
         raise ValueError('Current CFW128 App build identity required.')
-    return fingerprint([APP_PREDICTION, expected_app_source_sha, session_scope, _positional_source(state)])
+    runtime = current_runtime()
+    payload = [APP_PREDICTION, expected_app_source_sha, session_scope, _positional_source(state)]
+    if runtime.mode != 'OFF':
+        payload.append(runtime.fingerprint)
+    return fingerprint(payload)
 
 
 def prepare_app_prediction(state, *, expected_app_source_sha, session_scope):
@@ -308,7 +314,26 @@ def _prediction_seal(receipt):
     return hmac.digest(_PREDICTION_KEY, token.encode(), 'sha256').hex()
 
 
+def _notify_runtime(session_scope):
+    runtime = current_runtime()
+    if runtime.mode != 'FALLBACK':
+        return
+    import streamlit as st
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    context = get_script_run_ctx(suppress_warning=True)
+    if context is None:
+        return
+    if context.session_id != session_scope:
+        raise ValueError('Live runtime notice requires the current session scope')
+    key = '_cfw09_runtime_notice'
+    token = (session_scope, runtime.fingerprint)
+    if st.session_state.get(key) != token:
+        st.warning('CFW128 acceleration is unavailable; using the pristine engine. ' + runtime.diagnostic)
+        st.session_state[key] = token
+
+
 def run_app_prediction(state, *, expected_app_source_sha, session_scope):
+    _notify_runtime(session_scope)
     signature, boundary, engine = prepare_app_prediction(
         state, expected_app_source_sha=expected_app_source_sha, session_scope=session_scope)
     sources = (vertical.__file__, directional.__file__,
