@@ -340,6 +340,7 @@ def _postprocess_centralizer(doc, prepared):
 
 PUMPING_CHART_ANCHOR = "Pumping simulation charts: Not provided."
 PUMPING_NOT_APPLICABLE = "Pumping simulation charts: Not applicable."
+PUMPING_NOT_INCLUDED = "Pumping simulation charts: Not included."
 
 
 def _content_width(doc, paragraph):
@@ -535,6 +536,13 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
             raise ValueError("A prepared Round 8A chart model is required.")
     pumping_anchor = None
     if pumping_report is not None:
+        if 'omitted' in pumping_report and (
+                pumping_report.get('omitted') is not True or pumping_report.get('applicable') is not False
+                or pumping_report.get('message') != PUMPING_NOT_INCLUDED
+                or pumping_report.get('figure') is not None or pumping_report.get('result') is not None
+                or pumping_report.get('inputs') is not None or pumping_report.get('prediction')
+                or 'prediction_description' in pumping_report or 'end_state' in pumping_report):
+            raise ValueError('Invalid omitted pumping simulation report.')
         matches = [p for p in paragraphs if p.text == PUMPING_CHART_ANCHOR]
         if len(matches) != 1 or matches[0]._p.getparent() is not doc._element.body:
             raise ValueError(f"Word report requires exactly one anchor: {PUMPING_CHART_ANCHOR}")
@@ -646,7 +654,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
         for text in texts:
             text.text = ""
         if not pumping_report["applicable"]:
-            texts[0].text = PUMPING_NOT_APPLICABLE
+            texts[0].text = PUMPING_NOT_INCLUDED if pumping_report.get('omitted') else PUMPING_NOT_APPLICABLE
         else:
             output = BytesIO()
             pumping_report["figure"].savefig(output, format="png", dpi=200, facecolor="white")

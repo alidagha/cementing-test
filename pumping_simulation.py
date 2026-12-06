@@ -26,6 +26,24 @@ _PREDICTION_SOURCE_KEYS = (
     'lab_qc_params', 'lab_grid_dfs', 'lab_source_signatures', 'standalone_spacer_config',
 )
 
+SIMULATION_PREFERENCE = '_include_cfw128_simulation'
+SIMULATION_OMITTED = 'Pumping simulation charts: Not included.'
+
+
+def include_simulation(state):
+    """Private export preference; detached callers preserve the default lane."""
+    selected = state.get(SIMULATION_PREFERENCE, True)
+    if type(selected) is not bool:
+        raise ValueError('Simulation export preference must be ON or OFF.')
+    return selected
+
+
+def _omitted_simulation(state):
+    return {'applicable': False, 'omitted': True, 'message': SIMULATION_OMITTED,
+            'inputs': None, 'warnings': [], 'source_signature': fingerprint([
+                'PUMPING_EXPORT_OMITTED_V1',
+                {key: state[key] for key in _PREDICTION_SOURCE_KEYS if key in state}])}
+
 
 def _prediction_enabled(state):
     # Live App default with an explicit internal rollback.
@@ -101,7 +119,15 @@ def _prediction_description(assessment):
 
 def validate_pumping_report(state, report):
     """Verify result lineage before the current Phase X transaction publishes."""
-    if not report.get('applicable'):
+    applicable = (chart_model.chart_job_kind(state.get('job_type')) is not None
+                  and centralizer_applicable(state.get('job_type')))
+    if applicable and not include_simulation(state):
+        if report != {**_omitted_simulation(state), 'figure': None, 'result': None}:
+            raise ValueError('Omitted simulation differs from the current export selection/source.')
+        return
+    if report.get('omitted') or report.get('applicable') is not applicable:
+        raise ValueError('Pumping report does not match the current export selection/job.')
+    if not applicable:
         return
     if bool(report.get('prediction')) != _prediction_enabled(state):
         raise ValueError('Pumping engine selection changed during the Word build.')
@@ -202,6 +228,8 @@ def prepare_pumping_simulation(state):
         message = (SHALLOW_CASING_NOT_APPLICABLE if state.get("job_type") in SHALLOW_CASING_JOBS
                    else "Not applicable (Plug/Squeeze).")
         return {"applicable": False, "message": message, "inputs": None, "warnings": []}
+    if not include_simulation(state):
+        return _omitted_simulation(state)
     if _prediction_enabled(state):
         return _prepare_prediction(state)
     mud = _mud_rheology(state)
@@ -294,6 +322,8 @@ def source_signature(state):
     job = state.get("job_type")
     if chart_model.chart_job_kind(job) is None or not centralizer_applicable(job):
         return fingerprint({"job": job})
+    if not include_simulation(state):
+        return _omitted_simulation(state)['source_signature']
     if _prediction_enabled(state):
         from cfw128_er03_numeric_adapter import app_prediction_signature
         source, scope = _prediction_request(state)
