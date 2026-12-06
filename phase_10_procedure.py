@@ -6,6 +6,8 @@ import hashlib
 import math
 import os
 import re
+import sys
+import time
 from collections import deque
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
@@ -2051,6 +2053,38 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
                     widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)
 
 
+def _export_simulation_stage(state):
+    if (pumping_simulation.chart_model.chart_job_kind(state.get('job_type')) is None
+            or not centralizer_applicable(state.get('job_type'))):
+        return 'Simulation not applicable'
+    if not pumping_simulation.include_simulation(state):
+        return 'Simulation omitted'
+    if not pumping_simulation._prediction_enabled(state):
+        return 'Running simulation (legacy)'
+    # Admission already established this process's runtime. Never bootstrap for UI.
+    runtime_module = sys.modules.get('cfw128_accelerator_bootstrap')
+    if runtime_module is None:
+        return 'Running CFW128 simulation'
+    runtime = runtime_module.current_runtime()
+    label = {'ON': 'Accelerated', 'OFF': 'Original', 'FALLBACK': 'Fallback'}[runtime.mode]
+    return 'Running CFW128 simulation — Runtime: ' + label
+
+
+def _export_build_summary(signature):
+    summary = st.session_state.get('_export_ui_summary')
+    if (summary is None or signature is None
+            or st.session_state.get('_compiled_doc_signature') != signature
+            or '_compiled_doc_bytes' not in st.session_state
+            or summary['signature'] != signature
+            or summary['bytes'] != len(st.session_state['_compiled_doc_bytes'])):
+        st.session_state.pop('_export_ui_summary', None)
+        return
+    st.success(summary['message'])
+    seconds = int(summary['seconds'])
+    st.caption(f"Build time: {seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d} | "
+               f"File size: {summary['bytes'] / 1_000_000:.2f} MB ({summary['bytes']:,} bytes)")
+
+
 def _commit_simulation_selection():
     selected = st.session_state['_include_simulation_widget']
     if selected != pumping_simulation.include_simulation(st.session_state):
@@ -2275,11 +2309,19 @@ def render():
             if st.button("Build Word Document", type="primary",
                          disabled=master_context is None or bool(_unresolved)):
                 invalidate_document(st.session_state)
+                st.session_state.pop('_export_ui_summary', None)
+                started = time.monotonic()
+                stage = 'Preparing export'
+                stage_view = st.empty()
                 pumping = None
                 try:
-                    with st.spinner("Preparing the engineering report…"):
+                    with st.spinner("Generating Word document…", show_time=True):
+                        stage = _export_simulation_stage(st.session_state)
+                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
                         pumping = pumping_simulation.run_pumping_simulation(st.session_state)
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)
+                        stage = 'Rendering Word document'
+                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
                         schematic = prepare_schematic(st.session_state)
                         # BUG-28: render from the cached template bytes instead
                         # of re-reading the 650 KB file on every Build.
@@ -2299,6 +2341,8 @@ def render():
                                                               schematic_report=schematic,
                                                               section_vi_programs={key: master_context[key]
                                                                   for key in ("has_preflush", "has_spacer")})
+                        stage = 'Final validation'
+                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)
                         if (
                                 pumping_simulation.source_signature(st.session_state)
@@ -2307,14 +2351,20 @@ def render():
                         st.session_state["_compiled_doc_bytes"] = final_bytes
                         st.session_state["_compiled_doc_filename"] = filename
                         st.session_state["_compiled_doc_signature"] = current_doc_signature
-                        st.success("✓ Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")
-                                   else "✓ Document generated.")
+                        st.session_state['_export_ui_summary'] = {
+                            'signature': current_doc_signature, 'seconds': time.monotonic() - started,
+                            'bytes': len(final_bytes), 'message':
+                            "✓ Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")
+                            else "✓ Document generated."}
+                        stage_view.empty()
                 except Exception as e:
-                    st.error(f"✕ Template rendering error: {e}")
+                    stage_view.empty()
+                    st.error(f"✕ Template rendering error: {e} (Stage: {stage})")
                 finally:
                     if pumping is not None and pumping.get("figure") is not None:
                         pumping_simulation.fcm.plt.close(pumping["figure"])
 
+        _export_build_summary(current_doc_signature)
         with col_down:
             if "_compiled_doc_bytes" in st.session_state:
                 st.download_button(

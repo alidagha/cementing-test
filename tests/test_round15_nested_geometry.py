@@ -9829,6 +9829,85 @@ def stage3_reviewed_app(base, job, *, directional=False, geometry=None):
     return case, app
 
 
+def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewed_report_base, monkeypatch, tmp_path):
+    import json, os
+    from zipfile import ZipFile
+    from io import BytesIO
+    import phase_10_procedure as word
+    import cfw128_er03_numeric_adapter as numeric
+    from streamlit.delta_generator import DeltaGenerator
+    from project_state import is_project_key
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case.phase(app, 'phase10')
+    stages = []
+    in_solver = []
+    real_info = DeltaGenerator.info
+    def observe_info(self, body, *args, **kwargs):
+        if str(body).startswith('Current stage:'):
+            assert not in_solver
+            stages.append(body)
+        return real_info(self, body, *args, **kwargs)
+    monkeypatch.setattr(DeltaGenerator, 'info', observe_info)
+    real_solver = numeric.event_vertical.simulate
+    solves = []
+    def solve(*args, **kwargs):
+        solves.append(True); in_solver.append(True)
+        try:
+            return real_solver(*args, **kwargs)
+        finally:
+            in_solver.clear()
+    monkeypatch.setattr(numeric.event_vertical, 'simulate', solve)
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
+    case.healthy(app); assert not app.error
+    assert len(solves) == 1
+    summary = app.session_state['_export_ui_summary']
+    assert summary['bytes'] == len(app.session_state['_compiled_doc_bytes'])
+    assert summary['seconds'] >= 0 and summary['signature'] == app.session_state['_compiled_doc_signature']
+    import cfw128_accelerator_bootstrap as runtime
+    expected_mode = ('FALLBACK' if os.environ.get('NUMBA_DISABLE_JIT') == '1' else
+                     'OFF' if os.environ.get('CFW128_ACCELERATED_RUNTIME') == '0' else 'ON')
+    assert runtime.current_runtime().mode == expected_mode
+    expected_label = {'ON':'Accelerated','OFF':'Original','FALLBACK':'Fallback'}[expected_mode]
+    assert len(stages) == 3 and ('Runtime: ' + expected_label) in stages[0]
+    assert 'Rendering Word document' in stages[1] and 'Final validation' in stages[2]
+    (tmp_path/'on.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
+    app.run(); case.healthy(app)
+    assert app.session_state['_export_ui_summary'] == summary
+    assert any('Build time:' in c.value for c in app.caption)
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    assert '_export_ui_summary' not in app.session_state
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
+    case.healthy(app); assert not app.error and len(solves) == 1
+    assert 'Simulation omitted' in stages[3]
+    (tmp_path/'off.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
+    monkeypatch.setattr(word, 'postprocess_well_report', lambda *a, **k: (_ for _ in ()).throw(ValueError('EXR02 deliberate failure')))
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
+    case.healthy(app)
+    assert any('EXR02 deliberate failure' in e.value and 'Rendering Word document' in e.value for e in app.error)
+    assert '_compiled_doc_bytes' not in app.session_state and '_export_ui_summary' not in app.session_state
+    assert not is_project_key('_export_ui_summary')
+    import test_audit_regressions as audit
+    import project_io
+    saved = {k:audit.namespace['serialize_item'](v) for k,v in app.session_state.to_dict().items() if is_project_key(k)}
+    saved['_export_ui_summary'] = summary
+    restored = project_io.decode_project(json.dumps(saved).encode(), audit.namespace['deserialize_item'])
+    assert '_export_ui_summary' not in restored
+    (tmp_path/'observations.json').write_text(json.dumps({'stages':stages,'summary':summary,'solver_runs':len(solves)}))
+
+
+@pytest.mark.parametrize('mode', ['OFF', 'FALLBACK'])
+def test_exr02_runtime_labels_in_fresh_native_builds(mode, tmp_path):
+    import os, sys, subprocess
+    env = dict(os.environ, CFW128_ACCELERATED_RUNTIME='0' if mode=='OFF' else '1',
+               NUMBA_DISABLE_JIT='1' if mode=='FALLBACK' else '0', PYTHONDONTWRITEBYTECODE='1')
+    cmd = [sys.executable,'-B','-m','pytest','-q','-W','error','-p','no:cacheprovider',
+           __file__+'::test_exr02_real_build_stages_summary_failure_and_private_state',
+           '--basetemp',str(tmp_path/'native')]
+    result = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=180)
+    (tmp_path/'native.log').write_text(result.stdout+result.stderr)
+    assert result.returncode==0,result.stdout+result.stderr
+
+
 def test_optional_simulation_project_replacement_and_browser_fixture(bug01_reviewed_report_base, tmp_path):
     import json
     import test_audit_regressions as audit
