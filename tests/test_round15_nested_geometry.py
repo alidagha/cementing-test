@@ -9861,6 +9861,10 @@ def test_optional_simulation_native_word_and_session_lifecycle(bug01_reviewed_re
     import pumping_simulation as pumping
     import phase_10_procedure as word
     import cfw128_er03_numeric_adapter as numeric
+    import cfw128_preflight as preflight
+    import cfw128_accelerator_bootstrap as runtime
+    import cfw128_hb03t_frozen as hb
+    import cfw128_c2e8_post_pull_review as placement
     import project_io
     monkeypatch.delenv('CFW128_DESIGN_PREDICTION', raising=False)
     case, app = stage3_reviewed_app(bug01_reviewed_report_base, job, directional=job == 'LNR 5"')
@@ -9873,18 +9877,37 @@ def test_optional_simulation_native_word_and_session_lifecycle(bug01_reviewed_re
         launches.append(True)
         return real(*args, **kwargs)
     monkeypatch.setattr(numeric, 'run_app_prediction', observe)
+    solver_launches = []
+    engine = numeric.event_directional if job == 'LNR 5"' else numeric.event_vertical
+    solve = engine.simulate
+    def observe_solver(*args, **kwargs):
+        solver_launches.append(True)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(engine, 'simulate', observe_solver)
     start = time.monotonic()
     next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
     on_seconds = time.monotonic() - start
     case.healthy(app); assert not app.error, [e.value for e in app.error]
     on = app.session_state['_compiled_doc_bytes']
-    assert len(launches) == 1
+    assert len(launches) == len(solver_launches) == 1
     assert any(p._p.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]') for p in Document(BytesIO(on)).paragraphs)
+    off_accesses = []
+    guarded_boundaries = []
+    def forbidden_off_access(boundary):
+        def fail(*args, **kwargs):
+            off_accesses.append(boundary)
+            pytest.fail('OFF entered simulation: ' + boundary)
+        return fail
     for module, name in ((pumping,'_prediction_enabled'),(pumping,'_prediction_request'),
                          (pumping,'_prepare_prediction'),(pumping,'_run_prediction'),
                          (numeric,'current_runtime'),(numeric,'run_app_prediction'),
-                         (numeric,'render_app_prediction'),(pumping.fcm,'build_three_charts')):
-        monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail('OFF entered simulation'))
+                         (numeric,'render_app_prediction'),(pumping.fcm,'build_three_charts'),
+                         (numeric,'capture_design_inputs'),(preflight,'preflight_project'),
+                         (runtime,'current_runtime'),(hb,'fit_full_hb'),
+                         (placement,'assess_native_end_state'),(engine,'simulate')):
+        boundary = module.__name__ + '.' + name
+        guarded_boundaries.append(boundary)
+        monkeypatch.setattr(module, name, forbidden_off_access(boundary))
     app.toggle(key='_include_simulation_widget').set_value(False).run()
     case.healthy(app); assert '_compiled_doc_bytes' not in app.session_state
     assert app.session_state[pumping.SIMULATION_PREFERENCE] is False
@@ -9924,8 +9947,11 @@ def test_optional_simulation_native_word_and_session_lifecycle(bug01_reviewed_re
         return result
     (tmp_path/'on.docx').write_bytes(on); (tmp_path/'off.docx').write_bytes(off)
     assert body(on) == body(off)
-    assert off_seconds < on_seconds, (on_seconds, off_seconds)
-    (tmp_path/'timings.json').write_text(json.dumps({'job':job,'on_seconds':on_seconds,'off_seconds':off_seconds,'prediction_runs':len(launches)}))
+    assert len(launches) == len(solver_launches) == 1 and off_accesses == []
+    (tmp_path/'timings.json').write_text(json.dumps({'job':job,'on_seconds':on_seconds,'off_seconds':off_seconds,
+        'prediction_runs':len(launches),'native_solver_runs':len(solver_launches),
+        'off_hydraulic_accesses':off_accesses,'guarded_off_boundaries':guarded_boundaries,
+        'timing_units':'seconds','timing_is_diagnostic_only':True}))
     # Export preference is not part of project schema, nor admitted from uploads.
     from project_state import is_project_key
     assert not is_project_key(pumping.SIMULATION_PREFERENCE)

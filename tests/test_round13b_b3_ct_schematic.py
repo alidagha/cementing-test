@@ -641,7 +641,106 @@ DIRECTIONAL_DISPLAY_REFERENCE = '6e1b0710e70b9d95b638dfd44e426a73f9a82da591a9633
 DIRECTIONAL_DISPLAY_PAIRS = ((b'column_config={c: st.column_config.NumberColumn(c, alignment="center") for c in SURVEY_COLUMNS})', b'column_config={c: st.column_config.NumberColumn(\n                                   "MD (m)" if c == "MD" else c + " (\xc2\xb0)",\n                                   format="%.2f", alignment="center") for c in SURVEY_COLUMNS})'), (b'col.metric(label, "\xe2\x80\x94" if value is None else f"{value:.3f}")', b'col.metric(label, "\xe2\x80\x94" if value is None else (f"{value:.2f}" if geometry.get("type") == "Directional" else f"{value:.3f}"))'), (b'        st.dataframe(st.session_state["_survey_result"], hide_index=True,\n                     column_config={column: st.column_config.Column(alignment="center")\n                                    for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})', b'        raw = st.session_state["_survey_result"]\n        display = raw.assign(**{"DLS (deg/100 m)": raw["DLS (deg/100 m)"] * 0.3048})\n        st.dataframe(display, hide_index=True,\n                     column_config={column: st.column_config.NumberColumn(\n                         "DLS (deg/100 ft)" if column == "DLS (deg/100 m)" else column + " (m)",\n                         format="%.3f" if column == "DLS (deg/100 m)" else "%.2f", alignment="center")\n                         for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})'))
 
 
+OPTIONAL_PHASE_X_PARENT = '0f73c7c9db6b332d0e11f84fd1fb2a18045a421d'
+OPTIONAL_PHASE_X_PARENT_SHA256 = 'cc75fe37bf9183ba449e04befbbb7838cf3941b1196b960af2d5c285bf3d53d1'
+OPTIONAL_PHASE_X_PAIRS = ((b'                    widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)\n\n\ndef render():\n    st.header("Phase X: Procedure & Export")\n    if st.session_state.get("job_type") == materials_db.CT_JOB:\n        from project_state import require_ct_report_implementation\n        try:\n', b'                    widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)\n\n\ndef _commit_simulation_selection():\n    selected = st.session_state[\'_include_simulation_widget\']\n    if selected != pumping_simulation.include_simulation(st.session_state):\n        st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = selected\n        invalidate_document(st.session_state)\n\n\ndef render():\n    st.header("Phase X: Procedure & Export")\n    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get(\'job_type\')) is not None\n            and centralizer_applicable(st.session_state.get(\'job_type\'))):\n        st.session_state[\'_include_simulation_widget\'] = pumping_simulation.include_simulation(st.session_state)\n        selected = st.toggle(\'Include CFW128 simulation\', key=\'_include_simulation_widget\',\n                             on_change=_commit_simulation_selection)\n        st.caption(\'The Word document will include the three simulation charts.\' if selected else\n                   \'The Word document will be generated without simulation charts.\')\n    if st.session_state.get("job_type") == materials_db.CT_JOB:\n        from project_state import require_ct_report_implementation\n        try:\n'), (b'                                                              section_vi_programs={key: master_context[key]\n                                                                  for key in ("has_preflush", "has_spacer")})\n                        pumping_simulation.validate_pumping_report(st.session_state, pumping)\n                        if pumping.get("prediction") and (\n                                pumping_simulation.source_signature(st.session_state)\n                                != master_context["pumping_simulation_source"]):\n                            raise ValueError("CFW128 App source changed during the Word build.")\n                        st.session_state["_compiled_doc_bytes"] = final_bytes\n                        st.session_state["_compiled_doc_filename"] = filename\n                        st.session_state["_compiled_doc_signature"] = current_doc_signature\n', b'                                                              section_vi_programs={key: master_context[key]\n                                                                  for key in ("has_preflush", "has_spacer")})\n                        pumping_simulation.validate_pumping_report(st.session_state, pumping)\n                        if (\n                                pumping_simulation.source_signature(st.session_state)\n                                != master_context["pumping_simulation_source"]):\n                            raise ValueError("Pumping export selection/source changed during the Word build.")\n                        st.session_state["_compiled_doc_bytes"] = final_bytes\n                        st.session_state["_compiled_doc_filename"] = filename\n                        st.session_state["_compiled_doc_signature"] = current_doc_signature\n'))
+
+
+def before_optional_simulation(source, filename, *, require_current=False):
+    """Reverse only the complete approved feature; older inputs keep their path."""
+    if filename != 'phase_10_procedure.py':
+        return source
+    present = any(after in source for before, after in OPTIONAL_PHASE_X_PAIRS)
+    if not require_current and not present:
+        return source
+    for before, after in reversed(OPTIONAL_PHASE_X_PAIRS):
+        assert source.count(after) == 1
+        source = source.replace(after, before, 1)
+    assert hashlib.sha256(source).hexdigest() == OPTIONAL_PHASE_X_PARENT_SHA256
+    return source
+
+
+def optional_current_source(filename):
+    """Live-source entry: a missing/reverted feature is never historical input."""
+    return before_optional_simulation(Path(filename).read_bytes(), filename, require_current=True)
+
+
+def test_optional_phase_x_projection_fixed_parent_and_historical_inputs():
+    filename = 'phase_10_procedure.py'
+    source = Path(filename).read_bytes()
+    feature = subprocess.check_output(['git', 'show', '2edcffd2dfccfa8443f5db0fb9d88b96d122c702:' + filename])
+    parent = subprocess.check_output(['git', 'show', OPTIONAL_PHASE_X_PARENT + ':' + filename])
+    assert source == feature
+    assert hashlib.sha256(parent).hexdigest() == OPTIONAL_PHASE_X_PARENT_SHA256
+    assert optional_current_source(filename) == before_optional_simulation(source, filename, require_current=True) == parent
+    for historic in (parent, subprocess.check_output(['git', 'show', B10_PARENT + ':' + filename])):
+        assert before_optional_simulation(historic, filename) == historic
+        with pytest.raises(AssertionError):
+            before_optional_simulation(historic, filename, require_current=True)
+    # Older positives remain valid, and an older typography mutation still fails
+    # after the feature projection rather than failing on unprojected new bytes.
+    assert_b10_exact(parent, filename)
+    before, after = B10_DISCLOSURE_PAIRS[filename][0]
+    bad = parent.replace(after, before, 1)
+    assert bad != parent
+    with pytest.raises(AssertionError):
+        assert_b10_exact(bad, filename)
+
+
+@pytest.mark.parametrize('fault', [
+    'callback', 'label', 'key', 'on_change', 'default', 'caption_on', 'caption_off',
+    'guard', 'error', 'missing', 'partial', 'duplicate', 'relocated', 'reverted',
+    'extra', 'unrelated',
+])
+def test_optional_phase_x_strict_current_projection_rejects_mutations(fault, monkeypatch):
+    filename = 'phase_10_procedure.py'
+    path = Path(filename).resolve()
+    source = path.read_bytes()
+    # Establish the complete positive first, including its original fixed pin.
+    test_b10_exact_inverse_preserves_fixed_main(filename)
+    parent = before_optional_simulation(source, filename, require_current=True)
+    first_before, first_after = OPTIONAL_PHASE_X_PAIRS[0]
+    changes = {
+        'callback': (b'def _commit_simulation_selection():', b'def _wrong_callback():'),
+        'label': (b'Include CFW128 simulation', b'Include wrong simulation'),
+        'key': (b"key='_include_simulation_widget'", b"key='_foreign_widget'"),
+        'on_change': (b'on_change=_commit_simulation_selection', b'on_change=None'),
+        'default': (b"st.session_state['_include_simulation_widget'] = pumping_simulation.include_simulation(st.session_state)",
+                    b"st.session_state['_include_simulation_widget'] = False"),
+        'caption_on': (b'The Word document will include the three simulation charts.', b'Wrong ON caption.'),
+        'caption_off': (b'The Word document will be generated without simulation charts.', b'Wrong OFF caption.'),
+        'guard': (b'                        if (\n', b'                        if pumping.get("prediction") and (\n'),
+        'error': (b'Pumping export selection/source changed during the Word build.', b'Wrong error.'),
+        'unrelated': (b'"word_output_revision": "R16-ABD"', b'"word_output_revision": "forged"'),
+    }
+    if fault in changes:
+        old, new = changes[fault]
+        assert old in source
+        bad = source.replace(old, new, 1)
+    elif fault == 'missing':
+        bad = source.replace(first_after, first_before, 1)
+    elif fault == 'partial':
+        bad = source.replace(b"        invalidate_document(st.session_state)\n\n\ndef render():", b'\n\ndef render():', 1)
+    elif fault == 'duplicate':
+        bad = source + first_after
+    elif fault == 'relocated':
+        bad = source.replace(first_after, b'', 1) + first_after
+    elif fault == 'reverted':
+        bad = parent
+    else:
+        bad = source + b'\n# unauthorized unrelated bytes\n'
+    assert bad != source
+    with pytest.raises(AssertionError):
+        before_optional_simulation(bad, filename, require_current=True)
+    # Also exercise a real current-source historical positive, not only helper.
+    original = Path.read_bytes
+    monkeypatch.setattr(Path, 'read_bytes', lambda p: bad if p.resolve() == path else original(p))
+    with pytest.raises(AssertionError):
+        test_b10_exact_inverse_preserves_fixed_main(filename)
+
+
 def before_directional_display(source, filename):
+    source = before_optional_simulation(source, filename)
     if filename != "phase_2_3_well_data.py" or not any(after in source for before, after in DIRECTIONAL_DISPLAY_PAIRS):
         return source
     for before, after in reversed(DIRECTIONAL_DISPLAY_PAIRS):
@@ -806,7 +905,7 @@ def assert_typo02c_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO02C_PARENT_PINS))
 def test_typo02c_exact_parent_ast_and_word_output_code_unchanged(filename):
     import ast
-    source = before_editorial_b3_display(before_editorial_b2_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename)
+    source = before_editorial_b3_display(before_editorial_b2_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename), filename)
     parent = subprocess.check_output(["git", "show", "15a9cce23dd9991b434d77e2e2b4aba18ecfc808:" + filename])
     assert assert_typo02c_current_display(source, filename) == parent
     old, new = ast.parse(parent), ast.parse(source)
@@ -828,7 +927,7 @@ def test_typo02c_exact_parent_ast_and_word_output_code_unchanged(filename):
 
 @pytest.mark.parametrize("filename,index", [(f,i) for f,pairs in TYPO02C_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 def test_typo02c_every_site_rejects_changed_missing_duplicate_relocation_and_extra(filename,index):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename); before,after = TYPO02C_DISPLAY_PAIRS[filename][index]
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename); before,after = TYPO02C_DISPLAY_PAIRS[filename][index]
     for bad in (source.replace(after,before,1),source.replace(after,b"!"+after[1:],1),source+after,source.replace(after,b"",1)+after,source+b"\n# unauthorized\n"):
         assert bad != source
         with pytest.raises(AssertionError):assert_typo02c_current_display(bad, filename)
@@ -844,7 +943,7 @@ def test_typo02c_every_site_rejects_changed_missing_duplicate_relocation_and_ext
     ("phase_10_procedure.py", b"on_change=_commit_summary_metadata", b"on_change=None"),
 ])
 def test_typo02c_keys_callbacks_conditions_units_and_report_code_locked(filename,old,new):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename); assert old in source
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename); assert old in source
     bad = source.replace(old,new,1)
     with pytest.raises(AssertionError):assert_typo02c_current_display(bad, filename)
 
@@ -885,7 +984,7 @@ def assert_typo02b_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO02B_PARENT_PINS))
 def test_typo02b_strict_current_restores_immutable_parent_and_call_structure(filename):
     import ast
-    source=before_editorial_b4_display(before_editorial_b1_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename)
+    source=before_editorial_b4_display(before_editorial_b1_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename), filename)
     original=subprocess.check_output(["git","show","dc7502cebba2e4f1b53f2146acfbfb0b06f5e097:"+filename])
     assert assert_typo02b_current_display(source, filename)==original
     assert hashlib.sha256(original).hexdigest()==TYPO02B_PARENT_PINS[filename]
@@ -909,7 +1008,7 @@ def test_typo02b_strict_current_restores_immutable_parent_and_call_structure(fil
 
 @pytest.mark.parametrize("filename,index",[(f,i) for f,ps in TYPO02B_DISPLAY_PAIRS.items() for i in range(len(ps))])
 def test_typo02b_each_site_rejects_changed_missing_duplicate_relocated_and_extra(filename,index):
-    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename);before,after=TYPO02B_DISPLAY_PAIRS[filename][index]
+    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename);before,after=TYPO02B_DISPLAY_PAIRS[filename][index]
     for bad in (source.replace(after,b"!"+after[1:],1),source.replace(after,before,1),source+after,source.replace(after,b"",1)+after,source+b"\n# unauthorized\n"):
         assert bad!=source
         with pytest.raises(AssertionError):assert_typo02b_current_display(bad, filename)
@@ -1026,7 +1125,7 @@ def assert_typo01a_current_display(source, filename):
 @pytest.mark.parametrize("filename", tuple(TYPO01A_MAIN_PINS))
 def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filename):
     import ast
-    current = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(before_typo02c_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename)
+    current = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(before_typo02c_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename), filename), filename), filename)
     original = subprocess.check_output(["git", "show", "eb907a8b5f777a8b9af1d0a09cfd8dc83dafe977:" + filename])
     assert_typo01a_current_display(current, filename)
     assert before_typo01a_display(current, filename) == original
@@ -1037,7 +1136,7 @@ def test_typo01a_exact_inverse_restores_approved_main_and_call_structure(filenam
 @pytest.mark.parametrize("filename,fragment", [(f, i) for f, pairs in TYPO01A_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
 def test_typo01a_current_inverse_rejects_unapproved_mutations(filename, fragment, mutation):
-    source = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(before_typo02c_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename)
+    source = before_typo02ar_repair(before_typo02a_display(before_typo02b_display(before_typo02c_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename), filename), filename), filename)
     before, after = TYPO01A_DISPLAY_PAIRS[filename][fragment]
     bad = {
         "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),
@@ -1117,7 +1216,7 @@ def ui03_original_display_source(source, filename="phase_5_cement.py"):
 
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
-    current = before_typo01a_display(before_typo01br_display(before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename)
+    current = before_typo01a_display(before_typo01br_display(before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename), filename), filename)
     baseline = subprocess.check_output(["git", "show", "84227d6da2b6e36a3ff8bbac785b127577b401e2:" + filename])
     for old, new in UI03_DISPLAY_PAIRS[filename]:
         assert current.count(new) == 1 and current.count(old) == 0
@@ -1128,7 +1227,7 @@ def test_ui03_exact_display_inverse_keeps_original_source_identity(filename):
 @pytest.mark.parametrize("filename", ["phase_5_cement.py", "phase_6_spacer.py"])
 @pytest.mark.parametrize("mutation", ["text", "missing", "duplicate", "relocated", "extra", "unapproved_call"])
 def test_ui03_inverse_rejects_nonapproved_changes(filename, mutation):
-    source = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename), filename)
+    source = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename), filename)
     old, new = UI03_DISPLAY_PAIRS[filename][0]
     modified = {
         "text": source.replace(new, new.replace(b" ", b"  ", 1), 1),
@@ -1217,7 +1316,7 @@ def test_typo02ar_each_repair_block_rejects_missing_changed_duplicate_or_relocat
 
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B1_DISPLAY_PAIRS))
 def test_editorial_b1_exact_inverse_preserves_fixed_main(filename):
-    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     for before,after in EDITORIAL_B1_DISPLAY_PAIRS[filename]:
         assert source.count(after)==1 and source.count(before)==0
     original=subprocess.check_output(['git','show','f25267d139d7ff5dd518280bfe8db2bbde4fe39e:'+filename])
@@ -1227,7 +1326,7 @@ def test_editorial_b1_exact_inverse_preserves_fixed_main(filename):
 @pytest.mark.parametrize('fault', ['missing','duplicate','changed','relocated','widget'])
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B1_DISPLAY_PAIRS))
 def test_editorial_b1_inverse_rejects_nonapproved_bytes(filename,fault):
-    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename);old,new=EDITORIAL_B1_DISPLAY_PAIRS[filename][0]
+    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename);old,new=EDITORIAL_B1_DISPLAY_PAIRS[filename][0]
     bad={'missing':source.replace(new,b'',1),
          'duplicate':source.replace(new,new+new,1),
          'changed':source.replace(new,new.replace(b'st.',b'unknown.',1),1),
@@ -1242,7 +1341,7 @@ def test_editorial_b1_inverse_rejects_nonapproved_bytes(filename,fault):
 
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B2_DISPLAY_PAIRS))
 def test_editorial_b2_exact_inverse_preserves_accepted_b1(filename):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     for before, after in EDITORIAL_B2_DISPLAY_PAIRS[filename]:
         assert source.count(after) == 1 and source.count(before) == 0
     reference = subprocess.check_output(['git', 'show', 'afc10bd645ebbcc5752885493eda200b03df3468:' + filename])
@@ -1252,7 +1351,7 @@ def test_editorial_b2_exact_inverse_preserves_accepted_b1(filename):
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B2_DISPLAY_PAIRS))
 @pytest.mark.parametrize('fault', ['missing', 'duplicate', 'changed', 'relocated', 'widget'])
 def test_editorial_b2_inverse_rejects_unapproved_bytes(filename, fault):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     before, after = EDITORIAL_B2_DISPLAY_PAIRS[filename][0]
     bad = {'missing': source.replace(after, b'', 1),
            'duplicate': source.replace(after, after + after, 1),
@@ -1267,7 +1366,7 @@ def test_editorial_b2_inverse_rejects_unapproved_bytes(filename, fault):
 
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B3_DISPLAY_PAIRS))
 def test_editorial_b3_exact_inverse_preserves_accepted_b2(filename):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     for before, after in EDITORIAL_B3_DISPLAY_PAIRS[filename]:
         assert source.count(after) == 1 and source.count(before) == 0
     reference = subprocess.check_output(['git', 'show', '0ced1203e1bf52302a34053b72c2c090776c926e:' + filename])
@@ -1277,7 +1376,7 @@ def test_editorial_b3_exact_inverse_preserves_accepted_b2(filename):
 @pytest.mark.parametrize('filename,index', [(f,i) for f,pairs in EDITORIAL_B3_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 @pytest.mark.parametrize('fault', ['missing','duplicate','changed','relocated','extra','control'])
 def test_editorial_b3_every_site_rejects_unapproved_bytes(filename,index,fault):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     before, after = EDITORIAL_B3_DISPLAY_PAIRS[filename][index]
     bad = {'missing': source.replace(after,b'',1),
            'duplicate': source.replace(after,after+after,1),
@@ -1293,7 +1392,7 @@ def test_editorial_b3_every_site_rejects_unapproved_bytes(filename,index,fault):
 
 @pytest.mark.parametrize('filename', tuple(EDITORIAL_B4_DISPLAY_PAIRS))
 def test_editorial_b4_exact_inverse_preserves_accepted_b3(filename):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     for before, after in EDITORIAL_B4_DISPLAY_PAIRS[filename]:
         assert source.count(after) == 1 and source.count(before) == 0
     reference = subprocess.check_output(['git','show','4116265cb2aeefe01a2c14f4192e0138ad055f04:'+filename])
@@ -1303,7 +1402,7 @@ def test_editorial_b4_exact_inverse_preserves_accepted_b3(filename):
 @pytest.mark.parametrize('filename,index',[(f,i) for f,pairs in EDITORIAL_B4_DISPLAY_PAIRS.items() for i in range(len(pairs))])
 @pytest.mark.parametrize('fault',['missing','reverted','duplicate','changed','relocated','extra','control'])
 def test_editorial_b4_every_site_rejects_unapproved_bytes(filename,index,fault):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename), filename)
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename), filename)
     before, after = EDITORIAL_B4_DISPLAY_PAIRS[filename][index]
     bad = {'missing': source.replace(after,b'',1),
            'reverted': source.replace(after,before,1),
@@ -1319,7 +1418,7 @@ def test_editorial_b4_every_site_rejects_unapproved_bytes(filename,index,fault):
 
 
 def test_b5_exact_dimension_inverse_preserves_accepted_b4():
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path('phase_10_procedure.py').read_bytes(), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py')
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source('phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py')
     before, after = B5_DIMENSION_PAIRS['phase_10_procedure.py'][0]
     assert source.count(after) == 1 and source.count(before) == 0
     reference = subprocess.check_output(['git','show','d4a88770b294426e5dd88103abccc77e0d281d8d:phase_10_procedure.py'])
@@ -1328,7 +1427,7 @@ def test_b5_exact_dimension_inverse_preserves_accepted_b4():
 
 @pytest.mark.parametrize('fault',['missing','reverted','duplicate','height','relocated','extra','key','callback','control'])
 def test_b5_dimensions_reject_unapproved_bytes(fault):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path('phase_10_procedure.py').read_bytes(), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py')
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source('phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py'), 'phase_10_procedure.py')
     before, after = B5_DIMENSION_PAIRS['phase_10_procedure.py'][0]
     bad = {'missing':source.replace(after,b'',1),
            'reverted':source.replace(after,before,1),
@@ -1348,7 +1447,7 @@ def test_b5_dimensions_reject_unapproved_bytes(fault):
 
 @pytest.mark.parametrize('filename',tuple(B6_VISUAL_PAIRS))
 def test_b6_exact_inverse_preserves_accepted_b5(filename):
-    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename)
+    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename)
     for before,after in B6_VISUAL_PAIRS[filename]:
         assert source.count(after)==1 and source.count(before)==0
     assert before_b6_visual(source,filename)==subprocess.check_output(['git','show','51da49e7c29155a8c70902a21bfd1c329e2cdd46:'+filename])
@@ -1357,7 +1456,7 @@ def test_b6_exact_inverse_preserves_accepted_b5(filename):
 @pytest.mark.parametrize('filename,index',[(f,i)for f,ps in B6_VISUAL_PAIRS.items()for i in range(len(ps))])
 @pytest.mark.parametrize('fault',['revert','duplicate','changed','relocated','extra','control'])
 def test_b6_each_anchor_rejects_mutation(filename,index,fault):
-    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename);before,after=B6_VISUAL_PAIRS[filename][index]
+    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename);before,after=B6_VISUAL_PAIRS[filename][index]
     bad={'revert':source.replace(after,before,1),'duplicate':source.replace(after,after+after,1),
          'changed':source.replace(after,after.replace(b' ',b'  ',1),1),
          'relocated':source.replace(after,b'',1)+after,'extra':source+b'\n# unapproved\n',
@@ -1371,7 +1470,7 @@ def test_b6_each_anchor_rejects_mutation(filename,index,fault):
 @pytest.mark.parametrize('filename',tuple(B6_VISUAL_PAIRS))
 @pytest.mark.parametrize('fault',['key','callback','data','format'])
 def test_b6_rejects_unapproved_control_data_and_format(filename,fault):
-    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename)
+    source=before_b7_professional(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename)
     if fault=='key':
         old,new=b'key=',b'key="forged", stale_key='
     elif fault=='callback':
@@ -1391,13 +1490,13 @@ def test_b6_rejects_unapproved_control_data_and_format(filename,fault):
 
 @pytest.mark.parametrize('filename', tuple(B7_PROFESSIONAL_PAIRS))
 def test_b7_exact_professional_inverse_preserves_accepted_b6(filename):
-    assert_b7_exact(before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename), filename)
+    assert_b7_exact(before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename), filename)
 
 
 @pytest.mark.parametrize('filename,index', [(f,i) for f,ps in B7_PROFESSIONAL_PAIRS.items() for i in range(len(ps))])
 @pytest.mark.parametrize('fault', ['missing','reverted','duplicate','changed','relocated','extra'])
 def test_b7_every_context_rejects_mutation(filename,index,fault):
-    source=before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename);before,after=B7_PROFESSIONAL_PAIRS[filename][index]
+    source=before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename);before,after=B7_PROFESSIONAL_PAIRS[filename][index]
     bad={'missing':source.replace(after,b'',1),'reverted':source.replace(after,before,1),
          'duplicate':source.replace(after,after+after,1),'changed':source.replace(after,after+b'# unapproved',1),
          'relocated':after+source.replace(after,b'',1),'extra':source+b'\n# unapproved\n'}[fault]
@@ -1408,7 +1507,7 @@ def test_b7_every_context_rejects_mutation(filename,index,fault):
 
 @pytest.mark.parametrize('filename', tuple(B7_PROFESSIONAL_PAIRS))
 def test_b7_rejects_unapproved_lifecycle_or_numeric_control(filename):
-    source=before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename)
+    source=before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename)
     old=next(x for x in (b'on_change=',b'on_click=',b'st.session_state',b'security[',b':.1f}') if x in source)
     bad=source.replace(old,b'UNAPPROVED_CONTROL',1)
     with pytest.raises(AssertionError):
@@ -1417,7 +1516,7 @@ def test_b7_rejects_unapproved_lifecycle_or_numeric_control(filename):
 
 @pytest.mark.parametrize('filename', ['phase_2_3_well_data.py', 'phase_5_cement.py', 'phase_7_lab.py', 'phase_9_centralizer.py', 'formation_pressure_ui.py'])
 def test_b7_numeric_center_rejects_alignment_regression(filename):
-    source = before_b8_alignment(before_b10_disclosure(Path(filename).read_bytes(), filename), filename)
+    source = before_b8_alignment(before_b10_disclosure(optional_current_source(filename), filename), filename)
     target = b'else "center"' if filename == 'formation_pressure_ui.py' else b'alignment="center"'
     assert target in source
     bad = source.replace(target, target.replace(b'"center"', b'"right"'), 1)
@@ -1427,13 +1526,13 @@ def test_b7_numeric_center_rejects_alignment_regression(filename):
 
 @pytest.mark.parametrize('filename', tuple(B8_ALIGNMENT_PAIRS))
 def test_b8_exact_inverse_preserves_published_b7(filename):
-    assert_b8_exact(before_b10_disclosure(Path(filename).read_bytes(), filename), filename)
+    assert_b8_exact(before_b10_disclosure(optional_current_source(filename), filename), filename)
 
 
 @pytest.mark.parametrize('filename,index', [(f,i) for f,ps in B8_ALIGNMENT_PAIRS.items() for i in range(len(ps))])
 @pytest.mark.parametrize('fault', ['missing','reverted','duplicate','changed','relocated','extra'])
 def test_b8_every_anchor_rejects_mutation(filename,index,fault):
-    source=before_b10_disclosure(Path(filename).read_bytes(), filename);before,after=B8_ALIGNMENT_PAIRS[filename][index]
+    source=before_b10_disclosure(optional_current_source(filename), filename);before,after=B8_ALIGNMENT_PAIRS[filename][index]
     bad={'missing':source.replace(after,b'',1),'reverted':source.replace(after,before,1),
          'duplicate':source.replace(after,after+after,1),'changed':source.replace(after,after+b'# unapproved',1),
          'relocated':after+source.replace(after,b'',1),'extra':source+b'\n# unapproved\n'}[fault]
@@ -1446,7 +1545,7 @@ def test_b8_every_anchor_rejects_mutation(filename,index,fault):
 def test_b8_rejects_css_key_data_and_control_changes(fault):
     filename = {'widen':'main.py','style':'main.py','duplicate':'main.py','key':'phase_5_cement.py',
                 'data':'phase_6_spacer.py','height':'phase_9_centralizer.py','control':'phase_7_lab.py'}[fault]
-    source=before_b10_disclosure(Path(filename).read_bytes(), filename)
+    source=before_b10_disclosure(optional_current_source(filename), filename)
     if fault=='widen':bad=source.replace(b':is([class^="st-key-b8_static_"], [class*=" st-key-b8_static_"])', b':root',1)
     elif fault=='style':bad=source.replace(b'text-align: center !important;', b'text-align: center !important; color: red;',1)
     elif fault=='duplicate':bad=source.replace(b'st.html(', b'st.html("<style>td{color:red}</style>")\nst.html(',1)
@@ -1461,7 +1560,7 @@ def test_b8_rejects_css_key_data_and_control_changes(fault):
 
 @pytest.mark.parametrize('filename', tuple(B10_DISCLOSURE_PAIRS))
 def test_b10_exact_inverse_preserves_fixed_main(filename):
-    source = before_directional_display(Path(filename).read_bytes(), filename)
+    source = before_directional_display(optional_current_source(filename), filename)
     assert_b10_exact(source, filename)
     reference = subprocess.check_output(['git', 'show', B10_PARENT + ':' + filename])
     assert before_b10_disclosure(reference, filename) == reference
@@ -1475,7 +1574,7 @@ def test_b10_exact_inverse_preserves_fixed_main(filename):
 @pytest.mark.parametrize('filename,index', [(f,i) for f,ps in B10_DISCLOSURE_PAIRS.items() for i in range(len(ps))])
 @pytest.mark.parametrize('fault', ['missing','reverted','duplicate','changed','relocated','extra'])
 def test_b10_every_context_rejects_mutation(filename,index,fault):
-    source = before_directional_display(Path(filename).read_bytes(), filename); before,after = B10_DISCLOSURE_PAIRS[filename][index]
+    source = before_directional_display(optional_current_source(filename), filename); before,after = B10_DISCLOSURE_PAIRS[filename][index]
     bad = {'missing': source.replace(after,b'',1), 'reverted': source.replace(after,before,1),
            'duplicate': source.replace(after,after+after,1), 'changed': source.replace(after,after+b'# unapproved',1),
            'relocated': after+source.replace(after,b'',1), 'extra': source+b'\n# unapproved\n'}[fault]
@@ -1498,7 +1597,7 @@ def test_b10_every_context_rejects_mutation(filename,index,fault):
     ('phase_6_spacer.py', b'b8_static_spacer_inventory', b'foreign_inventory'),
 ])
 def test_b10_rejects_independent_protected_mutations(filename,old,new):
-    source = before_directional_display(Path(filename).read_bytes(), filename); assert old in source
+    source = before_directional_display(optional_current_source(filename), filename); assert old in source
     bad = source.replace(old,new,1); assert bad != source
     with pytest.raises(AssertionError):
         assert_b10_exact(bad,filename)
