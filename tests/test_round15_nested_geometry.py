@@ -9829,6 +9829,113 @@ def stage3_reviewed_app(base, job, *, directional=False, geometry=None):
     return case, app
 
 
+def test_optional_simulation_project_replacement_and_browser_fixture(bug01_reviewed_report_base, tmp_path):
+    import json
+    import test_audit_regressions as audit
+    from project_state import is_project_key
+    from project_io import decode_project
+    import pumping_simulation as pumping
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case.phase(app, 'phase10')
+    source = {k: audit.namespace['serialize_item'](v) for k,v in app.session_state.to_dict().items() if is_project_key(k)}
+    raw = json.dumps(source, allow_nan=False).encode()
+    (tmp_path/'browser-project.json').write_bytes(raw)
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    assert app.session_state[pumping.SIMULATION_PREFERENCE] is False
+    source[pumping.SIMULATION_PREFERENCE] = False
+    source['_include_simulation_widget'] = False
+    restored = decode_project(json.dumps(source).encode(), audit.namespace['deserialize_item'])
+    assert pumping.SIMULATION_PREFERENCE not in restored and '_include_simulation_widget' not in restored
+    second = case.app(restored)
+    case.phase(second, 'phase10')
+    assert second.toggle(key='_include_simulation_widget').value is True
+    case.phase(app, 'phase10')
+    assert app.toggle(key='_include_simulation_widget').value is False
+
+
+@pytest.mark.parametrize('job', ['CSG 9 5/8"', 'LNR 5"', 'TIE BACK LNR 7"'])
+def test_optional_simulation_native_word_and_session_lifecycle(bug01_reviewed_report_base, job, monkeypatch, tmp_path):
+    import json, time
+    from io import BytesIO
+    from docx import Document
+    import pumping_simulation as pumping
+    import phase_10_procedure as word
+    import cfw128_er03_numeric_adapter as numeric
+    import project_io
+    monkeypatch.delenv('CFW128_DESIGN_PREDICTION', raising=False)
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, job, directional=job == 'LNR 5"')
+    case.phase(app, 'phase10')
+    toggle = app.toggle(key='_include_simulation_widget')
+    assert toggle.value is True
+    launches = []
+    real = numeric.run_app_prediction
+    def observe(*args, **kwargs):
+        launches.append(True)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(numeric, 'run_app_prediction', observe)
+    start = time.monotonic()
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
+    on_seconds = time.monotonic() - start
+    case.healthy(app); assert not app.error, [e.value for e in app.error]
+    on = app.session_state['_compiled_doc_bytes']
+    assert len(launches) == 1
+    assert any(p._p.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]') for p in Document(BytesIO(on)).paragraphs)
+    for module, name in ((pumping,'_prediction_enabled'),(pumping,'_prediction_request'),
+                         (pumping,'_prepare_prediction'),(pumping,'_run_prediction'),
+                         (numeric,'current_runtime'),(numeric,'run_app_prediction'),
+                         (numeric,'render_app_prediction'),(pumping.fcm,'build_three_charts')):
+        monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail('OFF entered simulation'))
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    case.healthy(app); assert '_compiled_doc_bytes' not in app.session_state
+    assert app.session_state[pumping.SIMULATION_PREFERENCE] is False
+    case.phase(app, 'phase2_3'); case.phase(app, 'phase10')
+    assert app.toggle(key='_include_simulation_widget').value is False
+    start = time.monotonic()
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
+    off_seconds = time.monotonic() - start
+    case.healthy(app); assert not app.error, [e.value for e in app.error]
+    off = app.session_state['_compiled_doc_bytes']
+    doc = Document(BytesIO(off))
+    assert sum(p.text == pumping.SIMULATION_OMITTED for p in doc.paragraphs) == 1
+    assert not doc._element.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]')
+    assert len(launches) == 1
+    # Strip exactly the pumping anchor/image paragraph; all other body elements agree.
+    def body(blob):
+        import hashlib, re
+        from lxml import etree
+        from docx.oxml.ns import qn
+        d = Document(BytesIO(blob))
+        result = []
+        for p in d._element.body:
+            pictures = list(p.iter(qn('wp:docPr')))
+            text = ''.join(n.text or '' for n in p.iter(qn('w:t')))
+            if any('CFW128 Design/Prediction' in n.get('descr','') for n in pictures) or text == pumping.SIMULATION_OMITTED:
+                continue
+            node = deepcopy(p)
+            for n in node.iter():
+                if qn('r:embed') in n.attrib:
+                    rid = n.get(qn('r:embed'))
+                    n.set(qn('r:embed'), hashlib.sha256(d.part.related_parts[rid].blob).hexdigest())
+                if n.tag in (qn('wp:docPr'), qn('pic:cNvPr')):
+                    n.set('id', 'image-bookkeeping')
+                    if re.fullmatch(r'Picture \d+', n.get('name', '')):
+                        n.set('name', 'Picture bookkeeping')
+            result.append(etree.tostring(node, method='c14n'))
+        return result
+    (tmp_path/'on.docx').write_bytes(on); (tmp_path/'off.docx').write_bytes(off)
+    assert body(on) == body(off)
+    assert off_seconds < on_seconds, (on_seconds, off_seconds)
+    (tmp_path/'timings.json').write_text(json.dumps({'job':job,'on_seconds':on_seconds,'off_seconds':off_seconds,'prediction_runs':len(launches)}))
+    # Export preference is not part of project schema, nor admitted from uploads.
+    from project_state import is_project_key
+    assert not is_project_key(pumping.SIMULATION_PREFERENCE)
+    monkeypatch.undo()
+    app.toggle(key='_include_simulation_widget').set_value(True).run()
+    case.healthy(app); assert '_compiled_doc_bytes' not in app.session_state
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    case.healthy(app); assert '_compiled_doc_bytes' not in app.session_state
+
+
 @pytest.mark.parametrize('job', (*BUG01_JOBS, 'UAT19'))
 def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeypatch, tmp_path):
     import json

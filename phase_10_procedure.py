@@ -2051,8 +2051,22 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
                     widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)
 
 
+def _commit_simulation_selection():
+    selected = st.session_state['_include_simulation_widget']
+    if selected != pumping_simulation.include_simulation(st.session_state):
+        st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = selected
+        invalidate_document(st.session_state)
+
+
 def render():
     st.header("Phase X: Procedure & Export")
+    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get('job_type')) is not None
+            and centralizer_applicable(st.session_state.get('job_type'))):
+        st.session_state['_include_simulation_widget'] = pumping_simulation.include_simulation(st.session_state)
+        selected = st.toggle('Include CFW128 simulation', key='_include_simulation_widget',
+                             on_change=_commit_simulation_selection)
+        st.caption('The Word document will include the three simulation charts.' if selected else
+                   'The Word document will be generated without simulation charts.')
     if st.session_state.get("job_type") == materials_db.CT_JOB:
         from project_state import require_ct_report_implementation
         try:
@@ -2286,10 +2300,10 @@ def render():
                                                               section_vi_programs={key: master_context[key]
                                                                   for key in ("has_preflush", "has_spacer")})
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)
-                        if pumping.get("prediction") and (
+                        if (
                                 pumping_simulation.source_signature(st.session_state)
                                 != master_context["pumping_simulation_source"]):
-                            raise ValueError("CFW128 App source changed during the Word build.")
+                            raise ValueError("Pumping export selection/source changed during the Word build.")
                         st.session_state["_compiled_doc_bytes"] = final_bytes
                         st.session_state["_compiled_doc_filename"] = filename
                         st.session_state["_compiled_doc_signature"] = current_doc_signature

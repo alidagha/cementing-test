@@ -25,7 +25,98 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 ANCHOR = "Pumping simulation charts: Not provided."
 NA = "Pumping simulation charts: Not applicable."
 DESCRIPTION = "Pumping Simulation Charts"
+OMITTED = "Pumping simulation charts: Not included."
 JOBS = {"casing": 'CSG 9 5/8"', "liner": 'LNR 7"', "tieback": 'TIE BACK LNR 7"'}
+
+
+def test_optional_simulation_off_bypasses_all_hydraulic_boundaries():
+    state = {"job_type": 'CSG 9 5/8"', "_include_cfw128_simulation": False}
+    with patch.object(pumping, '_prediction_enabled', side_effect=AssertionError('Prediction policy entered')), \
+         patch.object(pumping, '_prediction_request', side_effect=AssertionError('Prediction source entered')), \
+         patch.object(pumping.fcm, 'build_three_charts', side_effect=AssertionError('Legacy solver entered')):
+        prepared = pumping.prepare_pumping_simulation(state)
+        result = pumping.run_pumping_simulation(state)
+        signature = pumping.source_signature(state)
+        pumping.validate_pumping_report(state, result)
+    assert prepared['omitted'] is True and result['message'] == OMITTED
+    assert result['figure'] is result['result'] is None
+    assert result['source_signature'] == signature
+    state['_include_cfw128_simulation'] = True
+    with pytest.raises(ValueError):
+        pumping.validate_pumping_report(state, result)
+
+
+@pytest.mark.parametrize('job', [j for j in pumping.chart_model.CHART_JOBS if pumping.centralizer_applicable(j)])
+def test_optional_simulation_supported_modes_and_forged_omissions(job):
+    state = {'job_type': job, pumping.SIMULATION_PREFERENCE: False}
+    result = pumping.run_pumping_simulation(state)
+    pumping.validate_pumping_report(state, result)
+    for edit in ({'prediction': True}, {'figure': object()}, {'result': object()},
+                 {'source_signature': 'forged'}, {'omitted': False}, {'end_state': object()}):
+        with pytest.raises(ValueError):
+            pumping.validate_pumping_report(state, {**result, **edit})
+    state['well_data'] = {'mud_density': '120'}
+    with pytest.raises(ValueError):
+        pumping.validate_pumping_report(state, result)
+    state[pumping.SIMULATION_PREFERENCE] = True
+    with patch.object(pumping, '_prediction_enabled', return_value=True), \
+         patch.object(pumping, '_prepare_prediction', side_effect=ValueError('Current simulation admission')):
+        with pytest.raises(ValueError, match='Current simulation admission'):
+            pumping.prepare_pumping_simulation(state)
+
+
+@pytest.mark.parametrize('job', ['CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"',
+                                 'CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT'])
+def test_optional_simulation_na_retains_existing_shape(job):
+    state = {'job_type': job, pumping.SIMULATION_PREFERENCE: False}
+    result = pumping.run_pumping_simulation(state)
+    assert result['applicable'] is False and 'omitted' not in result
+    pumping.validate_pumping_report(state, result)
+
+
+def test_optional_simulation_cold_off_imports_and_unknown_job():
+    import subprocess, sys
+    r = subprocess.run([sys.executable, '-B', '-c', '''import sys
+import pumping_simulation as p
+s={'job_type':'LNR 7"',p.SIMULATION_PREFERENCE:False}
+p.prepare_pumping_simulation(s);p.source_signature(s);r=p.run_pumping_simulation(s);p.validate_pumping_report(s,r)
+assert not any(n.startswith(('cfw128','p2_kernels','numba','llvmlite')) for n in sys.modules)
+'''], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    with pytest.raises(ValueError, match='Unsupported chart job'):
+        pumping.run_pumping_simulation({'job_type':'unknown',pumping.SIMULATION_PREFERENCE:False})
+
+
+@pytest.mark.parametrize('selected', [True, False])
+@pytest.mark.parametrize('fault', ['hardware', 'lab'])
+def test_optional_simulation_retains_independent_export_admission(project, selected, fault):
+    state = deepcopy(project)
+    state[pumping.SIMULATION_PREFERENCE] = selected
+    if fault == 'hardware':
+        state['hardware_editor_draft'] = state['hardware_table'].copy(deep=True)
+        state['hardware_editor_draft'].loc[0, 'MD (m)'] = 'unfinished'
+    else:
+        state['lab_qc_params']['Main']['reviewed'] = False
+        state['lab_qc_params']['Main'].pop('review_signature', None)
+    app = audit.AuditRegressions().app(state)
+    audit.AuditRegressions().phase(app, 'phase10')
+    assert next(b for b in app.button if b.label == 'Build Word Document').disabled
+    assert '_compiled_doc_bytes' not in app.session_state
+
+
+def test_optional_simulation_off_keeps_standalone_spacer_admission(project):
+    state = deepcopy(project)
+    state[pumping.SIMULATION_PREFERENCE] = False
+    state['fluids_config']['active'].append('Spacer')
+    state['fluids_config']['params']['Spacer'] = {'volume': 5., 'density': '80', 'pump_rate': '5'}
+    state.update(_compiled_doc_bytes=b'old', _compiled_doc_filename='old.docx', _compiled_doc_signature='old')
+    with patch.object(pumping, '_prediction_enabled', side_effect=AssertionError('OFF simulation entered')):
+        issues = project_state.prepare_calculations(state)
+        assert any('Spacer' in issue for issue in issues)
+        assert '_compiled_doc_bytes' not in state
+        with patch.object(report.st, 'session_state', state):
+            with pytest.raises(ValueError, match='Spacer'):
+                report.build_master_context(calculations_prepared=True)
 
 
 @pytest.fixture(scope="module", params=JOBS)
