@@ -117,7 +117,7 @@ def test_native_capture(bug01_reviewed_report_base,job,tmp_path,monkeypatch):
     from pumping_simulation import _prediction_request
     from app_build_identity import current_app_build_identity
     monkeypatch.delenv('CFW128_DESIGN_PREDICTION',raising=False)
-    case,app=stage3_reviewed_app(bug01_reviewed_report_base,job,directional=job=='LNR 5"')
+    case,app=stage3_reviewed_app(bug01_reviewed_report_base,job,directional=job=='LNR 5"',reference=True)
     assert app.session_state['job_type']==job
     assert app.session_state['well_geometry']['type']==('Directional'if job=='LNR 5"'else'Vertical')
     raw=[];receipts=[];png=[];jit=[];requests=[]
@@ -126,7 +126,14 @@ def test_native_capture(bug01_reviewed_report_base,job,tmp_path,monkeypatch):
     def observe(job):
         result=simulate(job);assert len(dataclasses.fields(result))==18;raw.append(encoded(result));return result
     monkeypatch.setattr(engine,'simulate',observe)
-    run=a.run_app_prediction
+    old_run, old_validate = a.run_app_prediction, a.validate_app_prediction
+    def run(source, **scope):
+        with a.reference_prediction_scope():
+            return old_run(source, **scope)
+    def validate(source, receipt, **scope):
+        with a.reference_prediction_scope():
+            return old_validate(source, receipt, **scope)
+    monkeypatch.setattr(a, 'validate_app_prediction', validate)
     def receipt(source,**scope):
         r=run(source,**scope);a.validate_app_prediction(source,r,**scope)
         from cfw128_hb_intake import _positional_source
@@ -303,7 +310,8 @@ def test_strict_dependency_inverse_negatives(fault,pin):
 @pytest.mark.parametrize('fault', ['missing','changed','duplicated','alias','relocated','middle','extra'])
 def test_strict_adapter_hook_inverse_negatives(fault,tmp_path):
     from test_round15_nested_geometry import gate3_assert_numeric_imports
-    raw=Path('cfw128_er03_numeric_adapter.py').read_bytes();hook=b'from cfw128_accelerator_bootstrap import current_runtime\n'
+    from tests.hpna03c_compatibility import original_source
+    raw=original_source(Path('cfw128_er03_numeric_adapter.py').read_bytes(), 'cfw128_er03_numeric_adapter.py');hook=b'from cfw128_accelerator_bootstrap import current_runtime\n'
     bad={'missing':raw.replace(hook,b''),'changed':raw.replace(b'runtime = current_runtime()',b'runtime = None',1),
          'duplicated':raw.replace(hook,hook+hook,1),'alias':raw.replace(hook,b'from cfw128_accelerator_bootstrap import current_runtime as other\n'),
          'relocated':hook+raw.replace(hook,b'',1),
@@ -316,9 +324,10 @@ def test_strict_adapter_hook_inverse_negatives(fault,tmp_path):
 def test_fallback_notice_is_live_session_local_and_nonpersistent():
     result=child('''from streamlit.testing.v1 import AppTest
 from project_state import is_project_key
-source="""from cfw128_er03_numeric_adapter import _notify_runtime
+source="""from cfw128_er03_numeric_adapter import _notify_runtime, reference_prediction_scope
 from streamlit.runtime.scriptrunner import get_script_run_ctx
-_notify_runtime(get_script_run_ctx().session_id)
+with reference_prediction_scope():
+    _notify_runtime(get_script_run_ctx().session_id)
 """
 a=AppTest.from_string(source,default_timeout=30).run();b=AppTest.from_string(source,default_timeout=30).run()
 assert not a.exception and not b.exception

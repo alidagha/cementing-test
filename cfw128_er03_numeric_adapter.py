@@ -30,11 +30,20 @@ from rheology import RPM_ORDER, RHEOLOGY_DATASETS, _gel
 from well_profile import tvd_at_md
 from fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts
 
-from cfw128_accelerator_bootstrap import current_runtime
+from contextlib import contextmanager
+from cfw128_method_context import _REFERENCE_METHOD
+
+def current_runtime():
+    if _REFERENCE_METHOD.get():
+        from cfw128_accelerator_bootstrap import current_runtime as reference_runtime
+        return reference_runtime()
+    from cfw128_r4a_integration import runtime
+    return runtime()
+
 
 VERTICAL_SHA256='79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f'
 DIRECTIONAL_SHA256='2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61'
-EVENT_SHA256=('0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993', 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f')
+EVENT_SHA256=('3acde1af8106d1d8fb4f74a684e161c844e5a2af7f47328afb71c8dc05b225ad', 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f')
 HB_SHA256='e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f'
 
 
@@ -255,6 +264,7 @@ class NumericEvidence:
 
 APP_PREDICTION = 'CFW128_APP_DESIGN_PREDICTION_V1'
 _PREDICTION_KEY = secrets.token_bytes(32)
+_METHOD_KEY = secrets.token_bytes(32)
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,6 +272,7 @@ class AppPrediction(NumericEvidence):
     """Transient numerical result bound to one canonical source and App session."""
     app_signature: str = field(kw_only=True)
     seal: str = field(kw_only=True, repr=False, default='')
+    method: tuple | None = field(kw_only=True, default=None)
     evidence_class: str = field(default=APP_PREDICTION, init=False)
 
     @property
@@ -310,7 +321,7 @@ def prepare_app_prediction(state, *, expected_app_source_sha, session_scope):
 def _prediction_seal(receipt):
     # Process-local integrity for solver output. No key, report, or receipt is
     # loaded from a saved project. This is not field or external authentication.
-    token = fingerprint(tuple(_primitive(getattr(receipt, f.name)) for f in fields(receipt) if f.name != 'seal'))
+    token = fingerprint(tuple(_primitive(getattr(receipt, f.name)) for f in fields(receipt) if f.name != 'seal' and not (f.name == 'method' and receipt.method is None)))
     return hmac.digest(_PREDICTION_KEY, token.encode(), 'sha256').hex()
 
 
@@ -342,8 +353,25 @@ def run_app_prediction(state, *, expected_app_source_sha, session_scope):
     if tuple(sha256(Path(path).read_bytes()).hexdigest() for path in sources) != (
             VERTICAL_SHA256, DIRECTIONAL_SHA256, HB_SHA256, *EVENT_SHA256):
         raise ValueError('CFW128 frozen source identity differs from its pinned bytes.')
-    result = _run_numeric(state, expected_app_source_sha, boundary, engine,
-                          'event_aligned', None, app_signature=signature)
+    if _REFERENCE_METHOD.get():
+        result = _run_numeric(state, expected_app_source_sha, boundary, engine,
+                              'event_aligned', None, app_signature=signature)
+    else:
+        from cfw128_method_context import method_context
+        from cfw128_r4a_integration import RunContext, qualify_runtime, POLICY
+        runtime = qualify_runtime()
+        snapshot = deepcopy(state)
+        with method_context(RunContext('r4a')):
+            result = _run_numeric(snapshot, expected_app_source_sha, boundary, engine,
+                                  'event_aligned', None, app_signature=signature)
+        if signature != app_prediction_signature(state, expected_app_source_sha=expected_app_source_sha,
+                                                 session_scope=session_scope):
+            raise ValueError('CFW128 source changed during R4A execution')
+        result = replace(result, method=(POLICY, 'R4A_COMPILED', runtime.fingerprint,
+                         signature, expected_app_source_sha, session_scope,
+                         fingerprint(_primitive(result))))
+        proof = hmac.digest(_METHOD_KEY, fingerprint(result.method).encode(), 'sha256').hex()
+        result = replace(result, method=(*result.method, proof))
     result = replace(result, seal=_prediction_seal(result))
     validate_app_prediction(state, result, expected_app_source_sha=expected_app_source_sha,
                             session_scope=session_scope)
@@ -783,6 +811,15 @@ def validate_app_prediction(state, receipt, *, expected_app_source_sha, session_
                                          session_scope=session_scope)
     if receipt.app_source_sha != expected_app_source_sha or receipt.app_signature != signature:
         raise ValueError('CFW128 prediction belongs to a different or stale App source/session.')
+    if not _REFERENCE_METHOD.get():
+        from cfw128_r4a_integration import POLICY
+        expected_method = (POLICY, 'R4A_COMPILED', current_runtime().fingerprint,
+                           signature, expected_app_source_sha, session_scope,
+                           fingerprint(_primitive(replace(receipt, method=None, seal=''))))
+        proof = hmac.digest(_METHOD_KEY, fingerprint(expected_method).encode(), 'sha256').hex()
+        expected_method = (*expected_method, proof)
+        if receipt.method != expected_method:
+            raise ValueError('R4A completed-method evidence differs')
     if type(receipt.seal) is not str or not hmac.compare_digest(receipt.seal, _prediction_seal(receipt)):
         raise ValueError('CFW128 prediction solver output identity differs.')
     _validate_numeric_series(receipt)
@@ -956,3 +993,22 @@ def _render_native_charts(evidence, *, stop=None):
         axis_x=axes[0],axis_y1=axes[1],axis_y2=axes[2],axis_y3=axes[3])
     from chart_fonts import apply_arial
     return apply_arial(render_three_charts(spec), dpi=200)
+
+
+def run_reference_app_prediction(state, *, expected_app_source_sha, session_scope):
+    token = _REFERENCE_METHOD.set(True)
+    try:
+        return run_app_prediction(state, expected_app_source_sha=expected_app_source_sha,
+                                  session_scope=session_scope)
+    finally:
+        _REFERENCE_METHOD.reset(token)
+
+
+@contextmanager
+def reference_prediction_scope():
+    """Explicit detached historical qualification; never an operational selector."""
+    token = _REFERENCE_METHOD.set(True)
+    try:
+        yield
+    finally:
+        _REFERENCE_METHOD.reset(token)

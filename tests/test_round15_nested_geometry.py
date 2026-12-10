@@ -6068,6 +6068,8 @@ CFW09_ADAPTER_PAIRS = ((b'from fluids_charts_module_v1_4_2 import JobChartsSpec,
 
 
 def cfw09_original_adapter_source(source, required=False):
+    from tests.hpna03c_compatibility import before_hpna03c
+    source = before_hpna03c(source, "cfw128_er03_numeric_adapter.py")
     import hashlib
     active = any(after in source for before, after in CFW09_ADAPTER_PAIRS)
     if not active and not required:
@@ -6566,8 +6568,13 @@ def gate4b_assert_sources_and_firewall():
           'cfw128_er03_event_aligned_directional.py':'d944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f'}
     parents=('DOC58_SI_CANDIDATE_03_TF2R_ER03.py','DOC58_G2D1_DIR_SCRATCH_01_ER03.py')
     for (name,pin),parent in zip(pins.items(),parents):
-        assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==pin
-        before=ast.parse(Path(parent).read_text());after=ast.parse(Path(name).read_text())
+        from tests.hpna03c_compatibility import original_source
+        raw = Path(name).read_bytes()
+        if "vertical" in name: raw = original_source(raw, name)
+        assert hashlib.sha256(raw).hexdigest()==pin
+        text = Path(name).read_text().encode()
+        if "vertical" in name: text = original_source(text, name)
+        before=ast.parse(Path(parent).read_text());after=ast.parse(text)
         for tree in (before,after):
             tree.body=[n for n in tree.body if not isinstance(n,ast.FunctionDef) or n.name!='simulate']
         if 'directional' in name:
@@ -6576,7 +6583,7 @@ def gate4b_assert_sources_and_firewall():
         else:
             gate4b_remove_vertical_cache_additions(after)
         assert ast.dump(before)==ast.dump(after)
-    permitted={'cfw128_er03_numeric_adapter.py':set(pins),'cfw128_er03_event_aligned_directional.py':{'cfw128_er03_event_aligned_vertical.py'}}
+    permitted={'cfw128_r4a_integration.py':{'cfw128_er03_event_aligned_vertical.py'},'cfw128_er03_numeric_adapter.py':set(pins),'cfw128_er03_event_aligned_directional.py':{'cfw128_er03_event_aligned_vertical.py'}}
     # OD-CFW-04: only the new bootstrap may bind these two verified event roles.
     bootstrap = Path('cfw128_accelerator_bootstrap.py')
     if bootstrap.is_file():
@@ -9334,6 +9341,7 @@ def stage3_assert_prediction_import_sites(path):
     import ast
     tree = ast.parse(path.read_text())
     allowed = {
+        '_prediction_enabled': (('cfw128_method_context', ('_REFERENCE_METHOD',)),),
         '_prepare_prediction': (('cfw128_preflight', ('preflight_project',)),
                                  ('cfw128_er03_numeric_adapter', ('prepare_app_prediction',))),
         '_run_prediction': (('cfw128_er03_numeric_adapter', ('run_app_prediction', 'render_app_prediction')),
@@ -9789,9 +9797,24 @@ def test_cfw128_b4_every_release_flag_rejects_forgery(b4_cases,flag):
             boundary=b,engine='vertical',conditions=PostPullConditions(True,True,True))
 
 
-def stage3_reviewed_app(base, job, *, directional=False, geometry=None):
+def stage3_reviewed_app(base, job, *, directional=False, geometry=None, reference=False):
     import test_audit_regressions as audit
     case = audit.AuditRegressions()
+    if reference:
+        from streamlit.testing.v1 import AppTest
+        def reference_app(project):
+            app = AppTest.from_string(
+                "from pathlib import Path\n"
+                "from cfw128_er03_numeric_adapter import reference_prediction_scope\n"
+                "with reference_prediction_scope():\n"
+                "    exec(compile(Path('main.py').read_text(), 'main.py', 'exec'))\n",
+                default_timeout=30)
+            for key, value in project.items():
+                app.session_state[key] = value
+            app.run()
+            case.healthy(app)
+            return app
+        case.app = reference_app
     state = b2_measured_source(base, job)
     if geometry is not None:
         for key in ('job_type', 'hardware_table', 'placement_config', 'well_geometry'):
@@ -9837,7 +9860,7 @@ def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewe
     import cfw128_er03_numeric_adapter as numeric
     from streamlit.delta_generator import DeltaGenerator
     from project_state import is_project_key
-    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"', reference=True)
     case.phase(app, 'phase10')
     stages = []
     in_solver = []
@@ -10396,3 +10419,310 @@ def test_arial_numeric_presentation_import_inverse_negatives(fault, tmp_path):
     path = tmp_path / 'adapter.py'; path.write_bytes(bad)
     with pytest.raises((AssertionError, StopIteration)):
         gate3_assert_numeric_imports(path)
+
+
+@pytest.mark.parametrize('job,directional', [('CSG 9 5/8"', False), ('LNR 5"', True), ('TIE BACK LNR 7"', False)])
+def test_hpna03c_compiled_native_word(bug01_reviewed_report_base, job, directional, tmp_path, request, monkeypatch):
+    import json, sys
+    from zipfile import ZipFile
+    from io import BytesIO
+    import os, subprocess
+    if os.environ.get('HPNA03C_NATIVE_CHILD') != '1':
+        command = [sys.executable, '-B', '-m', 'pytest', '-q', '-W', 'error', '-p', 'no:cacheprovider',
+                   request.node.nodeid, '--basetemp', str(tmp_path/'child')]
+        result = subprocess.run(command, env=dict(os.environ, HPNA03C_NATIVE_CHILD='1', CFW128_DESIGN_PREDICTION='1',
+                                PYTHONDONTWRITEBYTECODE='1'), capture_output=True, text=True, timeout=180)
+        (tmp_path/'child.log').write_text(result.stdout+result.stderr)
+        assert result.returncode == 0, result.stdout+result.stderr
+        return
+    import cfw128_method_context as scope
+    import cfw128_r4a_integration as compiled
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, job, directional=directional)
+    case.phase(app, 'phase10')
+    case.healthy(app)
+    assert not app.error
+    import cfw128_er03_numeric_adapter as a
+    from dataclasses import replace
+    captured=[]
+    real_run=a.run_app_prediction
+    def observe(source, **options):
+        receipt=real_run(source, **options)
+        captured.append((source,options,receipt))
+        return receipt
+    monkeypatch.setattr(a,'run_app_prediction',observe)
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=150)
+    case.healthy(app)
+    assert not app.error, [e.value for e in app.error]
+    assert len(captured)==1
+    source,options,receipt=captured[0]
+    a.validate_app_prediction(source,receipt,**options)
+    # Separate, unsealed same-method audit replay; never an operational fallback.
+    from tests import hpna03c_n2_reference as n2
+    from copy import deepcopy
+    class N2AuditContext(compiled.RunContext):
+        @staticmethod
+        def solve(kind,q,dims,n,K,ty,N=120,*,fluid=None):
+            return n2.n2_solve_final(kind,q,dims,n,K,ty)
+        @staticmethod
+        def hb_G_cached(fl,kind,dims,q,n,K,ty):
+            current=scope.current_method_context()
+            key=(kind,q,dims,n,K,ty,fl._rho)
+            if key not in current.hb:
+                current.hb[key]=n2.n2_solve_final(kind,q,dims,n,K,ty)
+            return current.hb[key]
+    signature,boundary,engine=a.prepare_app_prediction(source,**options)
+    with scope.method_context(N2AuditContext('r4a')):
+        oracle=a._run_numeric(deepcopy(source),options['expected_app_source_sha'],boundary,
+                              engine,'event_aligned',None,app_signature=signature)
+    assert a._primitive(replace(receipt,method=None,seal='')) == a._primitive(oracle)
+    for forged in (replace(receipt,method=None),
+                   replace(receipt,method=(*receipt.method[:1],'FROZEN',*receipt.method[2:]))):
+        forged=replace(forged,seal=a._prediction_seal(forged))
+        with pytest.raises(ValueError):a.validate_app_prediction(source,forged,**options)
+    altered=replace(receipt,q_out_bpm=(receipt.q_out_bpm[0]+.001,*receipt.q_out_bpm[1:]),seal='')
+    facts=(*receipt.method[:6],a.fingerprint(a._primitive(replace(altered,method=None))))
+    altered=replace(altered,method=(*facts,receipt.method[-1]))
+    altered=replace(altered,seal=a._prediction_seal(altered))
+    with pytest.raises(ValueError):a.validate_app_prediction(source,altered,**options)
+    with pytest.raises(ValueError):a.validate_app_prediction(source,receipt,**dict(options,session_scope='foreign-session'))
+    content=app.session_state['_compiled_doc_bytes']
+    assert content and ZipFile(BytesIO(content)).testzip() is None
+    assert scope.current_method_context() is None
+    assert compiled.runtime().mode == 'R4A_COMPILED'
+    assert 'cfw128_accelerator_bootstrap' not in sys.modules
+    (tmp_path/'on.docx').write_bytes(content)
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    assert '_compiled_doc_bytes' not in app.session_state
+    next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=150)
+    case.healthy(app)
+    assert not app.error
+    (tmp_path/'off.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
+    import test_audit_regressions as audit
+    from project_state import is_project_key
+    fixture={k:audit.namespace['serialize_item'](v) for k,v in app.session_state.to_dict().items() if is_project_key(k)}
+    (tmp_path/'project.json').write_text(json.dumps(fixture))
+
+
+def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
+    import ast, hashlib, subprocess
+    from pathlib import Path
+    import cfw128_method_context as scope
+    import cfw128_r4a_integration as r
+    from tests.hpna03c_compatibility import original_source, CHANGES
+    runtime=r.qualify_runtime()
+    for name in CHANGES:
+        raw=Path(name).read_bytes()
+        original=subprocess.check_output(['git','show','c35efe793dd2194b077e4c444a9ce75669b9491c:'+name])
+        assert original_source(raw,name)==original
+        for before,after in CHANGES[name][1]:
+            for changed in (raw.replace(after,b'',1),raw+after,raw.replace(after,after+b' ',1)):
+                with pytest.raises(AssertionError): original_source(changed,name)
+    with scope.method_context(r.RunContext('r4a')):
+        with pytest.raises(RuntimeError):
+            with scope.method_context(r.RunContext('r4a')): pass
+        def cancelled(*a): raise GeneratorExit('cancelled')
+        with monkeypatch.context() as m:
+            m.setattr(runtime.kernel,'_solve_compiled',cancelled)
+            with pytest.raises(GeneratorExit):r.solve('pipe',.02,(.1,),.6,.4,2.)
+        for value,code in [(-1.,0),(float('nan'),0),(1.,999)]:
+            with monkeypatch.context() as m:
+                m.setattr(runtime.kernel,'_solve_compiled',lambda *a:(value,code,0.,0,0))
+                with pytest.raises(scope.MethodIntegrityError):r.solve('pipe',.02,(.1,),.6,.4,2.)
+    assert scope.current_method_context() is None
+
+
+def test_hpna03c_ps21_real_capacity_and_isolation():
+    import concurrent.futures
+    from collections import OrderedDict
+    import cfw128_r4a_integration as r
+    from cfw128_method_context import method_context, current_method_context
+    v = r.v
+    def fluid(): return v.Fluid('Mud', 10., n_pl=.6, K_pl=.4, tau_y=2.)
+    context=r.RunContext('r4a')
+    first=fluid(); first_sig=r._fluid_sig(context,{'Mud':first},['Mud'])
+    objects=[fluid() for _ in range(2049)]
+    for fl in objects:r._fluid_sig(context,{'Mud':fl},['Mud'])
+    assert len(context.fluid_snap)==len(context.fluid_gen)==2048
+    first.K_pl=.5
+    assert r._fluid_sig(context,{'Mud':first},['Mud']) != first_sig
+    section=v._Sec(0.,1.,1.,(5.,))
+    channel=v.Channel([section],'pipe'); initial=r._chan_check(context,channel)
+    channels=[v.Channel([v._Sec(0.,1.,1.,(5.,))],'pipe') for _ in range(2049)]
+    for ch in channels:r._chan_check(context,ch)
+    assert len(context.chan_state)==len(context.chan_gen)==2048
+    assert r._chan_check(context,channel)>initial
+    context.chan_gen.pop(id(channel))
+    assert r._chan_check(context,channel)>initial
+    context.fluid_gen.pop(id(first),None)
+    assert r._fluid_sig(context,{'Mud':first},['Mud']) != first_sig
+    for i in range(4097):r._cross_store(context,first,('seed',i),float(i))
+    assert len(context.cross)==4096 and (id(first),('seed',0)) not in context.cross
+    for fl in objects[:65]:r._cross_store(context,fl,('seed',0),0.)
+    assert len(context.cross_objs)==64 and len(context.cross)<=4096
+    for cache,cap in ((context.fric,65536),(context.plan,4096),(context.spans_cache,65536)):
+        cache.clear()
+        for index in range(cap+1):r._touch(cache,index,None,cap)
+        assert len(cache)==cap and 0 not in cache
+        cache.clear()
+    q=.02; dims=(.108394,); fl=fluid()
+    frozen=v._hb_solve_G_frozen('pipe',q,dims,.6,.4,2.,fluid=fl)
+    key=('pipe',q,dims[0],0.,.6,.4,2.,fl._rho)
+    fl._hb_cache=OrderedDict([(key,frozen)])
+    snapshot=list(fl._hb_cache.items())
+    with method_context(context):
+        g=v._hb_G_cached(fl,'pipe',dims,q,.6,.4,2.)
+        assert g.hex()==r.solve('pipe',q,dims,.6,.4,2.).hex()
+        spans=channel.spans(0.,.5); spans.clear()
+        assert channel.spans(0.,.5)
+        assert r._key(fl,'pipe',dims,.6,.4,2.,1.,10.)+(.01.hex(),) != r._key(fl,'pipe',dims,.6,.4,2.,1.,10.)+(.02.hex(),)
+    physical=v.Channel([v._Sec(0.,10.,1.,(4.276,))],'pipe')
+    column=[('Mud',5.)]; material={'Mud':fl}
+    with method_context(context):
+        before=v.fric_col_pa(column,physical,.01,material,None,True)
+        assert before==v.fric_col_pa(column,physical,.01,material,None,True)
+        for other in objects:r._fluid_sig(context,{'Mud':other},['Mud'])
+        fl.K_pl *= 2
+        after=v.fric_col_pa(column,physical,.01,material,None,True)
+        expected=r._orig_fric_col(column,physical,.01,material,None,True)
+        assert after.hex()==expected.hex() and after!=before
+        physical.sections[0]=v._Sec(0.,10.,2.,(4.,))
+        changed=v.fric_col_pa(column,physical,.01,material,None,True)
+        assert changed.hex()==r._orig_fric_col(column,physical,.01,material,None,True).hex()
+        assert changed!=after
+    assert list(fl._hb_cache.items())==snapshot and current_method_context() is None
+    fl.K_pl=.4
+    assert v._hb_G_cached(fl,'pipe',dims,q,.6,.4,2.)==frozen
+    def task(index):
+        assert current_method_context() is None
+        own=r.RunContext('r4a')
+        try:
+            with method_context(own):
+                own.ev.append(index)
+                if index==1:raise ValueError('cleanup')
+                return v._hb_solve_G('pipe',q,dims,.6,.4,2.)
+        except ValueError:
+            assert current_method_context() is None
+            return None
+        finally:assert current_method_context() is None
+    with concurrent.futures.ThreadPoolExecutor(2) as pool: a,b,c=list(pool.map(task,[0,1,0]))
+    assert a==c and b is None
+
+
+def test_hpna03c_authentic_n2_roots():
+    import hashlib
+    from pathlib import Path
+    import cfw128_r4a_integration as r
+    from tests import hpna03c_n2_reference as n2
+    assert hashlib.sha256(Path(n2.__file__).read_bytes()).hexdigest()=='da840e54b7615fb21e3eefa5c6ef53f11a62c2c6534c6096855ebccdbe12d6eb'
+    assert hashlib.sha256(Path('en2_compiled_r4a.py').read_bytes()).hexdigest()==r.EN2_SHA256
+    for kind,q,d,n,K,ty in n2._GRID:
+        assert r.solve(kind,q,d,n,K,ty).hex()==n2.n2_solve_final(kind,q,d,n,K,ty).hex()
+
+
+def test_hpna03c_scientific_green_and_genuine_mutations(tmp_path):
+    import json, copy
+    import numpy as np
+    from test_cfw09_accelerated_runtime import encoded as _primitive
+    import cfw128_er03_event_aligned_vertical as v
+    from tests import hpna03c_scoring as s
+    snapshot=lambda t:(t,(('Mud',1.),),(('Mud',1.),),0.)
+    rows=((0.,1.,1.,'pump','Mud',(('Mud',1.),),(('ANNULAR_MOUTH',(('Mud',1.),)),('PIPE_HEAD',())),0.),)
+    rows=(*rows,(1.,1.,0.,'pump','Mud',(),(('ANNULAR_MOUTH',()),('PIPE_HEAD',())),0.))
+    observation=(s.NPI_TAG,snapshot(0.),rows,snapshot(1.),snapshot(1.))
+    result=v.SimResult(t=np.array([0.,1.]),whp=np.array([1.,1.]),pump=np.array([1.,1.]),
+        hydro=np.array([1.,1.]),dyn=np.array([1.,1.]),q_in=np.array([1.,0.]),q_out=np.array([1.,0.]),
+        t_eod=1.,final_hydro_kpsi=1.,hydro0_kpsi=1.,whp_final_psi=1000.,bottom_shutin_psi=1000.,
+        diag={'lam_alpha_policy_status':'VALID','event_intervals':((0.,1.,1.,'Mud',1.,1.,'normal'),(1.,1.,0.,'Mud',0.,0.,'tail_cap')),'native_port_inventory_v1':observation,'vol_audit':{'qi_tot':1.,'qo_tot':1.,'leak_bbl':{'pump':0.},'dres_pipe_bbl':{'pump':0.}}})
+    raw=_primitive(result); ref=tmp_path/'reference.json'; ref.write_text(json.dumps(raw))
+    positive=s.score_pair(ref,ref,'synthetic native schema',expect_exact=True)
+    assert positive['verdict']=='PASS',positive
+    tree,_=s.load_tree(ref)
+    for mutation in ('nan','order','root','time','duplicate_key','port','stock','cancel','terminal','extra_snapshot','extra_stock','diag_order','metadata','event_rate'):
+        bad=copy.deepcopy(raw)
+        # Work with normalized dataclass tree so exact shape is explicit.
+        bad=json.loads(json.dumps(tree)); fields={name:value for name,value in bad[2]};diag=s._dd(fields['diag']);npi=diag['native_port_inventory_v1']
+        if mutation=='nan':npi[1][2][1][0][1][7]=['float','nan']
+        elif mutation=='order':bad[2][0],bad[2][1]=bad[2][1],bad[2][0]
+        elif mutation=='root':bad[1]='untrusted.SimResult'
+        elif mutation=='time':npi[1][2][1][0][1][1]=['float',float(1.1).hex()]
+        elif mutation=='duplicate_key':fields['diag'][1].append(copy.deepcopy(fields['diag'][1][0]))
+        elif mutation=='port':npi[1][2][1][0][1][6][1][0][1][0]=['str','WRONG']
+        elif mutation=='stock':npi[1][2][1][0][1][7]=['float',float(.5).hex()]
+        elif mutation=='extra_snapshot':npi[1].append(copy.deepcopy(npi[1][-1]))
+        elif mutation=='extra_stock':npi[1][1][1].append(['float','0x0.0p+0'])
+        elif mutation=='diag_order':fields['diag'][1].reverse()
+        elif mutation=='metadata':diag['lam_alpha_policy_status'][1]='CHANGED'
+        elif mutation=='event_rate':diag['event_intervals'][1][0][1][5]=['float',float(1.001).hex()]
+        elif mutation=='terminal':
+            row=npi[1][2][1][-1][1]
+            token=['tuple',[['str','Mud'],['float',float(1e-10).hex()]]]
+            row[5][1].append(copy.deepcopy(token))
+            row[6][1][0][1][1][1].append(copy.deepcopy(token))
+        elif mutation=='cancel':
+            tokens=npi[1][2][1][0][1][5][1]
+            tokens[0][1][1]=['float',float(.5).hex()]
+            tokens.append(['tuple',[['str','OTHER'],['float',float(.5).hex()]]])
+        path=tmp_path/(mutation+'.json');path.write_text(json.dumps(bad))
+        try: decision=s.score_pair(path,ref,mutation,expect_exact=mutation not in ('terminal','extra_snapshot','extra_stock','diag_order','metadata','event_rate'))
+        except (s.ScorerSchemaError,s.TC.SchemaError,ValueError):continue
+        assert decision['verdict']=='FAIL',(mutation,decision)
+    for ref_vol,delta,row,expected in [(0.,1e-7,0,False),(1.,1e-6,1,True)]:
+        stream=s._new_stream();events=[];s._leaf(stream,ref_vol,ref_vol+delta,row,events,('ANNULAR_MOUTH','Mud'))
+        assert not stream['reference_nonzero_rows'] if ref_vol==0 else stream['reference_nonzero_rows']=={row}
+    assert s.reference_boundaries({1,2,5})=={0,3,4,6}
+    with pytest.raises(s.ScorerSchemaError):
+        s._leaf(s._new_stream(),0.,-0.,0,[],('PIPE_HEAD','Mud'))
+
+
+@pytest.mark.parametrize('fault', ['missing_numba','unqualified','wrong_origin','wrong_actual_version',
+                                  'disabled_jit','unexpected_import','kernel_drift'])
+def test_hpna03c_runtime_classification(fault, monkeypatch):
+    import importlib.metadata
+    from pathlib import Path
+    import numpy, numba
+    import cfw128_r4a_integration as r
+    from cfw128_method_context import RuntimeUnavailable, MethodIntegrityError
+    r.runtime.cache_clear()
+    with monkeypatch.context() as m:
+        wanted=RuntimeUnavailable
+        version=r.importlib.metadata.version
+        if fault=='missing_numba':
+            def absent(name):
+                if name=='numba':raise importlib.metadata.PackageNotFoundError(name)
+                return version(name)
+            m.setattr(r.importlib.metadata,'version',absent)
+        elif fault=='unqualified':m.setattr(r.importlib.metadata,'version',lambda name:'0' if name=='numba' else version(name))
+        elif fault=='wrong_origin':m.setattr(numpy,'__file__','/untrusted/numpy/__init__.py');wanted=MethodIntegrityError
+        elif fault=='wrong_actual_version':m.setattr(numpy,'__version__','0');wanted=MethodIntegrityError
+        elif fault=='disabled_jit':m.setattr(numba.config,'DISABLE_JIT',1)
+        elif fault=='unexpected_import':
+            original=r.importlib.import_module
+            def broken(name):
+                if name=='numba':raise ModuleNotFoundError('unknown internal module',name='unknown_internal')
+                return original(name)
+            m.setattr(r.importlib,'import_module',broken);wanted=ModuleNotFoundError
+        elif fault=='kernel_drift':
+            read=Path.read_bytes
+            m.setattr(Path,'read_bytes',lambda p:read(p)+b'# drift' if p.name=='en2_compiled_r4a.py' else read(p));wanted=MethodIntegrityError
+        with pytest.raises(wanted):r.runtime()
+    r.runtime.cache_clear()
+    assert r.runtime().mode=='R4A_COMPILED'
+
+
+def test_hpna03c_late_capability_failure_rebuilds_off(bug01_reviewed_report_base, monkeypatch):
+    import cfw128_er03_numeric_adapter as a
+    from cfw128_method_context import RuntimeUnavailable
+    case,app=stage3_reviewed_app(bug01_reviewed_report_base,'CSG 9 5/8"')
+    case.phase(app,'phase10')
+    assert app.toggle(key='_include_simulation_widget').value is True
+    def unavailable(*args,**kwargs):raise RuntimeUnavailable('qualified capability disappeared')
+    with monkeypatch.context() as m:
+        m.setattr(a,'run_app_prediction',unavailable)
+        next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=120)
+    case.healthy(app)
+    assert app.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in app.session_state
+    assert any('qualified capability disappeared' in w.value for w in app.warning)
+    next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=120)
+    case.healthy(app)
+    assert not app.error and app.session_state['_compiled_doc_bytes']

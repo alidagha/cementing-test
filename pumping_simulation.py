@@ -46,12 +46,14 @@ def _omitted_simulation(state):
 
 
 def _prediction_enabled(state):
-    # Live App default with an explicit internal rollback.
-    flag = os.environ.get('CFW128_DESIGN_PREDICTION', '1')
-    if flag not in ('0', '1'):
-        raise ValueError('CFW128_DESIGN_PREDICTION must be 0 or 1.')
-    if flag != '1':
-        return False
+    # Only an explicit detached reference scope honors the historical rollback.
+    from cfw128_method_context import _REFERENCE_METHOD
+    if _REFERENCE_METHOD.get():
+        flag = os.environ.get('CFW128_DESIGN_PREDICTION', '1')
+        if flag not in ('0', '1'):
+            raise ValueError('Historical prediction flag must be 0 or 1')
+        if flag == '0':
+            return False
     # Detached calculation and research snapshots retain their existing lane.
     import streamlit as st
     from streamlit.runtime.scriptrunner import get_script_run_ctx

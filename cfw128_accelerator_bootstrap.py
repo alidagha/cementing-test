@@ -19,7 +19,7 @@ FLAG = 'CFW128_ACCELERATED_RUNTIME'
 PINS = {
  'DOC58_SI_CANDIDATE_03_TF2R_ER03.py': '79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f',
  'DOC58_G2D1_DIR_SCRATCH_01_ER03.py': '2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61',
- 'cfw128_er03_event_aligned_vertical.py': '0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993',
+ 'cfw128_er03_event_aligned_vertical.py': '3acde1af8106d1d8fb4f74a684e161c844e5a2af7f47328afb71c8dc05b225ad',
  'cfw128_er03_event_aligned_directional.py': 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f',
  'cfw128_hb03t_frozen.py': 'e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f',
 }
