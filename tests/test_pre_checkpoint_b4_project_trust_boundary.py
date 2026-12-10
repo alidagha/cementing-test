@@ -43,7 +43,7 @@ def encode(state):
 
 def publish(raw):
     prepared = io.decode_project(raw, DESERIALIZE)
-    app = AppTest.from_file(str(audit.ROOT / "main.py"), default_timeout=30)
+    app = audit.historical_app()
     io.replace_project_state(app.session_state, prepared, io.content_signature(raw))
     app.run()
     CASE.healthy(app)

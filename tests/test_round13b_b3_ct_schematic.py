@@ -653,6 +653,8 @@ EXPORT_UI_PAIRS = ((b'import math\nimport os\nimport re\nfrom collections import
 def before_export_ui(source, filename, *, require_current=False):
     if filename != 'phase_10_procedure.py':
         return source
+    from tests.hpna03c_compatibility import before_hpna03c
+    source = before_hpna03c(source, filename)
     if not require_current and not any(after in source for before, after in EXPORT_UI_PAIRS):
         return source
     for before, after in reversed(EXPORT_UI_PAIRS):
@@ -664,7 +666,8 @@ def before_export_ui(source, filename, *, require_current=False):
 
 def test_export_ui_exact_inverse_and_mutation_protection():
     filename = 'phase_10_procedure.py'
-    source = Path(filename).read_bytes()
+    from tests.hpna03c_compatibility import original_source
+    source = original_source(Path(filename).read_bytes(), filename)
     reference = subprocess.check_output(['git', 'show', '916d0570d8bcbaeef850da86868678c966bf9d4a:' + filename])
     assert hashlib.sha256(reference).hexdigest() == EXPORT_UI_BASE_SHA256
     assert before_export_ui(source, filename, require_current=True) == reference

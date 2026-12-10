@@ -72,8 +72,10 @@ def save_project(app):
     return raw
 
 
-def restore_project(raw):
-    app = AppTest.from_file(str(audit.ROOT / "main.py"), default_timeout=30)
+def restore_project(raw, *, reference=True):
+    # This suite owns historical solver/Word arrays. Native callers opt out.
+    app = (audit.historical_app() if reference else
+           AppTest.from_file(str(audit.ROOT / "main.py"), default_timeout=30))
     replace_project_state(app.session_state, decode_project(raw, audit.namespace["deserialize_item"]),
                           content_signature(raw))
     assert not any(key.startswith(("_centralizer_", "_compiled_doc_", "_pumping")) for key in app.session_state.to_dict())

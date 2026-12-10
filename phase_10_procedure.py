@@ -2062,12 +2062,12 @@ def _export_simulation_stage(state):
     if not pumping_simulation._prediction_enabled(state):
         return 'Running simulation (legacy)'
     # Admission already established this process's runtime. Never bootstrap for UI.
-    runtime_module = sys.modules.get('cfw128_accelerator_bootstrap')
-    if runtime_module is None:
-        return 'Running CFW128 simulation'
-    runtime = runtime_module.current_runtime()
-    label = {'ON': 'Accelerated', 'OFF': 'Original', 'FALLBACK': 'Fallback'}[runtime.mode]
-    return 'Running CFW128 simulation — Runtime: ' + label
+    from cfw128_method_context import _REFERENCE_METHOD
+    if _REFERENCE_METHOD.get():
+        from cfw128_accelerator_bootstrap import current_runtime
+        return 'Running reference simulation — Runtime: ' + {'ON':'Accelerated','OFF':'Original','FALLBACK':'Fallback'}[current_runtime().mode]
+    from cfw128_r4a_integration import runtime
+    return 'Running CFW128 simulation — Runtime: ' + runtime().mode
 
 
 def _export_build_summary(signature):
@@ -2093,9 +2093,28 @@ def _commit_simulation_selection():
 
 
 def render():
+    from cfw128_method_context import RuntimeUnavailable
     st.header("Phase X: Procedure & Export")
+    unavailable = st.session_state.pop('_cfw128_runtime_unavailable', None)
+    if (type(unavailable) is tuple and len(unavailable) == 2
+            and unavailable[0] == st.session_state.get('last_loaded_hash')
+            and not pumping_simulation.include_simulation(st.session_state)):
+        st.warning('CFW128 simulation unavailable: '+unavailable[1]+
+                   '. Simulation disabled; build Word without simulation charts.')
     if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get('job_type')) is not None
             and centralizer_applicable(st.session_state.get('job_type'))):
+        from cfw128_method_context import _REFERENCE_METHOD
+        if pumping_simulation.include_simulation(st.session_state) and not _REFERENCE_METHOD.get():
+            from cfw128_r4a_integration import qualify_runtime
+            from cfw128_method_context import RuntimeUnavailable
+            try:
+                qualify_runtime()
+            except RuntimeUnavailable as exc:
+                st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False
+                invalidate_document(st.session_state)
+                st.session_state.pop('_export_ui_summary', None)
+                st.warning('CFW128 simulation unavailable: '+str(exc)+
+                           '. Simulation has been disabled. Build Word without simulation charts.')
         st.session_state['_include_simulation_widget'] = pumping_simulation.include_simulation(st.session_state)
         selected = st.toggle('Include CFW128 simulation', key='_include_simulation_widget',
                              on_change=_commit_simulation_selection)
@@ -2357,6 +2376,13 @@ def render():
                             "✓ Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")
                             else "✓ Document generated."}
                         stage_view.empty()
+                except RuntimeUnavailable as e:
+                    stage_view.empty()
+                    st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False
+                    invalidate_document(st.session_state)
+                    st.session_state.pop('_export_ui_summary', None)
+                    st.session_state['_cfw128_runtime_unavailable'] = (st.session_state.get('last_loaded_hash'), str(e))
+                    st.rerun()
                 except Exception as e:
                     stage_view.empty()
                     st.error(f"✕ Template rendering error: {e} (Stage: {stage})")

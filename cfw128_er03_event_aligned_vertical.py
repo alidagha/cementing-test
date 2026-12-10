@@ -663,6 +663,7 @@ Command line:
 """
 
 import math
+from cfw128_method_context import current_method_context
 import os
 import sys
 from collections import OrderedDict
@@ -978,6 +979,12 @@ class Channel:
             c += w
 
     def spans(self, v0: float, v1: float, from_bottom: bool = True):
+        context = current_method_context()
+        if context is None or context.route == 'frozen':
+            return Channel._spans_frozen(self, v0, v1, from_bottom)
+        return context.spans(self, v0, v1, from_bottom)
+
+    def _spans_frozen(self, v0: float, v1: float, from_bottom: bool = True):
         """Intersect the cumulative volume interval [v0, v1] with the
         section windows -> ((sec, vol_in_sec), ...) in measurement order."""
         if v1 <= v0:
@@ -2129,6 +2136,12 @@ def _seg_blas_at_re(fl, kind, dims, n, K, ty, Re, q_hint):
 
 
 def _seg_fdm(remr, n_eff):
+    context = current_method_context()
+    if context is None or context.route == 'frozen':
+        return _seg_fdm_frozen(remr, n_eff)
+    return context.seg_fdm(remr, n_eff)
+
+def _seg_fdm_frozen(remr, n_eff):
     """TF-02: Dodge-Metzner (1959) Fanning friction factor from the implicit
     correlation  1/sqrt(f) = (4/n^0.75) log10(Re_MR f^(1-n/2)) - 0.4/n^1.2,
     solved with the engine's own frozen damped fixed-point schedule (the
@@ -2187,6 +2200,12 @@ def _seg_dm_at_re(fl, kind, dims, n, K, ty, Re, q_hint):
 
 
 def _seg_cross_re(fl, kind, dims, n, K, ty, lo, hi, q_hint):
+    context = current_method_context()
+    if context is None or context.route == 'frozen':
+        return _seg_cross_re_frozen(fl, kind, dims, n, K, ty, lo, hi, q_hint)
+    return context.cross_re(fl, kind, dims, n, K, ty, lo, hi, q_hint)
+
+def _seg_cross_re_frozen(fl, kind, dims, n, K, ty, lo, hi, q_hint):
     """The laminar(x LAM_ALPHA)/Dodge-Metzner turbulent crossing inside the
     window (the DLL's implicit psi-root reduced to the module's own
     curves; TF-02: re-anchored to the same DM map as the upper edge)."""
@@ -2455,6 +2474,12 @@ def _hb_quadrature_evaluator(original, kind, dims, n, K, ty, N, fluid):
 
 
 def _hb_solve_G(kind, q, dims, n, K, ty, N=120, *, fluid=None):
+    context = current_method_context()
+    if context is None or context.route == 'frozen':
+        return _hb_solve_G_frozen(kind, q, dims, n, K, ty, N=N, fluid=fluid)
+    return context.solve(kind, q, dims, n, K, ty, N=N, fluid=fluid)
+
+def _hb_solve_G_frozen(kind, q, dims, n, K, ty, N=120, *, fluid=None):
     """Invert q(G) by bisection (TEST-1 schedule, N=120)."""
     glo = (2.0 * ty / (dims[0] if kind == 'slot' else 2.0 * dims[0])) \
         if ty > 0 else 1e-9
@@ -2487,6 +2512,9 @@ def _hb_G_cached(fl, kind, dims, q, n, K, ty):
     capped memory; eviction is result-neutral because _hb_solve_G is
     a pure function of the key.  The cache lives and dies with the
     fluid -> no cross-job state can leak (v1.2.5 HB3 retained)."""
+    context = current_method_context()
+    if context is not None and context.route != 'frozen':
+        return context.hb_G_cached(fl, kind, dims, q, n, K, ty)
     key = (kind, q, dims[0], dims[1] if len(dims) > 1 else 0.0,
            n, K, ty, fl._rho)
     try:
@@ -2585,6 +2613,12 @@ def fric_pipe_hb(q, L, D, fl: Fluid, lam_alpha=None):
 
 
 def _seg_cross_re_scheduled(fl, dims, n, K, ty, lo, hi, q_hint):
+    context = current_method_context()
+    if context is None or context.route == 'frozen':
+        return _seg_cross_re_scheduled_frozen(fl, dims, n, K, ty, lo, hi, q_hint)
+    return context.cross_re_scheduled(fl, dims, n, K, ty, lo, hi, q_hint)
+
+def _seg_cross_re_scheduled_frozen(fl, dims, n, K, ty, lo, hi, q_hint):
     """v1.4.2 slot window fallback: the scheduled-laminar / Dodge-Metzner
     crossing root inside the window (inverted-edges case; TF-02: the
     turbulent side carries the same re-anchored DM map).  The laminar
@@ -2850,6 +2884,13 @@ def head_pa(col, v_or_chan, fluids):
 
 
 def fric_col_pa(col, v_or_chan, q_m3s, fluids, geom, is_pipe,
+                lam_alpha=1.0):
+    context = current_method_context()
+    if context is None or context.route == 'frozen':
+        return _fric_col_pa_frozen(col, v_or_chan, q_m3s, fluids, geom, is_pipe, lam_alpha)
+    return context.fric_col(col, v_or_chan, q_m3s, fluids, geom, is_pipe, lam_alpha)
+
+def _fric_col_pa_frozen(col, v_or_chan, q_m3s, fluids, geom, is_pipe,
                 lam_alpha=1.0):
     """Column friction (Pa) — capacity scalar (legacy, geom dims) or a
     D11 Channel (per-section dims).  lam_alpha: v1.2.7 laminar

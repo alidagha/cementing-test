@@ -169,10 +169,25 @@ def legacy_word_fixture():
         yield
 
 
+def historical_app():
+    """Unrun AppTest for explicit historical Word/restore fixtures only."""
+    return AppTest.from_string(
+        "from pathlib import Path\n"
+        "from cfw128_er03_numeric_adapter import reference_prediction_scope\n"
+        "with reference_prediction_scope():\n"
+        "    exec(compile(Path('main.py').read_text(), 'main.py', 'exec'))\n",
+        default_timeout=30)
+
+
 @patch.dict("os.environ", {"CFW128_DESIGN_PREDICTION": "0"})
 class AuditRegressions(unittest.TestCase):
     def app(self, project=None):
-        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=30)
+        import os
+        if os.environ.get('CFW128_DESIGN_PREDICTION') == '0':
+            # Explicit historical fixture, never a production environment selector.
+            app = historical_app()
+        else:
+            app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=30)
         for key, value in (project or {}).items():
             app.session_state[key] = value
         app.run()
