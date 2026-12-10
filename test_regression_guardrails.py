@@ -91,11 +91,11 @@ def _seed_session():
         },
         "cement_params": {
             "Lead": {"yield": 1.818, "mix_water": 40.0, "dead_vol": 2.0,
-                     "tank_name": "Tank 1", "base_cement": "Cement G Delijan",
+                     "tank_name": "Mud Reserve Tanks", "base_cement": "Cement G Delijan",
                      "solution": "Fresh Water", "top_mode": "Depth (m MD)",
                      "top_depth": 1250.0},
             "Tail": {"yield": 1.360, "mix_water": 25.0, "dead_vol": 1.0,
-                     "tank_name": "Tank 2", "base_cement": "Cement G Delijan",
+                     "tank_name": "Batch Mixer Tanks", "base_cement": "Cement G Delijan",
                      "solution": "Fresh Water", "top_mode": "Depth (m MD)",
                      "top_depth": 2000.0},
         },

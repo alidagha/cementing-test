@@ -641,7 +641,8 @@ def test_ct_ui_build_restore_and_operational_edits_retire_download(valid_ct,tmp_
 def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
     import ast,subprocess
     before=ast.parse(subprocess.check_output(['git','show','f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6:test_regression_guardrails.py']))
-    after=ast.parse(Path('test_regression_guardrails.py').read_text())
+    from tests.hpna03c_compatibility import before_uat23_b1
+    after=ast.parse(before_uat23_b1(Path('test_regression_guardrails.py').read_bytes(), 'test_regression_guardrails.py', require_current=True))
     approved=ast.parse(subprocess.check_output(['git','show','e4db7795135fc3039fe9ce281586ec80f42b75c5:test_regression_guardrails.py']))
     fixture_names={'test_master_context_contains_placement_keys','test_blank_volume_basis_exports_as_na',
                    'test_preflush_payload_recomputed_at_export_time','test_spacer_densities_sort_numerically'}

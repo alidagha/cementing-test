@@ -307,6 +307,14 @@ def r17_restore_allowed_border_delta(before, after):
     """Independent comparator: only total-cell border changes are eligible."""
     from lxml import etree
     old = Document(BytesIO(before));new = Document(BytesIO(after))
+    # Exact additional UAT23 deltas; keep all original border protections.
+    from test_uat_round7b_report import _u23_restore_lab_alignment
+    _u23_restore_lab_alignment(old,new)
+    old_survey = next(t for t in old.tables if t.cell(0,0).text == 'Directional Survey Data')
+    new_survey = next(t for t in new.tables if t.cell(0,0).text == 'Directional Survey Data')
+    assert old_survey.cell(2,4).text == '(deg/m)'
+    assert new_survey.cell(2,4).text == '(deg/100 ft)'
+    old_survey.cell(2,4)._tc.xpath('.//w:t')[0].text = '(deg/100 ft)'
     targets = 0
     for a,b in zip(old.tables,new.tables):
         if a.cell(0,0).text != 'Conventional':

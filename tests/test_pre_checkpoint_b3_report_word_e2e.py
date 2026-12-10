@@ -1047,7 +1047,7 @@ def test_r16c_real_word_dates_surface_note_restore_and_cache(r16c_document_sourc
         "raw_dates":expected_iso,"raw_hours":qc["Main"]["surface_hardened_hours"]},indent=2))
     errors=[]
     for index,field in enumerate(R16C_DATES):
-        expected=f"2026/10/{3+index:02d}"
+        expected=f"2026/{3+index:02d}/10"
         if expected not in dates[field] or expected_iso[field] in dates[field]:errors.append((field,dates[field],expected))
     expected_note="NOTE 10: The Surface Sample Exhibited Hardening After 8.25 Hours"
     if text.count(expected_note)!=1:errors.append(("surface note",[p for p in paragraphs if "Hard" in p and "NOTE " in p],expected_note))
@@ -1073,7 +1073,8 @@ def test_r16c_real_word_dates_surface_note_restore_and_cache(r16c_document_sourc
 
 
 @pytest.mark.parametrize("value,expected", [
-    ("2026-10-03", "2026/10/03"), ("2024-02-29", "2024/02/29"),
+    pytest.param("2026-10-03", "2026/03/10", id="2026-10-03-2026/10/03"),
+    pytest.param("2024-02-29", "2024/29/02", id="2024-02-29-2024/02/29"),
     ("0001-01-01", "0001/01/01"), (None, None), ("", ""), ("-", "-"),
     ("1405/07/11", "1405/07/11"), ("2026/10/03", "2026/10/03"),
     ("2026-02-29", "2026-02-29"), ("2026-13-03", "2026-13-03"),
@@ -1099,16 +1100,18 @@ def test_r16c_terminal_dates_are_explicit_valid_calendar_fields_only(value, expe
 def test_r16c_native_calendar_objects_render_in_actual_template(r16c_document_source, kind, tmp_path):
     from datetime import date, datetime, timezone, timedelta
     ctx = context(deepcopy(r16c_document_source))
-    values = {key: date(2026, 10, 3+i) if kind == "date" else
-              datetime(2026, 10, 3+i, 0, 15, tzinfo=timezone(timedelta(hours=3)))
-              for i, key in enumerate(R16C_DATES)}
+    dates = [date(2026,11,25), date(2024,2,29), date(2026,12,31),
+             date(1,1,1), date(2026,7,15), date(2026,4,30)]
+    values = {key: day if kind == "date" else
+              datetime(day.year,day.month,day.day,0,15,tzinfo=timezone(timedelta(hours=3)))
+              for key,day in zip(R16C_DATES,dates)}
     ctx.update(values)
     doc = report.DocxTemplate(report.TEMPLATE_PATH)
     doc.render(report._word_quantity_context(ctx))
     target = tmp_path / (kind + ".docx")
     doc.save(target)
     actual = r16c_date_paragraphs(Document(target))
-    assert actual == {key: f"2026/10/{3+i:02d}" for i, key in enumerate(R16C_DATES)}
+    assert actual == dict(zip(R16C_DATES, ("2026/25/11", "2024/29/02", "2026/31/12", "0001/01/01", "2026/15/07", "2026/30/04")))
     assert {key: ctx[key] for key in R16C_DATES} == values
 
 
