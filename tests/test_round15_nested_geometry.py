@@ -2862,7 +2862,7 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     with monkeypatch.context() as legacy:
         legacy.setenv('CFW128_DESIGN_PREDICTION', '0')
         original_doc=build(case.app(without_mud))
-        measured_doc=build(second)
+        measured_doc=build(case.app(restored))
     (tmp_path/'before-mud.docx').write_bytes(original_doc)
     (tmp_path/'reviewed-mud.docx').write_bytes(measured_doc)
     with ZipFile(BytesIO(original_doc)) as old,ZipFile(BytesIO(measured_doc)) as new:
@@ -10239,7 +10239,7 @@ def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeyp
             adapter.validate_app_prediction(source, numeric, **{**scope, 'session_scope': 'other'})
         with pytest.raises(ValueError, match='Current CFW128 App build identity required'):
             adapter.validate_app_prediction(source, numeric, **{**scope, 'expected_app_source_sha': 'a' * 40})
-        with pytest.raises(ValueError, match='solver output identity'):
+        with pytest.raises(ValueError, match='^R4A completed-method evidence differs$'):
             adapter.validate_app_prediction(source, replace(numeric, q_out_bpm=(999., *numeric.q_out_bpm[1:])), **scope)
         with pytest.raises(TypeError):
             adapter.validate_numeric_evidence(numeric)
@@ -10249,25 +10249,32 @@ def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeyp
             'TARGET_NOT_INCREMENT', 'FANN35_R1B1_SPRING1_SOFTWARE_CONVENTION_ONLY', boundary.gel_pa_by_fluid)
         research = adapter.run_numeric_test_case(source, expected_app_source_sha=numeric.app_build_identity,
             boundary=research_boundary, stepping='event_aligned_test_only')
+        # Keep the original exact Frozen comparison on its actual authority.
+        # Operational R4A has a separate same-method N2 audit below.
+        assert numeric.method[1] == 'R4A_COMPILED'
+        with adapter.reference_prediction_scope():
+            historical = run(source, **scope)
+            adapter.validate_app_prediction(source, historical, **scope)
+        assert historical.method is None
         for name in ('time_min', 'pump_kpsi', 'whp_kpsi', 'hydrostatic_kpsi', 'total_pressure_kpsi',
                      'q_in_bpm', 'q_out_bpm', 'events'):
-            assert getattr(numeric, name) == getattr(research, name)
+            assert getattr(historical, name) == getattr(research, name)
         with pytest.raises(TypeError, match='App Design/Prediction'):
             adapter.validate_app_prediction(source, research, **scope)
         raw = save_project(app)
         (tmp_path / 'stage3-browser-project.json').write_bytes(raw)
         assert b'CFW128_DESIGN_PREDICTION' not in raw and b'AppPrediction' not in raw
-        restored = restore_project(raw)
+        restored = restore_project(raw, reference=False)
         assert '_compiled_doc_bytes' not in restored.session_state
 
-        # Exercise rollback against the real ON cache in the same session.
+        # Obsolete environment rollback cannot select a live numerical method.
         monkeypatch.setenv('CFW128_DESIGN_PREDICTION', '0')
-        monkeypatch.setattr(pumping_simulation.fcm, 'build_three_charts', legacy)
         case.phase(app, 'phase10')
-        assert '_compiled_doc_bytes' not in app.session_state
+        assert app.session_state['_compiled_doc_bytes']
         next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
         assert not app.error and '_compiled_doc_bytes' in app.session_state
-        assert len(reports) == 2 and not reports[-1].get('prediction') and len(launches) == 1
+        assert len(reports) == 2 and reports[-1]['prediction'] and len(launches) == 2
+        assert reports[-1]['result'].method[1] == 'R4A_COMPILED'
         monkeypatch.delenv('CFW128_DESIGN_PREDICTION')
         case.phase(restored, 'phase10')
         assert not next(b for b in restored.button if b.label == 'Build Word Document').disabled
@@ -10280,7 +10287,7 @@ def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeyp
         gel.set_value('').run()
         case.phase(app, 'phase10')
         assert next(b for b in app.button if b.label == 'Build Word Document').disabled
-        assert '_compiled_doc_bytes' not in app.session_state and len(launches) == 1
+        assert '_compiled_doc_bytes' not in app.session_state and len(launches) == 2
 
 
 def test_stage3_app_inputs_and_word_fail_closed(bug01_reviewed_report_base, monkeypatch, tmp_path):
@@ -10340,8 +10347,9 @@ def test_stage3_app_inputs_and_word_fail_closed(bug01_reviewed_report_base, monk
     with monkeypatch.context() as mode:
         mode.setenv('CFW128_DESIGN_PREDICTION', 'invalid')
         case.phase(app, 'phase10')
-        assert any('must be 0 or 1' in error.value for error in app.error)
-        assert next(b for b in app.button if b.label == 'Build Word Document').disabled
+        assert not app.error
+        assert not next(b for b in app.button if b.label == 'Build Word Document').disabled
+        assert app.toggle(key='_include_simulation_widget').value is True
 
     def word_failure(*args, **kwargs):
         assert kwargs['pumping_report']['prediction'] is True
@@ -10510,6 +10518,14 @@ def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
     import cfw128_r4a_integration as r
     from tests.hpna03c_compatibility import original_source, CHANGES
     runtime=r.qualify_runtime()
+    import cfw128_er03_numeric_adapter as adapter
+    for obsolete in ('0', 'invalid'):
+        with monkeypatch.context() as flags:
+            flags.setenv('CFW128_DESIGN_PREDICTION', obsolete)
+            flags.setenv('CFW128_ACCELERATED_RUNTIME', obsolete)
+            assert adapter.current_runtime() is runtime
+            assert r.qualify_runtime() is runtime
+            assert not scope._REFERENCE_METHOD.get()
     for name in CHANGES:
         raw=Path(name).read_bytes()
         original=subprocess.check_output(['git','show','c35efe793dd2194b077e4c444a9ce75669b9491c:'+name])
