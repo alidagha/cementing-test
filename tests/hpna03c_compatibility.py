@@ -1293,6 +1293,7 @@ UAT23_B3_CHANGES = {'engineering_tools.py': ('d0aa28f47855307f84f59a0f87407c2252
                    b"dation_message'] = str(exc)\n")])}
 
 def before_uat23_b3(source, filename, *, require_current=False):
+    source = before_pr59_recovery(source, filename)
     source = before_uat23_mud_gel_recovery(source, filename)
     if filename not in UAT23_B3_CHANGES:
         return source
@@ -1320,3 +1321,211 @@ def before_uat23_mud_gel_recovery(source, filename, *, require_current=False):
     original = source.replace(after, before, 1)
     assert sha256(original).hexdigest() == UAT23_MUD_GEL_B3_SHA256, filename
     return original
+
+
+# PR59: exact inverse to fixed published failed candidate; no numerical authority changed.
+PR59_PARENT = 'ccb2512d60f9731075c9353402fe6656ebd83864'
+PR59_CHANGES = {'main.py': ('43f90f902d2698bd441221d51740617fcb4c447e14349467bb60045a1d084262',
+             [(b'    from well_profile import geometry_defaults, geothermal_defaults\n    from project_sta'
+               b'te import DOC_CONTROL_DEFAULTS, lab_source_signature, request_description_for_job\n    fr'
+               b'om phase_9_centralizer import new_config\n    from phase_5_cement import REQUIRED_ADDITIV'
+               b'E_COLUMNS\n',
+               b'    from well_profile import geometry_defaults, geothermal_defaults\n    from project_sta'
+               b'te import DOC_CONTROL_DEFAULTS, lab_source_signature, request_description_for_job\n    fr'
+               b'om copy import deepcopy\n    from phase_9_centralizer import new_config\n    from phase_5_'
+               b'cement import REQUIRED_ADDITIVE_COLUMNS\n'),
+              (b'                key: new_rheology_dataset() for key, _ in RHEOLOGY_DATASETS}}\n        el'
+               b'if name == materials_db.MUD_LAB_FLUID:\n            empty_mud = {"rheology": {"bhct_down"'
+               b': {\n                **new_rheology_dataset(), "gel_10_sec": "-", "gel_10_min": "-"}}}\n  '
+               b'          mud_records = project.get("lab_qc_params", {})\n            current_mud = mud_r'
+               b'ecords.get(name) if isinstance(mud_records, dict) else None\n            # Recognize only'
+               b' the complete, untouched lazy mount. JSON keeps\n            # False distinct from zero; '
+               b'partial/unknown/reviewed records stay.\n            if (json.dumps(current_mud, sort_keys'
+               b'=True, allow_nan=False)\n                    == json.dumps(empty_mud, sort_keys=True, all'
+               b'ow_nan=False)):\n                defaults["lab_qc_params"][name] = empty_mud\n        elif'
+               b' name == "Pre Flush" and name in project.get("lab_qc_params", {}):\n            from cent'
+               b'ralizer_adapter import _dynamic_fann\n',
+               b'                key: new_rheology_dataset() for key, _ in RHEOLOGY_DATASETS}}\n        el'
+               b'if name == materials_db.MUD_LAB_FLUID:\n            empty_mud = {"rheology": {"bhct_down"'
+               b': new_rheology_dataset()}}\n            mud_records = project.get("lab_qc_params", {})\n  '
+               b'          current_mud = mud_records.get(name) if isinstance(mud_records, dict) else None'
+               b'\n            # Recognize only the complete, untouched lazy mount. JSON keeps\n           '
+               b' # False distinct from zero; partial/unknown/reviewed records stay.\n            for gel '
+               b'in ("", "-"):\n                candidate = deepcopy(empty_mud)\n                candidate['
+               b'"rheology"]["bhct_down"].update(gel_10_sec=gel, gel_10_min=gel)\n                if (json'
+               b'.dumps(current_mud, sort_keys=True, allow_nan=False)\n                        == json.dum'
+               b'ps(candidate, sort_keys=True, allow_nan=False)):\n                    defaults["lab_qc_pa'
+               b'rams"][name] = candidate\n        elif name == "Pre Flush" and name in project.get("lab_q'
+               b'c_params", {}):\n            from centralizer_adapter import _dynamic_fann\n'),
+              (b'            except ValueError:\n                continue\n            data = {key: {**new_'
+               b'rheology_dataset(), "gel_10_sec": "-", "gel_10_min": "-"}\n                    for key, _'
+               b' in RHEOLOGY_DATASETS}\n            data["bhct_down"].update(selected=True, readings=lega'
+               b'cy)\n            defaults["lab_qc_params"][name] = {"rheology": data}\n    defaults["stand'
+               b'alone_spacer_config"] = {\n        "mode": None, "dead_vol": None, "tank_name": materials'
+               b'_db.get_tank_name(job)}\n',
+               b'            except ValueError:\n                continue\n            for gel in ("", "-")'
+               b':\n                data = {key: {**new_rheology_dataset(), "gel_10_sec": gel, "gel_10_min'
+               b'": gel}\n                        for key, _ in RHEOLOGY_DATASETS}\n                data["b'
+               b'hct_down"].update(selected=True, readings=legacy)\n                candidate = {"rheology'
+               b'": data}\n                if (json.dumps(project["lab_qc_params"][name], sort_keys=True, '
+               b'allow_nan=False)\n                        == json.dumps(candidate, sort_keys=True, allow_'
+               b'nan=False)):\n                    defaults["lab_qc_params"][name] = candidate\n    default'
+               b's["standalone_spacer_config"] = {\n        "mode": None, "dead_vol": None, "tank_name": m'
+               b'aterials_db.get_tank_name(job)}\n'),
+              (b'        "type": "Combined (Water + NaCl + Wash)", "nacl_multiplier": 126.0, "wash_multiplier'
+               b'": 3.0,\n    }\n\n    reports = project.get("report_text_state", {})\n',
+               b'        "type": "Combined (Water + NaCl + Wash)", "nacl_multiplier": 126.0, "wash_multiplier'
+               b'": 3.0,\n    }\n    untouched_preflush = dict(defaults["preflush_config"], dead_vol=None)\n'
+               b'    if (json.dumps(project.get("preflush_config"), sort_keys=True, allow_nan=False)\n    '
+               b'        == json.dumps(untouched_preflush, sort_keys=True, allow_nan=False)):\n        def'
+               b'aults["preflush_config"] = untouched_preflush\n\n    reports = project.get("report_text_st'
+               b'ate", {})\n')]),
+ 'phase_6_spacer.py': ('8fd259898f8a1ad8c2b43626ae5f9051e656198b2f437e69dc6ef477ec803f81',
+                       [(b'                        on_change=_commit_preflush_param, args=("dead_vol", dead'
+                         b'_key),\n                        help="Additional Fresh Water for preparation; the'
+                         b' programmed pumped volume is unchanged.")\n        try:\n            payload = com'
+                         b'pute_preflush_payload(pf_cfg, pf_info)\n',
+                         b'                        on_change=_commit_preflush_param, args=("dead_vol", dead'
+                         b'_key),\n                        help="Additional Fresh Water for preparation; the'
+                         b' programmed pumped volume is unchanged.")\n        payload = None\n        try'
+                         b':\n            payload = compute_preflush_payload(pf_cfg, pf_info)\n'),
+                        (b'            invalidate_document(st.session_state)\n            st.warning(str(exc'
+                         b'))\n            return\n        nacl_mult = payload["nacl_multiplier"]\n       '
+                         b' wash_mult = payload["wash_multiplier"]\n        nacl_amt = payload["nacl_lbs"]\n '
+                         b'       wash_amt = payload["wash_gal"]\n        water_amt = payload["water_bbl'
+                         b'"]\n\n        if selected_type == "Fresh Water Only":\n            st.info(f"**'
+                         b'Water volume required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")'
+                         b'\n            st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water'
+                         b' ahead as mechanical wash.")\n\n        elif selected_type == "Water + Chemical Wa'
+                         b'sh":\n            col1, col2, col3 = st.columns(3)\n            with col1:\n   '
+                         b'             st.info(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n '
+                         b'           with col2:\n                wash_mult = st.number_input(\n',
+                         b'            invalidate_document(st.session_state)\n            st.warning(str(exc'
+                         b'))\n        if payload is not None:\n            nacl_mult = payload["nacl_multipl'
+                         b'ier"]\n            wash_mult = payload["wash_multiplier"]\n            nacl_amt = '
+                         b'payload["nacl_lbs"]\n            wash_amt = payload["wash_gal"]\n            water'
+                         b'_amt = payload["water_bbl"]\n\n        if selected_type == "Fresh Water Only":'
+                         b'\n            if payload is not None:\n                st.info(f"**Water volume re'
+                         b'quired:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")\n            if'
+                         b' payload is not None:\n                st.info(f"**Generated Note:** Pump **{pf_v'
+                         b'ol:.1f} bbl** Fresh Water ahead as mechanical wash.")\n\n        elif selected_typ'
+                         b'e == "Water + Chemical Wash":\n            col1, col2, col3 = st.columns(3)\n     '
+                         b'       with col1:\n                if payload is not None:\n                    st'
+                         b'.info(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n            with'
+                         b' col2:\n                wash_mult = st.number_input(\n'),
+                        (b'                pf_cfg["wash_multiplier"] = wash_mult\n            with col3:\n   '
+                         b'             wash_amt = payload["wash_gal"]\n                st.info(f"**Chemical'
+                         b' wash amount:**\\n\\n**{wash_amt:.1f}** gal")\n            st.info(f"**Generate'
+                         b'd Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fr'
+                         b'esh Water.")\n\n        elif selected_type == "Brine (Water + NaCl)":\n        '
+                         b'    col1, col2, col3 = st.columns(3)\n            with col1:\n                st.i'
+                         b'nfo(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n            with c'
+                         b'ol2:\n                nacl_mult = st.number_input(\n',
+                         b'                pf_cfg["wash_multiplier"] = wash_mult\n            with col3:\n   '
+                         b'             if payload is not None:\n                    wash_amt = payload["was'
+                         b'h_gal"]\n                if payload is not None:\n                    st.info(f"**'
+                         b'Chemical wash amount:**\\n\\n**{wash_amt:.1f}** gal")\n            if payload i'
+                         b's not None:\n                st.info(f"**Generated Note:** Mix **{wash_amt:.1f} g'
+                         b'al** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n\n        elif selec'
+                         b'ted_type == "Brine (Water + NaCl)":\n            col1, col2, col3 = st.columns(3)'
+                         b'\n            with col1:\n                if payload is not None:\n            '
+                         b'        st.info(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n      '
+                         b'      with col2:\n                nacl_mult = st.number_input(\n'),
+                        (b'                pf_cfg["nacl_multiplier"] = nacl_mult\n            with col3:\n   '
+                         b'             nacl_amt = payload["nacl_lbs"]\n                st.info(f"**NaCl amo'
+                         b'unt:**\\n\\n**{nacl_amt:.1f}** lb")\n            st.info(f"**Generated Note:** '
+                         b'Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")\n\n'
+                         b'        else:  # Combined (Water + NaCl + Wash)\n            col1, col2, col3, co'
+                         b'l4 = st.columns([1.2, 1.2, 1.2, 1.2])\n            with col1:\n                st.'
+                         b'info(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n            with '
+                         b'col2:\n                nacl_mult = st.number_input(\n',
+                         b'                pf_cfg["nacl_multiplier"] = nacl_mult\n            with col3:\n   '
+                         b'             if payload is not None:\n                    nacl_amt = payload["nac'
+                         b'l_lbs"]\n                if payload is not None:\n                    st.info(f"**'
+                         b'NaCl amount:**\\n\\n**{nacl_amt:.1f}** lb")\n            if payload is not None'
+                         b':\n                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** '
+                         b'NaCl in **{water_amt:.1f} bbl** Fresh Water.")\n\n        else:  # Combined (Water'
+                         b' + NaCl + Wash)\n            col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, '
+                         b'1.2])\n            with col1:\n                if payload is not None:\n       '
+                         b'             st.info(f"**Preparation water:**\\n\\n**{water_amt:.1f}** bbl")\n '
+                         b'           with col2:\n                nacl_mult = st.number_input(\n'),
+                        (b'                )\n                pf_cfg["nacl_multiplier"] = nacl_mult\n        '
+                         b'        nacl_amt = payload["nacl_lbs"]\n                st.info(f"**NaCl:** {nacl'
+                         b'_amt:.1f} lb")\n            with col3:\n                wash_mult = st.number_inpu'
+                         b't(\n',
+                         b'                )\n                pf_cfg["nacl_multiplier"] = nacl_mult\n        '
+                         b'        if payload is not None:\n                    nacl_amt = payload["nacl_lbs'
+                         b'"]\n                if payload is not None:\n                    st.info(f"**NaCl:'
+                         b'** {nacl_amt:.1f} lb")\n            with col3:\n                wash_mult = st.num'
+                         b'ber_input(\n'),
+                        (b'                )\n                pf_cfg["wash_multiplier"] = wash_mult\n        '
+                         b'        wash_amt = payload["wash_gal"]\n                st.info(f"**Wash:** {wash'
+                         b'_amt:.1f} gal")\n            with col4:\n                st.metric("Preparation wa'
+                         b'ter", f"{water_amt:.1f} bbl")\n            st.info(f"**Generated Note:** Dissolve'
+                         b' **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{'
+                         b'water_amt:.1f} bbl** Fresh Water.")\n\n        # Transient view of the current can'
+                         b'onical preparation.\n',
+                         b'                )\n                pf_cfg["wash_multiplier"] = wash_mult\n        '
+                         b'        if payload is not None:\n                    wash_amt = payload["wash_gal'
+                         b'"]\n                if payload is not None:\n                    st.info(f"**Wash:'
+                         b'** {wash_amt:.1f} gal")\n            with col4:\n                if payload is not'
+                         b' None:\n                    st.metric("Preparation water", f"{water_amt:.1f} bbl"'
+                         b')\n            if payload is not None:\n                st.info(f"**Generated Note'
+                         b':** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical'
+                         b' Wash in **{water_amt:.1f} bbl** Fresh Water.")\n\n        # Transient view of the'
+                         b' current canonical preparation.\n')]),
+ 'project_state.py': ('ec647723c8575d13335b97bc1b084030e8f7385ed2f7f393a5618b15500f48db',
+                      [(b'    volume = number(info.get("volume"), "Pre Flush volume")\n    density = requir'
+                        b'e_fluid_density("Pre Flush", info.get("density"))\n    effective = require_positi'
+                        b've_density(info["effective_density"]) if "effective_density" in info else densit'
+                        b'y\n    # Absence is an old base-recipe record; a present blank remains unfinished'
+                        b'.\n    dead = number(config["dead_vol"], "Pre Flush Dead Volume") if "dead_vol" i'
+                        b'n config else 0.0\n',
+                        b'    volume = number(info.get("volume"), "Pre Flush volume")\n    density = requir'
+                        b'e_fluid_density("Pre Flush", info.get("density"))\n    effective = density  # Der'
+                        b'ived cache cannot override the current Phase IV source.\n    # Absence is an old '
+                        b'base-recipe record; a present blank remains unfinished.\n    dead = number(config'
+                        b'["dead_vol"], "Pre Flush Dead Volume") if "dead_vol" in config else 0.0\n')])}
+
+def before_pr59_recovery(source, filename, *, require_current=False):
+    if filename not in PR59_CHANGES:
+        return source
+    pin, pairs = PR59_CHANGES[filename]
+    if not require_current and (sha256(source).hexdigest() == pin or not any(after in source for before, after in pairs)):
+        return source
+    for before, after in reversed(pairs):
+        assert source.count(after) == 1, filename
+        source = source.replace(after, before, 1)
+    assert sha256(source).hexdigest() == pin, filename
+    return source
+
+
+def uat23_word_presentation_reference(view, context, *, dates_formatted=False):
+    """Forward only B1 dates and the Displacement marker in old terminal views."""
+    from copy import deepcopy
+    from datetime import date, datetime
+    from decimal import Decimal
+    result = deepcopy(view)
+    for key in ('date', 'request_date', 'prepared_date', 'checked_date', 'approved_date', 'revision_date'):
+        if key not in context:
+            continue
+        raw = context[key]
+        text = raw.date().isoformat() if isinstance(raw, datetime) else raw.isoformat() if isinstance(raw, date) else raw
+        old_date = raw
+        if isinstance(text, str) and len(text) == 10 and text[4] == text[7] == '-':
+            try:
+                parsed = date.fromisoformat(text)
+            except ValueError:
+                continue
+            if dates_formatted:
+                old_date = parsed.strftime('%Y/%m/%d')
+            result[key] = parsed.strftime('%Y/%d/%m')
+        assert view[key] == old_date  # Exact historical authority, never arbitrary live text.
+    for row, raw in zip(result.get('fluids_train', []), context.get('fluids_train', []), strict=True):
+        assert row['name'] == raw['name']
+        if raw['name'] == 'Displacement Fluid':
+            number = Decimal(str(raw['volume']))
+            assert number.is_finite() and number >= 0
+            assert Decimal(str(row['volume'])) == number
+            row['volume'] = str(row['volume']) + '*'
+    return result

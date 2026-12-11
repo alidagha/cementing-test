@@ -246,8 +246,8 @@ def test_u23_b3_exact_parent_inverse_has_real_mutation_protection():
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat23_b3,UAT23_B3_CHANGES,UAT23_B3_PARENT
     for name,(pin,pairs) in UAT23_B3_CHANGES.items():
-        from tests.hpna03c_compatibility import before_uat23_mud_gel_recovery
-        current=before_uat23_mud_gel_recovery(Path(name).read_bytes(),name);parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
+        from tests.hpna03c_compatibility import before_uat23_mud_gel_recovery, before_pr59_recovery
+        current=before_uat23_mud_gel_recovery(before_pr59_recovery(Path(name).read_bytes(),name),name);parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
         assert hashlib.sha256(parent).hexdigest()==pin
         assert before_uat23_b3(current,name,require_current=True)==parent
         assert before_uat23_b3(parent,name)==parent
@@ -290,3 +290,83 @@ def test_u23_b3_preparation_callback_keeps_noop_and_rejects_foreign_load():
         ui._commit_preflush_param('dead_vol', '_pf_dead_vol_current')
         assert state['preflush_config']['dead_vol'] is None
         assert '_compiled_doc_bytes' not in state and state['procedure_text'] == 'manual text'
+
+
+def test_pr59_exact_historical_inverse_rejects_unapproved_mutations():
+    import hashlib, subprocess
+    from pathlib import Path
+    import pytest
+    from tests.hpna03c_compatibility import PR59_PARENT, PR59_CHANGES, before_pr59_recovery
+    for name, (pin, pairs) in PR59_CHANGES.items():
+        current = Path(name).read_bytes()
+        parent = subprocess.check_output(['git', 'show', PR59_PARENT + ':' + name])
+        assert hashlib.sha256(parent).hexdigest() == pin
+        assert before_pr59_recovery(current, name, require_current=True) == parent
+        assert before_pr59_recovery(parent, name) == parent
+        with pytest.raises(AssertionError):
+            before_pr59_recovery(parent, name, require_current=True)
+        for before, after in pairs:
+            assert current.count(after) == 1
+            for mutant in (current.replace(after, b'', 1), current + after,
+                           current.replace(after, b'# relocated\n', 1) + after,
+                           current.replace(after, after[:-1] + b'!', 1),
+                           current.replace(after, before, 1)):
+                with pytest.raises(AssertionError):
+                    before_pr59_recovery(mutant, name, require_current=True)
+        with pytest.raises(AssertionError):
+            before_pr59_recovery(current + b'\n# unauthorized\n', name, require_current=True)
+
+
+def test_pr59_historical_procedure_projection_keeps_real_mutation_sensitivity():
+    from copy import deepcopy
+    import pytest
+    from test_uat_round12a5_diesel_word_e2e import uat23_historical_procedure_source
+    old = [1, ['CSG 9 5/8"', ['Pre Flush'], {'Pre Flush': {'volume': 25.}}, {}, {},
+               {'water_bbl': 25., 'nacl_lbs': 3150., 'wash_gal': 75.}, 3000., 10., {}, {}]]
+    live = deepcopy(old)
+    live[1].append({'uat23_b1_word_procedure_revision': 2})
+    live[1][5].update(water_base_bbl=25., water_total_bbl=25., dead_vol_bbl=0.,
+                      base_nacl_lbs=3150., base_wash_gal=75.)
+    unchanged = deepcopy(live)
+    assert uat23_historical_procedure_source(live) == old
+    assert live == unchanged
+    mutations = []
+    for key, value in [('dead_vol_bbl', 1.), ('dead_vol_bbl', False), ('water_base_bbl', 26.),
+                       ('base_nacl_lbs', 3151.), ('base_wash_gal', 76.)]:
+        mutant = deepcopy(live); mutant[1][5][key] = value; mutations.append(mutant)
+    for marker in (None, {'uat23_b1_word_procedure_revision': 3}, {'uat23_b1_word_procedure_revision': 2, 'extra': 1}):
+        mutant = deepcopy(live)
+        if marker is None: mutant[1].pop()
+        else: mutant[1][-1] = marker
+        mutations.append(mutant)
+    mutant = deepcopy(live); mutant[1].append(deepcopy(mutant[1][-1])); mutations.append(mutant)
+    mutant = deepcopy(live); mutant[1][2]['Pre Flush']['volume'] = 26.; mutations.append(mutant)
+    mutant = deepcopy(live); mutant[1][5]['unapproved'] = 1; mutations.append(mutant)
+    for mutant in mutations:
+        with pytest.raises(AssertionError):
+            assert uat23_historical_procedure_source(mutant) == old
+
+
+def test_pr59_historical_word_alignment_is_exact_and_nonmutating():
+    from copy import deepcopy
+    from decimal import InvalidOperation
+    import pytest
+    from tests.hpna03c_compatibility import uat23_word_presentation_reference
+    context = {'date': '2026-01-02', 'fluids_train': [{'name': 'Displacement Fluid', 'volume': 50.}]}
+    old = {'date': '2026-01-02', 'fluids_train': [{'name': 'Displacement Fluid', 'volume': '50.0'}], 'note': 'unchanged'}
+    expected = {'date': '2026/02/01', 'fluids_train': [{'name': 'Displacement Fluid', 'volume': '50.0*'}], 'note': 'unchanged'}
+    before = deepcopy(old)
+    assert uat23_word_presentation_reference(old, context) == expected
+    assert old == before
+    formatted = deepcopy(old); formatted['date'] = '2026/01/02'
+    assert uat23_word_presentation_reference(formatted, context, dates_formatted=True) == expected
+    mutants = []
+    for field, value in [('date', '2026-01-03'), ('date', 'unapproved'), ('note', 'changed')]:
+        m = deepcopy(old); m[field] = value; mutants.append(m)
+    for field, value in [('volume', '51.0'), ('volume', '50.0*'), ('name', 'Main')]:
+        m = deepcopy(old); m['fluids_train'][0][field] = value; mutants.append(m)
+    m = deepcopy(old); m['fluids_train'].append(deepcopy(m['fluids_train'][0])); mutants.append(m)
+    m = deepcopy(old); m['extra'] = 1; mutants.append(m)
+    for m in mutants:
+        with pytest.raises((AssertionError, InvalidOperation, ValueError)):
+            assert uat23_word_presentation_reference(m, context) == expected

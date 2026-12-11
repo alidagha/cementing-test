@@ -380,16 +380,45 @@ NO_DIESEL_A42 = {
 }
 
 
+def uat23_historical_procedure_source(inputs, *, strip_preparation=True):
+    """Only B1 revision metadata and zero-dead-volume B2 preparation fields.
+
+    This is a historical assertion projection, never used by live report code.
+    Raw pumping/additive/placement inputs and fixed original golds stay unchanged.
+    """
+    import math
+    assert inputs[0] == 1 and isinstance(inputs[1], list)
+    source = deepcopy(inputs)
+    fields = source[1]
+    markers = [i for i, v in enumerate(fields) if isinstance(v, dict)
+               and 'uat23_b1_word_procedure_revision' in v]
+    assert len(markers) == 1 and fields[markers[0]] == {'uat23_b1_word_procedure_revision': 2}
+    assert markers[0] == 10
+    fields.pop(markers[0])
+    preflush = fields[5]
+    added = {'water_base_bbl', 'water_total_bbl', 'dead_vol_bbl', 'base_nacl_lbs', 'base_wash_gal'}
+    if preflush is not None and strip_preparation:
+        assert added <= preflush.keys()
+        assert all(type(preflush[k]) in (int,float) and math.isfinite(preflush[k]) for k in added)
+        assert preflush['dead_vol_bbl'] == 0.0
+        assert preflush['water_base_bbl'] == preflush['water_total_bbl'] == preflush['water_bbl']
+        assert preflush['base_nacl_lbs'] == preflush['nacl_lbs']
+        assert preflush['base_wash_gal'] == preflush['wash_gal']
+        for key in added:
+            del preflush[key]
+    return source
+
+
 def r18_historical_report_source(inputs, hardware=None):
     """Reverse only Hardware names and their selected row tokens in a copy."""
     assert isinstance(inputs, list) and len(inputs) == 2 and inputs[0] in (1, 2)
-    source = deepcopy(inputs)
+    source = deepcopy(inputs) if inputs[0] == 2 else uat23_historical_procedure_source(inputs)
     if inputs[0] == 2:
         assert len(inputs[1]) == 9
         hardware = inputs[1][5]
         placement_index = 7
     else:
-        assert hardware is not None and 10 <= len(inputs[1]) <= 12
+        assert hardware is not None and 10 <= len(source[1]) <= 12
         placement_index = 8
     names = {"Previous Liner Lap": "Previous Liner Hanger",
              "Previous Liner Shoe": "Previous Liner", "Liner Shoe": "Liner",
@@ -525,7 +554,11 @@ def test_excluded_operational_fluids_cannot_leak_cumulative_timing_into_summary(
 
 
 def r18_historical_procedure_text(text, job):
-    """Project only the two approved historical Tie Back spelling anchors."""
+    """Project approved WOC removal and two historical Tie Back spellings only."""
+    old_woc, new_woc = 'Wait on cement.(12 hours)', 'Wait on cement.'
+    if old_woc in text:
+        assert text.count(old_woc) == 1
+        text = text.replace(old_woc, new_woc, 1)
     if not str(job).startswith('TIE BACK LNR '):
         return text
     anchors = (
@@ -541,11 +574,12 @@ def r18_historical_procedure_text(text, job):
 
 
 @pytest.mark.parametrize('change', ['omitted', 'duplicated', 'malformed', 'unexpected',
-                                  'word', 'number', 'instruction', 'non_tieback'])
+                                  'word', 'number', 'instruction', 'non_tieback',
+                                  'woc_changed', 'woc_omitted', 'woc_duplicated'])
 def test_r18_historical_procedure_projection_rejects_other_changes(change):
     from test_uat_terminal_precision import wnf02_previous
     from test_round13b_b4_operational_spacers import operational
-    job = 'CSG 9 5/8"' if change == 'non_tieback' else 'TIE BACK LNR 7"'
+    job = 'CSG 9 5/8"' if change == 'non_tieback' or change.startswith('woc_') else 'TIE BACK LNR 7"'
     state = operational(job)
     state['fluids_config']['active'] = ['Main', 'Displacement Fluid']
     ps.refresh_fluids(state)
@@ -565,6 +599,11 @@ def test_r18_historical_procedure_projection_rejects_other_changes(change):
         assert old.count('Tests cement line W/ 3500 psi.') == 1
         altered = old.replace('Tests cement line W/ 3500 psi.', 'Tests cement line W/ 3501 psi.', 1)
     elif change == 'instruction': altered = old + '\nUnapproved extra instruction.'
+    elif change.startswith('woc_'):
+        woc = 'Wait on cement.(12 hours)'
+        assert old.count(woc) == 1
+        altered = old.replace(woc, {'woc_changed': 'Wait on cement.(13 hours)',
+                                    'woc_omitted': '', 'woc_duplicated': woc + woc}[change], 1)
     else:
         before = 'Rig down Cement Line.' if change == 'non_tieback' else 'Rig down cement line.'
         assert old.count(before) == 1

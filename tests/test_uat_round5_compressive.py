@@ -321,15 +321,17 @@ def test_r16d_real_template_changes_only_compressive_result_text(valid_state, tm
     from html import unescape
     from lxml import etree
     source = subprocess.check_output(['git', 'show', 'cf784a36f270275dcf97268e006ace9ab65f9651:phase_10_procedure.py'])
-    node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == '_word_quantity_context')
+    nodes = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name in {'_word_quantity_context', '_word_date'}]
+    assert len(nodes) == 2
     namespace = dict(report.__dict__)
-    exec(compile(ast.Module(body=[node], type_ignores=[]), 'approved_old_word_copy', 'exec'), namespace)
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), 'approved_old_word_copy', 'exec'), namespace)
     state = deepcopy(valid_state)
     original_qc = deepcopy(state['lab_qc_params'])
     with patch.object(report.st, 'session_state', state):
         ctx = report.build_master_context()
     assert state['lab_qc_params'] == original_qc
-    before = namespace['_word_quantity_context'](ctx)
+    from tests.hpna03c_compatibility import uat23_word_presentation_reference
+    before = uat23_word_presentation_reference(namespace['_word_quantity_context'](ctx), ctx, dates_formatted=True)
     after = report._word_quantity_context(ctx)
     replacements = {}
     normalized = deepcopy(after)

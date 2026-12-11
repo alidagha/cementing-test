@@ -594,7 +594,7 @@ def preflush_payload(config, info):
         return require_nonnegative_number(value, label)
     volume = number(info.get("volume"), "Pre Flush volume")
     density = require_fluid_density("Pre Flush", info.get("density"))
-    effective = require_positive_density(info["effective_density"]) if "effective_density" in info else density
+    effective = density  # Derived cache cannot override the current Phase IV source.
     # Absence is an old base-recipe record; a present blank remains unfinished.
     dead = number(config["dead_vol"], "Pre Flush Dead Volume") if "dead_vol" in config else 0.0
     salt = (number(config.get("nacl_multiplier", 126.0), "Pre Flush NaCl ratio")

@@ -83,6 +83,7 @@ def state_for(*names):
 def attach_scavenger(project):
     extra = state_for("Scavenger")
     project["fluids_config"]["active"].append("Scavenger")
+    extra["cement_params"]["Scavenger"]["tank_name"] = materials_db.get_tank_name(project["job_type"])
     project["fluids_config"]["params"]["Scavenger"] = extra["fluids_config"]["params"]["Scavenger"]
     for key in ("cement_params", "cement_additives_dfs", "lab_grid_dfs", "lab_qc_params"):
         project[key]["Scavenger"] = deepcopy(extra[key]["Scavenger"])

@@ -279,6 +279,7 @@ def test_a2_phase_vi_invalid_source_has_controlled_phase_iv_repair(field, value)
 def test_a2_phase_vi_rebuilds_derived_density_from_valid_source():
     app = CASE.app(legacy(effective_density="bad derived cache"))
     CASE.phase(app, "phase6")
+    app.number_input(key=audit.lab_widget_key(app, "_pf_dead_vol_")).set_value(0.).run()
     assert not app.error
     assert app.session_state["preflush_calc"]["effective_density"] == 81.0
     assert app.session_state["fluid_data"]["Pre Flush"]["density"] == "80-82"
@@ -331,3 +332,15 @@ def test_authorized_project_io_identity_rejects_one_mutated_byte_in_memory():
         with pytest.raises(AssertionError):
             identity()
     assert checked == [True]
+
+
+def test_pr59_preflush_density_uses_canonical_range_not_derived_cache():
+    from phase_6_spacer import compute_preflush_payload
+    config = {'type': 'Fresh Water Only', 'dead_vol': 0.}
+    for cached in ('bad cache', 999., None, True):
+        source = {'volume': 25.5, 'density': '80-82', 'effective_density': cached}
+        before = deepcopy(source)
+        assert compute_preflush_payload(config, source)['effective_density'] == 81.
+        assert source == before
+    with pytest.raises(ValueError):
+        compute_preflush_payload(config, {'volume': 25.5, 'density': 'bad', 'effective_density': 81.})

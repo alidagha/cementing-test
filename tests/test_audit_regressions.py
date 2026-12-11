@@ -481,11 +481,11 @@ class AuditRegressions(unittest.TestCase):
                 app = self.configured_app(job, optional_fluids=True, include_standalone_spacer=False)
                 self.export(app, build_timeout=120)
                 app.session_state["preflush_config"]["wash_multiplier"] = "abc"
-                # The stale Phase VI cache still looks complete: the calculation
-                # failure itself must block export, independently of status.
-                self.assertTrue(all(s["level"] == "ok"
-                                    for phase, s in compute_phase_status(app.session_state).items()
-                                    if phase not in WORD_ADVISORY_PHASES))
+                # A stale cache cannot grant readiness to a malformed canonical ratio.
+                statuses = compute_phase_status(app.session_state)
+                self.assertEqual(statuses["phase6"]["level"], "warning")
+                self.assertTrue(all(s["level"] == "ok" for phase, s in statuses.items()
+                                    if phase not in (*WORD_ADVISORY_PHASES, "phase6")))
                 self.assert_export_blocked(app)
                 self.assertTrue(app.error)
                 self.assertTrue(prepare_calculations(deepcopy(app.session_state.to_dict())))

@@ -274,10 +274,20 @@ def test_saved_unfinished_active_sources_mount_only_verified_empty_defaults(down
     hydraulic = CASE.app({'job_type': 'CSG 9 5/8"'})
     for phase in ('phase4', 'phase7', 'phase1'):
         CASE.phase(hydraulic, phase)
-    blank = json.loads(save_project(hydraulic))['lab_qc_params']['Displacement Fluid']
+    assert 'Displacement Fluid' not in hydraulic.session_state.get('lab_qc_params', {})
+    from rheology import new_rheology_dataset
+    # Explicit unchanged legacy empty record, not a fabricated measured/reviewed source.
+    blank = {'rheology': {'bhct_down': {**new_rheology_dataset(), 'gel_10_sec': '-', 'gel_10_min': '-'}}}
     assert blank['rheology']['bhct_down']['selected'] is False
     assert set(blank['rheology']['bhct_down']['readings'].values()) == {''}
     baseline = signature(saved)
+    # Only the complete untouched blank initialization is neutral. Explicit
+    # zero, partial configuration and real ratio edits must remain dirty.
+    for config in ({'type': 'Combined (Water + NaCl + Wash)', 'nacl_multiplier': 126.,
+                    'wash_multiplier': 3., 'dead_vol': 0.},
+                   {'dead_vol': None}, {'wash_multiplier': 7.}):
+        changed = deepcopy(current); changed['preflush_config'] = config
+        assert signature(json.dumps(changed)) != baseline
     current.setdefault('lab_qc_params', {})['Displacement Fluid'] = blank
     assert signature(json.dumps(current)) == baseline
     mutations = []

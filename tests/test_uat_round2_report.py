@@ -492,18 +492,35 @@ def test_r17_bug03_existing_review_and_signatures_are_unchanged():
     names={'generate_executive_summary','synchronize_report_texts'}
     namespace=dict(report.__dict__)
     exec(compile(ast.Module(body=[n for n in parent.body if isinstance(n,ast.FunctionDef) and n.name in names],type_ignores=[]),'r17_parent_report','exec'),namespace)
+    from copy import deepcopy
+    from test_uat_round12a5_diesel_word_e2e import uat23_historical_procedure_source
+    captured_old, captured_new = [], []
+    original_fingerprint = report.fingerprint
+    def old_fingerprint(value):
+        captured_old.append(deepcopy(value))
+        return original_fingerprint(value)
+    def new_fingerprint(value):
+        captured_new.append(deepcopy(value))
+        return original_fingerprint(value)
+    namespace['fingerprint'] = old_fingerprint
+    def compare_procedure(old, new):
+        prior = next(v for v in reversed(captured_old) if isinstance(v,list) and len(v)==2 and v[0]==1)
+        live = next(v for v in reversed(captured_new) if isinstance(v,list) and len(v)==2 and v[0]==1)
+        assert ps.fingerprint(uat23_historical_procedure_source(live)) == ps.fingerprint(prior) == old['signature']
+        assert ps.fingerprint(live) == new['signature'] != old['signature']
+        assert dict(new, signature=old['signature']) == old
     state=r17_bug03_sources('LNR 5"')
     with patch.object(report.st,'session_state',state):
         old=namespace['synchronize_report_texts']()
         assert 'to 3206.3 m' in state['exec_summary_text']
-        new=report.synchronize_report_texts()
+        with patch.object(report,'fingerprint',new_fingerprint):new=report.synchronize_report_texts()
         assert 'to 3719.0 m' in new['exec_summary_text']['generated']
         assert new['exec_summary_text']['signature']==old['exec_summary_text']['signature']
         assert 'to 3206.3 m' in state['exec_summary_text']  # Stored text is never silently rewritten.
         ps.accept_report_text(state,'exec_summary_text',new['exec_summary_text']['generated'],
             new['exec_summary_text']['signature'],replace=True)
         assert 'to 3719.0 m' in state['exec_summary_text']
-        assert new['procedure_text']==old['procedure_text']
+        compare_procedure(old['procedure_text'],new['procedure_text'])
         assert new==report.synchronize_report_texts()
         state['exec_summary_text']='Owner-reviewed custom TOC narrative.'
         state['cement_params']['Main']['top_depth']=3700.
@@ -521,7 +538,10 @@ def test_r17_bug03_existing_review_and_signatures_are_unchanged():
         state=r17_bug03_sources(job)
         if job!='CMT PLUG':state['cement_params']['Main']['top_mode']='Not entered'
         with patch.object(report.st,'session_state',state):
-            assert namespace['synchronize_report_texts']()==report.synchronize_report_texts()
+            old=namespace['synchronize_report_texts']()
+            with patch.object(report,'fingerprint',new_fingerprint):new=report.synchronize_report_texts()
+            compare_procedure(old['procedure_text'],new['procedure_text'])
+            assert new['exec_summary_text']==old['exec_summary_text']
 
 
 def test_r17_bug03_planned_boundaries_do_not_replace_calculated_boundaries():

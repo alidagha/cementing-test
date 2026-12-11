@@ -2809,6 +2809,13 @@ def test_cfw128_b1_snapshot_pickle_and_clone_cannot_enable_fitting(bug01_reviewe
         with pytest.raises(ValueError):replace(result,**{name:True})
 
 
+def confirm_measured_mud_fixture(app):
+    """Explicit synthetic measured8/12; never a production default or forged review."""
+    for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
+        app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{field}_')).set_value(value).run()
+    next(w for w in app.button if w.label == 'Confirm measured Mud lab results').click().run()
+
+
 def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed_report_base,tmp_path,monkeypatch):
     import test_audit_regressions as audit
     import project_state as ps
@@ -2829,10 +2836,12 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
     assert [w.label for w in mud.text_input]==[f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)]+['10 Sec Gel','10 Min Gel']
     assert [(m.label,m.value) for m in mud.metric]==[('PV (cP)','159.218'),('Ty (lbf/100ft²)','9.47')]
+    for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
+        app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{field}_')).set_value(value).run()
     qc=app.session_state['lab_qc_params']['Displacement Fluid'];fit,issues=build_lab_rheology(qc,'Displacement Fluid');assert not issues
     assert f"{fit['bhct_down']['pv_cp']:.3f}"=='159.218' and f"{fit['bhct_down']['ty_lbf_100ft2']:.2f}"=='9.47'
     assert snapshot_lab_intake(app.session_state.to_dict(),'Displacement Fluid',app_source_sha='a'*40).reason_codes==('LAB_NOT_REVIEWED',)
-    next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
+    confirm_measured_mud_fixture(app)
     state=app.session_state.to_dict();before=pickle.dumps(state);result=snapshot_lab_intake(state,'Displacement Fluid',app_source_sha='a'*40)
     assert result.status=='CAPTURED_FOR_FUTURE_REVIEW' and tuple(r.raw for r in result.readings)==dials
     assert result.instrument_provenance=='UNVERIFIED'
@@ -2871,7 +2880,7 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
             if part!='docProps/core.xml':  # ZIP/core creation time is not report content.
                 assert old.read(part)==new.read(part),part
     isolated=case.app(deepcopy(bug01_reviewed_report_base));case.phase(isolated,'phase7')
-    assert not isolated.session_state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['selected']
+    assert 'Displacement Fluid' not in isolated.session_state.get('lab_qc_params', {})
     # A dial edit commits before navigation, retires review and compiled Word, but not hydraulic sources.
     app.session_state['_compiled_doc_bytes']=b'old test document'
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_300_') and w.label == '300 RPM').set_value('169').run()
@@ -2898,7 +2907,7 @@ def test_cfw128_b1m_mud_negative_source_contract(bug01_reviewed_report_base,faul
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
-    next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
+    confirm_measured_mud_fixture(app)
     state=app.session_state.to_dict();qc=state['lab_qc_params']['Displacement Fluid'];row=qc['rheology']['bhct_down']
     original=snapshot_lab_intake(state,'Displacement Fluid',app_source_sha='b'*40);assert original.status=='CAPTURED_FOR_FUTURE_REVIEW'
     if fault=='missing':state['lab_qc_params'].pop('Displacement Fluid')
@@ -3074,7 +3083,7 @@ def test_cfw128_b2a_real_reviewed_mud_remains_a_hold(bug01_reviewed_report_base)
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
-    next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
+    confirm_measured_mud_fixture(app)
     snapshot=snapshot_lab_intake(app.session_state.to_dict(),'Displacement Fluid',app_source_sha='a'*40)
     assert snapshot.status=='CAPTURED_FOR_FUTURE_REVIEW'
     assert tuple(r.raw for r in snapshot.readings)==('168','116','64','41','24','8','6')
@@ -3156,7 +3165,7 @@ def cfw128_b2b_reviewed_sources(bug01_reviewed_report_base):
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
-    next(b for b in app.button if b.label=='Confirm measured Mud lab results').click().run()
+    confirm_measured_mud_fixture(app)
     mud=app.session_state.to_dict()
     result={}
     for fluid,source in [('Main',cement),('Displacement Fluid',mud)]:
@@ -7862,6 +7871,7 @@ def test_cfw128_gate8_word_package_and_context_binding(bug01_reviewed_report_bas
     from engineering_tools import lab_review_signature
     from cfw128_integration_abi import compose_nominal_tracking
     state=gate3_case(bug01_reviewed_report_base)
+    state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down'].update(gel_10_sec='8', gel_10_min='12')
     state['fluids_config']['params']['Main'].update(volume=40.,pump_rate=10.)
     state['fluids_config']['params']['Displacement Fluid']['volume']=compose_nominal_tracking(state,expected_app_source_sha=GATE3_APP_SOURCE_SHA).displacement.derived_displacement_bbl
     # Word preparation rebuilds formulation before review, as in the existing
@@ -8281,6 +8291,7 @@ def gate8p_cases(bug01_reviewed_report_base):
     cases={}
     for job in ('CSG 9 5/8"','LNR 7"','TIE BACK LNR 7"'):
         state=gate3_case(bug01_reviewed_report_base,job)
+        state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down'].update(gel_10_sec='8', gel_10_min='12')
         state['fluids_config']['params']['Main'].update(volume=40.,pump_rate=10.)
         state['fluids_config']['params']['Displacement Fluid']['volume']=compose_nominal_tracking(state,expected_app_source_sha=GATE3_APP_SOURCE_SHA).displacement.derived_displacement_bbl
         prepare_calculations(state)

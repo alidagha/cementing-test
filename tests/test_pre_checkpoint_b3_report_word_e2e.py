@@ -504,7 +504,8 @@ def assert_document(data, state):
     for source in ctx["fluids_train"]:
         row = next(r for r in rows if r[0] == source["name"])
         assert row[2:5] == [expected_word_fluid_cell(source["density"], 1),
-                            f'{source["volume"]:.1f}', expected_word_fluid_cell(source["pump_rate"], 1, rate=True)]
+                            f'{source["volume"]:.1f}' + ('*' if source["name"] == 'Displacement Fluid' else ''),
+                            expected_word_fluid_cell(source["pump_rate"], 1, rate=True)]
     actual_steps = [p.text.strip() for p in doc.paragraphs if re.match(r"^\d+\. ", p.text.strip())]
     steps = numbered_steps(unescape(ctx["procedure_text"]))
     assert actual_steps == [f"{number}. {body}" for number, body in steps]

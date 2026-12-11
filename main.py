@@ -345,6 +345,7 @@ def _project_comparison_signature(project_json):
     from phase_2_3_well_data import HARDWARE_COLUMNS
     from well_profile import geometry_defaults, geothermal_defaults
     from project_state import DOC_CONTROL_DEFAULTS, lab_source_signature, request_description_for_job
+    from copy import deepcopy
     from phase_9_centralizer import new_config
     from phase_5_cement import REQUIRED_ADDITIVE_COLUMNS
     from engineering_tools import (catalog_cement_sg, THICKENING_TEST_FIELDS, MATERIAL_PROPERTY_SCHEMA,
@@ -499,15 +500,17 @@ def _project_comparison_signature(project_json):
             defaults["lab_qc_params"][name] = {"rheology": {
                 key: new_rheology_dataset() for key, _ in RHEOLOGY_DATASETS}}
         elif name == materials_db.MUD_LAB_FLUID:
-            empty_mud = {"rheology": {"bhct_down": {
-                **new_rheology_dataset(), "gel_10_sec": "-", "gel_10_min": "-"}}}
+            empty_mud = {"rheology": {"bhct_down": new_rheology_dataset()}}
             mud_records = project.get("lab_qc_params", {})
             current_mud = mud_records.get(name) if isinstance(mud_records, dict) else None
             # Recognize only the complete, untouched lazy mount. JSON keeps
             # False distinct from zero; partial/unknown/reviewed records stay.
-            if (json.dumps(current_mud, sort_keys=True, allow_nan=False)
-                    == json.dumps(empty_mud, sort_keys=True, allow_nan=False)):
-                defaults["lab_qc_params"][name] = empty_mud
+            for gel in ("", "-"):
+                candidate = deepcopy(empty_mud)
+                candidate["rheology"]["bhct_down"].update(gel_10_sec=gel, gel_10_min=gel)
+                if (json.dumps(current_mud, sort_keys=True, allow_nan=False)
+                        == json.dumps(candidate, sort_keys=True, allow_nan=False)):
+                    defaults["lab_qc_params"][name] = candidate
         elif name == "Pre Flush" and name in project.get("lab_qc_params", {}):
             from centralizer_adapter import _dynamic_fann
             legacy = source.get("centralizer_config", {}).get("aux_rheology", {}).get(name)
@@ -515,16 +518,24 @@ def _project_comparison_signature(project_json):
                 _dynamic_fann(legacy, name)
             except ValueError:
                 continue
-            data = {key: {**new_rheology_dataset(), "gel_10_sec": "-", "gel_10_min": "-"}
-                    for key, _ in RHEOLOGY_DATASETS}
-            data["bhct_down"].update(selected=True, readings=legacy)
-            defaults["lab_qc_params"][name] = {"rheology": data}
+            for gel in ("", "-"):
+                data = {key: {**new_rheology_dataset(), "gel_10_sec": gel, "gel_10_min": gel}
+                        for key, _ in RHEOLOGY_DATASETS}
+                data["bhct_down"].update(selected=True, readings=legacy)
+                candidate = {"rheology": data}
+                if (json.dumps(project["lab_qc_params"][name], sort_keys=True, allow_nan=False)
+                        == json.dumps(candidate, sort_keys=True, allow_nan=False)):
+                    defaults["lab_qc_params"][name] = candidate
     defaults["standalone_spacer_config"] = {
         "mode": None, "dead_vol": None, "tank_name": materials_db.get_tank_name(job)}
     defaults["formation_pressure_config"] = {"mode": "basic", "profile": []}
     defaults["preflush_config"] = {
         "type": "Combined (Water + NaCl + Wash)", "nacl_multiplier": 126.0, "wash_multiplier": 3.0,
     }
+    untouched_preflush = dict(defaults["preflush_config"], dead_vol=None)
+    if (json.dumps(project.get("preflush_config"), sort_keys=True, allow_nan=False)
+            == json.dumps(untouched_preflush, sort_keys=True, allow_nan=False)):
+        defaults["preflush_config"] = untouched_preflush
 
     reports = project.get("report_text_state", {})
     for key in ("exec_summary_text", "procedure_text"):
