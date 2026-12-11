@@ -246,7 +246,8 @@ def test_u23_b3_exact_parent_inverse_has_real_mutation_protection():
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat23_b3,UAT23_B3_CHANGES,UAT23_B3_PARENT
     for name,(pin,pairs) in UAT23_B3_CHANGES.items():
-        current=Path(name).read_bytes();parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
+        from tests.hpna03c_compatibility import before_uat23_mud_gel_recovery
+        current=before_uat23_mud_gel_recovery(Path(name).read_bytes(),name);parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
         assert hashlib.sha256(parent).hexdigest()==pin
         assert before_uat23_b3(current,name,require_current=True)==parent
         assert before_uat23_b3(parent,name)==parent

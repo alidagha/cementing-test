@@ -365,3 +365,80 @@ def test_u23_b3_mud_empty_gel_keeps_independent_dial_display_and_requires_confir
     qc=app.session_state['lab_qc_params'][name]
     assert qc['reviewed'] is True and qc['rheology']['bhct_down']['gel_10_sec']=='0'
     assert qc['rheology']['bhct_down']['gel_10_min']=='12.1250'
+
+
+@pytest.fixture(scope='module')
+def mud_gel_recovery_source():
+    """Existing valid synthetic dials; actual Confirm grants the test review."""
+    return audit.AuditRegressions().configured_app('CSG 9 5/8"').session_state.to_dict()
+
+
+@pytest.mark.parametrize('field', ['gel_10_sec', 'gel_10_min'])
+@pytest.mark.parametrize('invalid', ['abc', 'NaN', 'inf', '', '-'])
+def test_u23_integration_mud_gel_validation_recovery(mud_gel_recovery_source, field, invalid):
+    from engineering_tools import validate_lab_rheology
+    from project_io import decode_project
+    import json
+    case = audit.AuditRegressions()
+    state = deepcopy(mud_gel_recovery_source)
+    name = 'Displacement Fluid'
+    state['lab_qc_params'][name] = {'rheology': {'bhct_down': dataset(CORPUS[0][1], '8', '12')}}
+    app = case.app(state)
+    case.phase(app, 'phase7')
+    confirm = next(b for b in app.button if b.label == 'Confirm measured Mud lab results')
+    assert not confirm.disabled
+    confirm.click().run()
+    assert app.session_state['lab_qc_params'][name]['reviewed'] is True
+    app.session_state['_compiled_doc_bytes'] = b'previous document'
+    widget = lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{field}_')
+    app.text_input(key=widget).set_value(invalid).run()
+    assert not app.exception, [e.message for e in app.exception]
+    qc = app.session_state['lab_qc_params'][name]
+    assert qc['rheology']['bhct_down'][field] == invalid and qc['reviewed'] is False
+    assert '_compiled_doc_bytes' not in app.session_state
+    tab = next(t for t in app.tabs if t.label == 'Displacement Fluid (Mud)')
+    assert {m.label: m.value for m in tab.metric} == {'PV (cP)': '159.218', 'Ty (lbf/100ft²)': '9.47'}
+    assert next(b for b in tab.button if b.label == 'Confirm measured Mud lab results').disabled
+    assert any('Gel' in w.value for w in tab.warning)
+    assert not any('reviewed for the current Mud context' in s.value for s in tab.success)
+    with pytest.raises(ValueError):
+        validate_lab_rheology(qc, name)
+    if invalid in ('abc', 'NaN', 'inf'):
+        raw = json.dumps({'lab_qc_params': {name: deepcopy(qc)}}).encode()
+        with pytest.raises(ValueError):
+            decode_project(raw, audit.namespace['deserialize_item'])
+    case.phase(app, 'phase1')
+    case.phase(app, 'phase7')
+    assert not app.exception
+    assert app.text_input(key=widget).value == ('' if invalid == '-' else invalid)
+    for key, value in (('gel_10_sec', '0'), ('gel_10_min', '12.1250')):
+        app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{key}_')).set_value(value).run()
+    confirm = next(b for b in app.button if b.label == 'Confirm measured Mud lab results')
+    assert not confirm.disabled and not app.session_state['lab_qc_params'][name]['reviewed']
+    confirm.click().run()
+    case.healthy(app)
+    qc = app.session_state['lab_qc_params'][name]
+    assert qc['reviewed'] is True
+    assert qc['rheology']['bhct_down']['gel_10_sec'] == '0'
+    assert qc['rheology']['bhct_down']['gel_10_min'] == '12.1250'
+    assert validate_lab_rheology(qc, name)['bhct_down']['pv_cp'] == calculate_cemcade_bingham(zip(RPM_ORDER, CORPUS[0][1]))['pv_cp']
+
+
+def test_u23_integration_exact_mud_boundary_inverse_and_mutations():
+    from tests.hpna03c_compatibility import (before_uat23_mud_gel_recovery,
+        before_uat23_b3, UAT23_MUD_GEL_B3_SHA256, UAT23_MUD_GEL_CHANGE)
+    current = Path('phase_7_lab.py').read_bytes()
+    parent = subprocess.check_output(['git', 'show', '404d7015841df19e3c00b7365f088f176e898d7a:phase_7_lab.py'])
+    assert hashlib.sha256(parent).hexdigest() == UAT23_MUD_GEL_B3_SHA256
+    assert before_uat23_mud_gel_recovery(current, 'phase_7_lab.py', require_current=True) == parent
+    assert before_uat23_mud_gel_recovery(parent, 'phase_7_lab.py') == parent
+    assert before_uat23_b3(current, 'phase_7_lab.py', require_current=True) == subprocess.check_output(
+        ['git', 'show', 'db81b80ffd55c0de73ca722a7b2fd19d6a3be6a7:phase_7_lab.py'])
+    before, after = UAT23_MUD_GEL_CHANGE
+    assert current.count(after) == parent.count(before) == 1
+    bad = [parent, current.replace(after,b'',1), current.replace(after,after+after,1),
+           current.replace(after,b'',1)+after, current+b'\n# unauthorized\n',
+           current.replace(b'except ValueError as exc:', b'except Exception as exc:', 1)]
+    for value in bad:
+        with pytest.raises(AssertionError):
+            before_uat23_mud_gel_recovery(value, 'phase_7_lab.py', require_current=True)

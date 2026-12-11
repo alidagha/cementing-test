@@ -341,7 +341,10 @@ def _render_mud_lab(load_sig):
     columns = st.columns(2)
     columns[0].metric("PV (cP)", f"{values['pv_cp']:.3f}")
     columns[1].metric("Ty (lbf/100ft²)", f"{values['ty_lbf_100ft2']:.2f}")
-    _, gel_issues = build_lab_rheology(qc, name)
+    try:
+        _, gel_issues = build_lab_rheology(qc, name)
+    except ValueError as exc:
+        gel_issues = [str(exc)]
     if gel_issues:
         st.warning("Enter both numeric measured Gel values before confirming Mud lab results.")
     signatures = st.session_state.setdefault("lab_source_signatures", {})

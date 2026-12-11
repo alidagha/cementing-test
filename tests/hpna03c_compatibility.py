@@ -1293,6 +1293,7 @@ UAT23_B3_CHANGES = {'engineering_tools.py': ('d0aa28f47855307f84f59a0f87407c2252
                    b"dation_message'] = str(exc)\n")])}
 
 def before_uat23_b3(source, filename, *, require_current=False):
+    source = before_uat23_mud_gel_recovery(source, filename)
     if filename not in UAT23_B3_CHANGES:
         return source
     pin, pairs = UAT23_B3_CHANGES[filename]
@@ -1303,3 +1304,19 @@ def before_uat23_b3(source, filename, *, require_current=False):
         source = source.replace(after, before, 1)
     assert sha256(source).hexdigest() == pin, filename
     return source
+
+
+# Final integration: exact UI validation boundary, fixed accepted B3 reference.
+UAT23_MUD_GEL_B3_SHA256 = '639b99b7fc204f3a98e856b0bd7d7f681d63793caa3e80a3354d122dfb7c2ff5'
+UAT23_MUD_GEL_CHANGE = (b'    _, gel_issues = build_lab_rheology(qc, name)\n', b'    try:\n        _, gel_issues = build_lab_rheology(qc, name)\n    except ValueError as exc:\n        gel_issues = [str(exc)]\n')
+
+def before_uat23_mud_gel_recovery(source, filename, *, require_current=False):
+    if filename != 'phase_7_lab.py':
+        return source
+    before, after = UAT23_MUD_GEL_CHANGE
+    if not require_current and after not in source:
+        return source
+    assert source.count(after) == 1, filename
+    original = source.replace(after, before, 1)
+    assert sha256(original).hexdigest() == UAT23_MUD_GEL_B3_SHA256, filename
+    return original
