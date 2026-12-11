@@ -63,6 +63,11 @@ def test_uat20_nonhydraulic_lab_only_requires_cement(job, request, tmp_path):
     build = next((button for button in app.button if button.label == 'Build Word Document'), None)
     blocked = build is None or build.disabled
     print(job, tabs, status, issues, 'Build blocked', blocked)
+    if job in TARGETS:
+        assert {'Main','Spacer','Spacer Ahead','Spacer Behind','Displacement Fluid (Mud)'}.issubset(tabs)
+        assert status['level'] != 'ok' and issues and blocked
+        assert not any(key in app.session_state for key in ('_compiled_doc_bytes','_compiled_doc_signature'))
+        return
     assert tabs == ['Main'] and status['level'] == 'ok' and not issues and not blocked
     build.click().run(timeout=90)
     case.healthy(app)
@@ -133,7 +138,7 @@ def test_uat20_job_switch_keeps_hidden_drafts_and_restores_hydraulic_tabs():
     case.phase(app, 'phase7')
     original_tabs = [tab.label for tab in app.tabs]
     assert {'Main', 'Spacer Ahead', 'Spacer Behind', 'Displacement Fluid (Mud)'}.issubset(original_tabs)
-    for job, expected in (('CSG 24"', ['Main']), ('CSG 9 5/8"', original_tabs)):
+    for job, expected in (('CSG 24"', original_tabs), ('CMT PLUG', ['Main']), ('CSG 9 5/8"', original_tabs)):
         case.phase(app, 'phase1')
         app.selectbox(key='_w_job_type').set_value(job).run()
         case.phase(app, 'phase7')
@@ -147,6 +152,8 @@ def test_uat20_job_switch_keeps_hidden_drafts_and_restores_hydraulic_tabs():
 def test_uat20_scavenger_is_exempt_only_for_nonhydraulic_jobs(job, lab_needed):
     from project_state import phase7_lab_fluids, refresh_lab_payloads
 
+    # Preserve the historical parameter/root identity; shallow policy now requires Lab.
+    lab_needed = lab_needed or job in TARGETS
     source = {'job_type': job, 'fluids_config': {'active': ['Main', 'Scavenger']}}
     assert ('Scavenger' in phase7_lab_fluids(source)) is lab_needed
     issues = refresh_lab_payloads(source)
@@ -310,3 +317,88 @@ def test_target_valid_measured_inputs_still_do_not_enter_simulation(job, applica
     before = pickle.dumps(state)
     assert pumping.prepare_pumping_simulation(state)['applicable'] is False
     assert pickle.dumps(state) == before
+
+
+def test_r4a_b2_policy_matrix_and_strict_historical_inverse():
+    import hashlib, subprocess
+    from pathlib import Path
+    from project_state import _cement_lab_only, phase7_lab_fluids
+    from tests.hpna03c_compatibility import (R4A_B2_LAB_PARENT, R4A_B2_LAB_PARENT_SHA256,
+        R4A_B2_LAB_DELTA, before_r4a_b2_lab_policy)
+    normals=(*TARGETS,'CSG 13 3/8"','CSG 9 5/8"','CSG 7"','LNR 7"','LNR 5"','LNR 4 1/2"',
+             'TIE BACK LNR 7"','TIE BACK LNR 5"','TIE BACK LNR 4 1/2"')
+    specials=('CMT PLUG','CMT SQUEEZE',materials_db.CT_JOB)
+    for job in (*normals,*specials,'',None,'unknown'):
+        assert _cement_lab_only(job) is (job in specials)
+        for toggle in (False,True):
+            state={'job_type':job,pumping.SIMULATION_PREFERENCE:toggle,
+                   'fluids_config':{'active':['Main','Scavenger','Spacer','Displacement Fluid']}}
+            if job in normals:
+                assert phase7_lab_fluids(state)==['Main','Scavenger','Spacer']
+                assert phase7_lab_fluids(state,include_mud=True)==['Main','Scavenger','Spacer','Displacement Fluid']
+            elif job in specials:assert phase7_lab_fluids(state,include_mud=True)==['Main']
+    source=Path('project_state.py').read_bytes()
+    parent=subprocess.check_output(['git','show',R4A_B2_LAB_PARENT+':project_state.py'])
+    assert hashlib.sha256(parent).hexdigest()==R4A_B2_LAB_PARENT_SHA256
+    assert before_r4a_b2_lab_policy(source,'project_state.py',require_current=True)==parent
+    before,after=R4A_B2_LAB_DELTA
+    for bad in (parent,source.replace(after,b'',1),source+after,source.replace(after,b'',1)+after,source+b'\n# unapproved\n'):
+        with pytest.raises(AssertionError):before_r4a_b2_lab_policy(bad,'project_state.py',require_current=True)
+
+
+def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch):
+    from project_state import prepare_calculations
+    from test_uat_round10c_integration import save_project
+    import cfw128_er03_numeric_adapter as numeric
+    monkeypatch.setattr(numeric,'run_app_prediction',lambda *a,**k:pytest.fail('B2 entered shallow R4A'))
+    case=audit.AuditRegressions()
+    app=case.configured_app('CSG 24"',optional_fluids=True,include_standalone_spacer=True)
+    case.phase(app,'phase7')
+    assert {'Main','Spacer','Pre Flush','Spacer Ahead','Spacer Behind','Displacement Fluid (Mud)'}.issubset({t.label for t in app.tabs})
+    for value in (False,True):
+        app.session_state[pumping.SIMULATION_PREFERENCE]=value
+        case.phase(app,'phase7')
+        assert tools.compute_phase_status(app.session_state)['phase7']['level']=='ok'
+        assert prepare_calculations(app.session_state.to_dict())==[]
+    state=app.session_state.to_dict()
+    (tmp_path/'project.json').write_bytes(save_project(app))
+    for prepared in (False,True):
+        with patch.object(report.st,'session_state',deepcopy(state)):
+            ctx=report.build_master_context(calculations_prepared=prepared)
+        assert ctx['standalone_spacer']['lab']['rheology']
+    case.export(app)
+    data=app.session_state['_compiled_doc_bytes'];(tmp_path/'shallow.docx').write_bytes(data)
+    doc=Document(BytesIO(data));text='\n'.join(p.text for p in doc.paragraphs)
+    assert text.count('Pumping simulation charts: Not applicable.')==1
+    assert text.count(NA)==1
+    assert any('Schematic'in x for x in doc.element.body.xpath('.//wp:docPr/@descr'))
+    case.phase(app,'phase7')
+    widget=next(w for w in app.text_input if w.key==audit.lab_widget_key(app,'_rheo_spacer_bhct_down_300_'))
+    widget.set_value('170').run()
+    assert '_compiled_doc_bytes' not in app.session_state
+    assert tools.compute_phase_status(app.session_state)['phase7']['level']!='ok'
+    assert prepare_calculations(app.session_state.to_dict())
+    for b in list(app.button):
+        if b.label=='Confirm measured lab results' and not b.disabled:app.button(key=b.key).click().run()
+    restored=case.app(audit.round_trip(app.session_state.to_dict()));case.export(restored)
+    assert restored.session_state['lab_qc_params']['Spacer']['rheology']['bhct_down']['readings']['300']=='170'
+
+
+def test_r4a_b2_shallow_scavenger_review_is_mandatory_and_not_placement():
+    from test_uat_round6_scavenger_bhct import attach_scavenger
+    from project_state import prepare_calculations
+    case=audit.AuditRegressions()
+    state=attach_scavenger(audit.round_trip(case.configured_app('CSG 24"').session_state.to_dict()))
+    assert prepare_calculations(state)==[]
+    with patch.object(report.st,'session_state',deepcopy(state)):ctx=report.build_master_context()
+    assert ctx['has_scavenger'] and [r['name']for r in ctx['slurries']]==['Main']
+    for fault in ('missing','unreviewed','forged','invalid_gel'):
+        bad=deepcopy(state)
+        if fault=='missing':bad['lab_qc_params'].pop('Scavenger')
+        elif fault=='unreviewed':bad['lab_qc_params']['Scavenger']['reviewed']=False
+        elif fault=='forged':bad['lab_qc_params']['Scavenger']['review_signature']='forged'
+        else:bad['lab_qc_params']['Scavenger']['rheology']['bhct_down']['gel_10_min']='invalid'
+        assert tools.compute_phase_status(bad)['phase7']['level']!='ok'
+        for prepared in (False,True):
+            with patch.object(report.st,'session_state',deepcopy(bad)),pytest.raises(ValueError):
+                report.build_master_context(calculations_prepared=prepared)

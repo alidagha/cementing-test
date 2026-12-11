@@ -636,9 +636,9 @@ def refresh_preflush(state):
 
 
 def _cement_lab_only(job):
-    from centralizer_adapter import centralizer_applicable
+    from cement_chart_model import chart_job_kind
 
-    return job in materials_db.JOB_TYPES and not centralizer_applicable(job)
+    return job in materials_db.JOB_TYPES and chart_job_kind(job) is None
 
 
 def phase7_lab_fluids(state, *, include_mud=False):

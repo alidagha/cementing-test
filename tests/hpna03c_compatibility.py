@@ -1538,6 +1538,7 @@ PR59_FINAL_PROJECT_STATE_SHA256 = '7f58133fb212ff14c5b8d236cc089406c2080eddd089e
 PR59_FINAL_TYPE_CHANGE = (b'    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))', b'    if not isinstance(config.get("type"), str):\n        raise ValueError("Pre Flush: review the fluid type in Phase VI.")\n    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))')
 
 def before_pr59_final_recovery(source, filename, *, require_current=False):
+    source = before_r4a_b2_lab_policy(source, filename)
     if filename != 'project_state.py':
         return source
     before, after = PR59_FINAL_TYPE_CHANGE
@@ -1546,4 +1547,18 @@ def before_pr59_final_recovery(source, filename, *, require_current=False):
     assert source.count(after) == 1, filename
     original = source.replace(after, before, 1)
     assert sha256(original).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256, filename
+    return original
+
+
+R4A_B2_LAB_PARENT = '442f7ae0c73f9fe715f244346b3237c4fbc2aa0e'
+R4A_B2_LAB_PARENT_SHA256 = 'd49b6d493d5149a28dcd525a11c12826b27397637ea2f9300c1d4e0d697e37c1'
+R4A_B2_LAB_DELTA = (b'    from centralizer_adapter import centralizer_applicable\n\n    return job in materials_db.JOB_TYPES and not centralizer_applicable(job)', b'    from cement_chart_model import chart_job_kind\n\n    return job in materials_db.JOB_TYPES and chart_job_kind(job) is None')
+
+def before_r4a_b2_lab_policy(source, filename, *, require_current=False):
+    if filename != 'project_state.py':return source
+    before, after = R4A_B2_LAB_DELTA
+    if not require_current and after not in source:return source
+    assert source.count(after) == 1
+    original = source.replace(after, before, 1)
+    assert sha256(original).hexdigest() == R4A_B2_LAB_PARENT_SHA256
     return original
