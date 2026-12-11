@@ -263,7 +263,8 @@ def test_u23_b2_parent_inverse_and_live_mutations():
     import hashlib,subprocess
     from tests.hpna03c_compatibility import before_uat23_b2,UAT23_B2_CHANGES
     for filename,(pin,pairs) in UAT23_B2_CHANGES.items():
-        current=Path(filename).read_bytes()
+        from tests.hpna03c_compatibility import before_uat23_b3
+        current=before_uat23_b3(Path(filename).read_bytes(),filename)
         parent=subprocess.check_output(['git','show','7659bd439105c78fb1541a5f7e40bffa932fe1fe:'+filename])
         assert hashlib.sha256(parent).hexdigest()==pin
         assert before_uat23_b2(current,filename,require_current=True)==parent
@@ -322,3 +323,17 @@ def test_u23_retired_custom_widget_events_cannot_cross_revision_or_session():
     fresh._run(states);case.healthy(fresh)
     assert fresh.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'
     assert app.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'
+
+
+def test_u23_b3_retired_custom_event_after_real_deactivation_is_safe():
+    import test_audit_regressions as audit
+    case=Round2DensityUAT();app=case.configured_app(audit.BATCH1_JOBS[0])
+    app.session_state['cement_additives_dfs']['Main']=pd.DataFrame([{
+        'Name':'Other (Custom)','Material Type':'Other (Custom)','Physical State':'Powder',
+        'Mix Method':'In Mix Water','User Input':2.,'Density':2.2}])
+    case.phase(app,'phase5');old=next(w for w in app.text_input if w.label=='Custom Name — row 1').proto.id
+    case.phase(app,'phase4');app.checkbox(key='chk_fluid_Main').uncheck().run();case.healthy(app)
+    assert 'Main' not in app.session_state['cement_additives_dfs']
+    states=app._tree.get_widget_states();event=states.widgets.add();event.id=old;event.string_value='RETIRED-X'
+    app._run(states);case.healthy(app)
+    assert 'Main' not in app.session_state['cement_additives_dfs']

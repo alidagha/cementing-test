@@ -579,6 +579,44 @@ def refresh_fluids(state):
     state["total_pump_time_hhmm"] = format_to_hr_mm(cumulative)
 
 
+def preflush_payload(config, info):
+    """Current nominal pumping and gross preparation; never consume a cache."""
+    from engineering_tools import require_nonnegative_number
+    if not isinstance(config, dict) or not isinstance(info, dict):
+        raise ValueError("Pre Flush: review the Phase VI formulation and Phase IV fluid.")
+    kind = {"Chemical Wash": "Water + Chemical Wash",
+            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))
+    if kind not in {"Fresh Water Only", "Water + Chemical Wash", "Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:
+        raise ValueError("Pre Flush: review the fluid type in Phase VI.")
+    def number(value, label):
+        if isinstance(value, bool):
+            raise ValueError(f"{label}: enter a finite numeric value, not a boolean.")
+        return require_nonnegative_number(value, label)
+    volume = number(info.get("volume"), "Pre Flush volume")
+    density = require_fluid_density("Pre Flush", info.get("density"))
+    effective = require_positive_density(info["effective_density"]) if "effective_density" in info else density
+    # Absence is an old base-recipe record; a present blank remains unfinished.
+    dead = number(config["dead_vol"], "Pre Flush Dead Volume") if "dead_vol" in config else 0.0
+    salt = (number(config.get("nacl_multiplier", 126.0), "Pre Flush NaCl ratio")
+            if kind in {"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"} else 0.0)
+    wash = (number(config.get("wash_multiplier", 3.0), "Pre Flush Wash ratio")
+            if kind in {"Water + Chemical Wash", "Combined (Water + NaCl + Wash)"} else 0.0)
+    prepared = volume + dead
+    amounts = (prepared, prepared * salt, prepared * wash, volume * salt, volume * wash)
+    if not all(math.isfinite(value) for value in amounts):
+        raise ValueError("Pre Flush: preparation quantities must remain finite.")
+    try:
+        rounded = tuple(round_half_up(value, 1) for value in amounts)
+    except (ValueError, TypeError, ArithmeticError):
+        raise ValueError("Pre Flush: preparation quantities exceed the supported display precision.") from None
+    return {"type": kind, "volume_bbl": volume, "density_pcf": str(info["density"]),
+            "effective_density": effective, "water_bbl": rounded[0],
+            "water_base_bbl": volume, "water_total_bbl": prepared, "dead_vol_bbl": dead,
+            "nacl_multiplier": salt, "wash_multiplier": wash,
+            "nacl_lbs": rounded[1], "wash_gal": rounded[2],
+            "base_nacl_lbs": rounded[3], "base_wash_gal": rounded[4]}
+
+
 def refresh_preflush(state):
     if "Pre Flush" not in state.get("fluids_config", {}).get("active", []):
         state["preflush_calc"] = None
@@ -586,20 +624,12 @@ def refresh_preflush(state):
     cfg = state.get("preflush_config")
     if not isinstance(cfg, dict):
         return ["Pre Flush: open Phase VI to review the formulation before export."]
-    kind = cfg.get("type")
-    kind = {"Chemical Wash": "Water + Chemical Wash", "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(kind, kind)
-    if kind not in {"Fresh Water Only", "Water + Chemical Wash", "Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:
-        return ["Pre Flush: review the fluid type in Phase VI before export."]
-    info = state["fluid_data"]["Pre Flush"]
-    volume = float(info["volume"])
-    salt = float(cfg.get("nacl_multiplier", 126.0)) if kind in {"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"} else 0.0
-    wash = float(cfg.get("wash_multiplier", 3.0)) if kind in {"Water + Chemical Wash", "Combined (Water + NaCl + Wash)"} else 0.0
-    state["preflush_calc"] = {
-        "type": kind, "volume_bbl": volume, "density_pcf": info["density"],
-        "effective_density": info["effective_density"], "water_bbl": round_half_up(volume, 1),
-        "nacl_multiplier": salt, "wash_multiplier": wash,
-        "nacl_lbs": round_half_up(volume * salt, 1), "wash_gal": round_half_up(volume * wash, 1),
-    }
+    try:
+        state["preflush_calc"] = preflush_payload(cfg, state.get("fluid_data", {}).get("Pre Flush"))
+    except (ValueError, TypeError, ArithmeticError) as exc:
+        state["preflush_calc"] = None
+        invalidate_document(state)
+        return [str(exc)]
     return []
 
 
@@ -804,6 +834,14 @@ def refresh_lab_payloads(state):
     cement_only = _cement_lab_only(state.get("job_type"))
     for slurry in state.get("fluids_config", {}).get("active", []):
         if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:
+            continue
+        if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
+            qc = state.get("lab_qc_params", {}).get(slurry, {})
+            if isinstance(qc, dict) and any(row.get("selected") is True for row in qc.get("rheology", {}).values()):
+                try:
+                    validate_lab_rheology(qc, slurry)
+                except ValueError as exc:
+                    issues.append(f"{slurry}: Phase VII {exc}.")
             continue
         if slurry == "Spacer":
             try:

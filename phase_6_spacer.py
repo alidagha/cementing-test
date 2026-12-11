@@ -20,7 +20,16 @@ def _commit_preflush_param(field: str, widget_key: str) -> None:
     """BUG-01 (same protection as Phase IV's _commit_fluid_widget): commit the
     last widget edit into preflush_config before a phase-switch rerun can
     garbage-collect this widget."""
-    st.session_state.setdefault("preflush_config", {})[field] = st.session_state[widget_key]
+    state = st.session_state
+    suffix = {"type": "type_select", "nacl_multiplier": "nacl_m", "wash_multiplier": "wash_m", "dead_vol": "dead_vol"}.get(field)
+    expected = f"_pf_{suffix}_{str(state.get('last_loaded_hash', 'default_project'))}"
+    if ("Pre Flush" not in state.get("fluids_config", {}).get("active", [])
+            or suffix is None or widget_key != expected or widget_key not in state):
+        return
+    config = state.setdefault("preflush_config", {})
+    if config.get(field) != state[widget_key] or field not in config:
+        config[field] = state[widget_key]
+        invalidate_document(state)
 
 
 def _commit_standalone_spacer(field, widget_key):
@@ -111,68 +120,10 @@ def get_spacer_key(name: str, prefix: str) -> str:
     return f"{prefix}_{sanitized}"
 
 def compute_preflush_payload(preflush_config: dict, pf_info: dict) -> dict:
-    """F1 (P0-01, owner-approved 2026-09-29): PURE recomputation of the Phase X
-    preflush report payload from the source of truth (preflush_config + the
-    Phase IV fluid row), with exactly the semantics render() below applies
-    when it builds its transient preflush_calc byproduct.
+    """Compatibility entry to the single current preparation authority."""
+    from project_state import preflush_payload
+    return preflush_payload(preflush_config, pf_info)
 
-    Why this exists: preflush_calc is a Phase-VI render byproduct and goes
-    STALE when Phase IV volume/density edits are followed by direct sidebar
-    navigation to Phase X — live-proven: the Word report printed 80 bbl while
-    the fluid truth was 25 bbl, with the readiness checklist still saying
-    'ok' (engineering_tools.compute_phase_status only checks that
-    preflush_calc is non-empty, never that it agrees with fluid_data).
-    Phase X now calls this at Word-build time, so the report can never publish
-    an outdated snapshot. render() keeps writing preflush_calc as before — it
-    remains the 'Phase VI was configured' readiness marker.
-
-    Numeric reads use safe_float: garbage must surface through Phase X's
-    unreadable-volume gate, not as a raw ValueError here (mirrors render()'s
-    float() reads for every well-formed session).
-    """
-    config = preflush_config or {}
-    info = pf_info or {}
-    kind = str(config.get("type", "Combined (Water + NaCl + Wash)"))
-    # Same type canonicalization render() applies before its branches.
-    if kind in ("Chemical Wash", "Water + Chemical Wash"):
-        kind = "Water + Chemical Wash"
-    elif kind in ("Combined / Custom", "Combined (Water + NaCl + Wash)"):
-        kind = "Combined (Water + NaCl + Wash)"
-
-    pf_vol = safe_float(info.get("volume", 0.0))
-    pf_density_str = str(info.get("density", "80.0"))
-    pf_eff_density = safe_float(info.get("effective_density", 80.0), 80.0)
-
-    water_amt = round_half_up(pf_vol, 1)
-    nacl_amt = 0.0
-    wash_amt = 0.0
-    nacl_mult = 0.0
-    wash_mult = 0.0
-    if kind == "Water + Chemical Wash":
-        wash_mult = safe_float(config.get("wash_multiplier", 3.0))
-        wash_amt = round_half_up(pf_vol * wash_mult, 1)
-    elif kind == "Brine (Water + NaCl)":
-        nacl_mult = safe_float(config.get("nacl_multiplier", 126.0))
-        nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-    elif kind == "Fresh Water Only":
-        pass
-    else:  # Combined (Water + NaCl + Wash) — render()'s else branch
-        nacl_mult = safe_float(config.get("nacl_multiplier", 126.0))
-        wash_mult = safe_float(config.get("wash_multiplier", 3.0))
-        nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
-        wash_amt = round_half_up(pf_vol * wash_mult, 1)
-
-    return {
-        "type": kind,
-        "volume_bbl": pf_vol,
-        "density_pcf": pf_density_str,
-        "effective_density": pf_eff_density,
-        "nacl_lbs": nacl_amt,
-        "wash_gal": wash_amt,
-        "water_bbl": water_amt,
-        "nacl_multiplier": nacl_mult,
-        "wash_multiplier": wash_mult,
-    }
 
 def render():
     st.header("Phase VI: Pre-flush & Spacer")
@@ -205,7 +156,7 @@ def render():
         st.session_state["preflush_config"] = {
             "type": "Combined (Water + NaCl + Wash)",
             "nacl_multiplier": 126.0,
-            "wash_multiplier": 3.0
+            "wash_multiplier": 3.0, "dead_vol": None
         }
     if "spacer_dfs" not in st.session_state:
         st.session_state["spacer_dfs"] = {}
@@ -219,6 +170,8 @@ def render():
             bounded.append((config, "nacl_multiplier", "Preflush salt ratio", 0.0, None, False))
         if kind in ("Water + Chemical Wash", "Chemical Wash", "Combined (Water + NaCl + Wash)", "Combined / Custom") and "wash_multiplier" in config:
             bounded.append((config, "wash_multiplier", "Preflush wash ratio", 0.0, None, False))
+        if config.get("dead_vol") is not None:
+            bounded.append((config, "dead_vol", "Pre Flush Dead Volume", 0.0, None, False))
         if repair_invalid_inputs(bounded, f"phase6_{load_sig}"):
             return
 
@@ -282,20 +235,33 @@ def render():
                 "Consider using Brine (Water + NaCl) if density maintenance is required."
             )
 
-        nacl_mult = 0.0
-        wash_mult = 0.0
-        nacl_amt = 0.0
-        wash_amt = 0.0
-        water_amt = round_half_up(pf_vol, 1)
+        dead_key = f"_pf_dead_vol_{load_sig}"
+        if dead_key not in st.session_state:
+            st.session_state[dead_key] = pf_cfg.get("dead_vol", 0.0)
+        st.number_input("Dead volume (bbl)", min_value=0.0, value=None, step=1.0, key=dead_key,
+                        on_change=_commit_preflush_param, args=("dead_vol", dead_key),
+                        help="Additional Fresh Water for preparation; the programmed pumped volume is unchanged.")
+        try:
+            payload = compute_preflush_payload(pf_cfg, pf_info)
+        except (ValueError, TypeError, ArithmeticError) as exc:
+            st.session_state["preflush_calc"] = None
+            invalidate_document(st.session_state)
+            st.warning(str(exc))
+            return
+        nacl_mult = payload["nacl_multiplier"]
+        wash_mult = payload["wash_multiplier"]
+        nacl_amt = payload["nacl_lbs"]
+        wash_amt = payload["wash_gal"]
+        water_amt = payload["water_bbl"]
 
         if selected_type == "Fresh Water Only":
             st.info(f"**Water volume required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
-            st.info(f"**Generated Note:** Pump **{water_amt:.1f} bbl** Fresh Water ahead as mechanical wash.")
+            st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
 
         elif selected_type == "Water + Chemical Wash":
             col1, col2, col3 = st.columns(3)
             with col1:
-                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 wash_mult = st.number_input(
                     "Wash ratio (gal/bbl water)",
@@ -308,14 +274,14 @@ def render():
                 )
                 pf_cfg["wash_multiplier"] = wash_mult
             with col3:
-                wash_amt = round_half_up(pf_vol * wash_mult, 1)
+                wash_amt = payload["wash_gal"]
                 st.info(f"**Chemical wash amount:**\n\n**{wash_amt:.1f}** gal")
             st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
         elif selected_type == "Brine (Water + NaCl)":
             col1, col2, col3 = st.columns(3)
             with col1:
-                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 nacl_mult = st.number_input(
                     "NaCl ratio (lb/bbl water)",
@@ -328,14 +294,14 @@ def render():
                 )
                 pf_cfg["nacl_multiplier"] = nacl_mult
             with col3:
-                nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
+                nacl_amt = payload["nacl_lbs"]
                 st.info(f"**NaCl amount:**\n\n**{nacl_amt:.1f}** lb")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
 
         else:  # Combined (Water + NaCl + Wash)
             col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2])
             with col1:
-                st.info(f"**Base water:**\n\n**{water_amt:.1f}** bbl")
+                st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
             with col2:
                 nacl_mult = st.number_input(
                     "NaCl (lb/bbl)",
@@ -347,7 +313,7 @@ def render():
                     args=("nacl_multiplier", f"_pf_nacl_m_{load_sig}")
                 )
                 pf_cfg["nacl_multiplier"] = nacl_mult
-                nacl_amt = round_half_up(pf_vol * nacl_mult, 1)
+                nacl_amt = payload["nacl_lbs"]
                 st.info(f"**NaCl:** {nacl_amt:.1f} lb")
             with col3:
                 wash_mult = st.number_input(
@@ -360,24 +326,14 @@ def render():
                     args=("wash_multiplier", f"_pf_wash_m_{load_sig}")
                 )
                 pf_cfg["wash_multiplier"] = wash_mult
-                wash_amt = round_half_up(pf_vol * wash_mult, 1)
+                wash_amt = payload["wash_gal"]
                 st.info(f"**Wash:** {wash_amt:.1f} gal")
             with col4:
-                st.metric("Total fluid", f"{water_amt:.1f} bbl")
+                st.metric("Preparation water", f"{water_amt:.1f} bbl")
             st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
-        # Expose payload for Phase X report automation
-        st.session_state["preflush_calc"] = {
-            "type": selected_type,
-            "volume_bbl": pf_vol,
-            "density_pcf": pf_density_str,
-            "effective_density": pf_eff_density,
-            "nacl_lbs": nacl_amt,
-            "wash_gal": wash_amt,
-            "water_bbl": water_amt,
-            "nacl_multiplier": nacl_mult,
-            "wash_multiplier": wash_mult
-        }
+        # Transient view of the current canonical preparation.
+        st.session_state["preflush_calc"] = payload
 
         st.markdown("---")
 

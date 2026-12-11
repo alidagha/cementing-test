@@ -59,7 +59,10 @@ def _normalize_additive_rows(data: pd.DataFrame, previous=None) -> pd.DataFrame:
 
 def _commit_custom_identity(slurry: str, row_index: int, field: str, widget_key: str,
                             revision_key: str, owner=None) -> None:
-    table = st.session_state["cement_additives_dfs"][slurry]
+    tables = st.session_state.get("cement_additives_dfs", {})
+    table = tables.get(slurry) if isinstance(tables, dict) else None
+    if not isinstance(table, pd.DataFrame) or slurry not in st.session_state.get("fluids_config", {}).get("active", []):
+        return
     # A retired Custom input can still fire when a dropdown edit takes over its row.
     if row_index not in table.index or materials_db.resolve_known_material(table.at[row_index, "Name"]):
         return

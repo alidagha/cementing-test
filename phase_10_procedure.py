@@ -929,7 +929,7 @@ def _ct_procedure(state):
 def _preflush_report_payload(fluid_data, cached):
     """Project current canonical sources; only older projects use the cache."""
     config = st.session_state.get("preflush_config")
-    if config is None:
+    if "preflush_config" not in st.session_state:
         if not isinstance(cached, dict):
             return {}
         # Word consumes these quantities too; unreadable legacy fields must
@@ -950,6 +950,8 @@ def _preflush_report_payload(fluid_data, cached):
                     "Water + Chemical Wash", "Combined (Water + NaCl + Wash)"}:
         return {}
     quantities = [info.get("volume")]
+    if "dead_vol" in config:
+        quantities.append(config["dead_vol"])
     if kind in {"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:
         quantities.append(config.get("nacl_multiplier", 126.0))
     if kind in {"Water + Chemical Wash", "Combined (Water + NaCl + Wash)"}:
@@ -1057,7 +1059,7 @@ def generate_official_procedure(
     if "Pre Flush" in active_fluids:
         preflush_calc = _preflush_report_payload(fluid_data, preflush_calc)
         pf_vol = safe_float(preflush_calc.get("volume_bbl"), None) if isinstance(preflush_calc, dict) else None
-        wash_amt = safe_float(preflush_calc.get("wash_gal", 0.0), None) if isinstance(preflush_calc, dict) else None
+        wash_amt = safe_float(preflush_calc.get("base_wash_gal", preflush_calc.get("wash_gal", 0.0)), None) if isinstance(preflush_calc, dict) else None
         if pf_vol is None or pf_vol <= 0 or wash_amt is None:
             # Keep Phase X repairable; the existing marked-input gate blocks
             # both generated and manually preserved text before Word export.
@@ -1371,7 +1373,7 @@ def synchronize_report_texts():
     procedure_source = [job, active, fluids, params, additives, preflush, depth, pump_time, placement,
                         {name: state.get(f"cement_calc_{name}") for name in active}]
     if job != materials_db.CT_JOB:
-        procedure_source.append({"uat23_b1_word_procedure_revision": 1})
+        procedure_source.append({"uat23_b1_word_procedure_revision": 2})
     if any(name in active for name in ("Spacer Ahead", "Spacer Behind")):
         procedure_source.append({"operational_spacers_contract": 1 if job == materials_db.CT_JOB else 2})
     if job == "CMT PLUG":
@@ -1477,7 +1479,7 @@ def document_signature(context, template_path):
     template_hash = hashlib.sha256(_load_template_bytes(str(template_path), mtime)).hexdigest()
     return fingerprint({"context": {k: v for k, v in context.items()
                                    if k not in ("generated_timestamp", "well_profile_report")},
-                        "template": template_hash, "word_output_revision": "UAT23-B1"})
+                        "template": template_hash, "word_output_revision": "UAT23-B3"})
 
 
 # BUG-32: the single source of truth for "which bracketed tokens mark an
@@ -1592,6 +1594,13 @@ def build_master_context(*, calculations_prepared=False) -> dict:
                 invalidate_document(st.session_state)
                 raise
     _word_fluid_rows([dict(fluid_data[name], name=name) for name in active_fluids if name in fluid_data])
+    if "Pre Flush" in active_fluids and "preflush_config" in st.session_state:
+        from project_state import preflush_payload
+        try:
+            preflush_payload(st.session_state["preflush_config"], fluid_data.get("Pre Flush"))
+        except (ValueError, TypeError, ArithmeticError):
+            invalidate_document(st.session_state)
+            raise
     if calculations_prepared:
         from project_state import refresh_lab_payloads
         issues = refresh_lab_payloads(st.session_state)
@@ -1619,7 +1628,7 @@ def build_master_context(*, calculations_prepared=False) -> dict:
                 "volume": f"{round_half_up(recipe['pumped_volume_bbl'], 1):.1f}",
                 "density": f"{recipe['density_pcf']:g}",
                 "rows": rows,
-                "note_body": recipe["note"],
+                "note_body": recipe["note"] + f" Preparation includes {round_half_up(st.session_state['standalone_spacer_config']['dead_vol'], 1):.1f} bbl Dead Volume.",
                 "lab_rows": [dict(row, **{
                     "Material Type": "Water" if row["Material"] == "Fresh Water" else material_types[row["Material"]],
                     "Code": row["Material"], "Lot Number": row["Lot No"], "Design Unit": row["Unit"],
@@ -1811,7 +1820,9 @@ def build_master_context(*, calculations_prepared=False) -> dict:
             "Item": 1,
             "Name": "Fresh Water",
             "Material Type": "Water",
-            "amount": f"{w_bbl:.1f} bbl",
+            "amount": (f"{w_bbl:.1f} bbl (incl. {round_half_up(preflush_data['dead_vol_bbl'], 1):.1f} bbl Dead Volume)"
+                       if isinstance(st.session_state.get("preflush_config"), dict) and "dead_vol" in st.session_state["preflush_config"]
+                       else f"{w_bbl:.1f} bbl"),
             "ratio": "-"
         })
         if nacl_lbs > 0:

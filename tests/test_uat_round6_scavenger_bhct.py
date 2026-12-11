@@ -462,7 +462,8 @@ def test_template_integrity_rejects_scavenger_or_unrelated_mutation(tmp_path, mo
 
 def test_protected_algorithms_and_properties_are_byte_or_ast_identical():
     for filename in ("rheology.py", "bhct_helper.py"):
-        assert Path(filename).read_bytes() == subprocess.check_output(["git", "show", "80353e4:" + filename])
+        from tests.hpna03c_compatibility import before_uat23_b3
+        assert before_uat23_b3(Path(filename).read_bytes(), filename) == subprocess.check_output(["git", "show", "80353e4:" + filename])
     # B1 adds CT-only routing; every original placement source byte stays pinned.
     from test_round13b_b1_ct_foundation import legacy_placement_source
     # Round 8A supersedes only the Top-driven slurry_intervals authority.

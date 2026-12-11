@@ -3,7 +3,7 @@ import streamlit as st
 import pandas as pd
 import re
 import materials_db
-from rheology import RPM_ORDER, RHEOLOGY_DATASETS, new_rheology_dataset
+from rheology import RPM_ORDER, RHEOLOGY_DATASETS, new_rheology_dataset, calculate_cemcade_bingham
 from project_state import invalidate_document
 from project_state import mud_lab_source
 from project_state import lab_source_signature, phase7_lab_fluids, refresh_spacer_lab, spacer_lab_payload, mud_lab_source_signature, mud_lab_readings
@@ -214,23 +214,21 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
             return
         state["lab_qc_params"][slurry]["reviewed"] = False
         invalidate_document(state)
-        row.setdefault("gel_10_sec", "-")
-        row.setdefault("gel_10_min", "-")
+        row.setdefault("gel_10_sec", "")
+        row.setdefault("gel_10_min", "")
         row["readings"][str(rpm)] = value
         return
     qc = st.session_state["lab_qc_params"].setdefault(slurry, {})
     data = qc.setdefault("rheology", {})
     initial = new_rheology_dataset()
-    if slurry in ("Pre Flush", "Diesel"):
-        initial.update(gel_10_sec="-", gel_10_min="-")
     row = data.setdefault(dataset, initial)
     if rpm is None:
         row[field] = st.session_state[widget_key]
     else:
         row["readings"][str(rpm)] = st.session_state[widget_key]
     if slurry == materials_db.MUD_LAB_FLUID:
-        row.setdefault("gel_10_sec", "-")
-        row.setdefault("gel_10_min", "-")
+        row.setdefault("gel_10_sec", "")
+        row.setdefault("gel_10_min", "")
         qc["reviewed"] = False
     if slurry == "Spacer":
         st.session_state["lab_qc_params"][slurry]["reviewed"] = False
@@ -249,12 +247,10 @@ def _render_rheology(slurry, qc, load_sig):
     token = get_slurry_key(slurry, "").strip("_")
     for dataset, label in RHEOLOGY_DATASETS:
         initial = new_rheology_dataset()
-        if slurry in ("Pre Flush", "Diesel"):
-            initial.update(gel_10_sec="-", gel_10_min="-")
         row = data.setdefault(dataset, initial)
         if slurry == "Diesel":
             for field in ("gel_10_sec", "gel_10_min"):
-                row.setdefault(field, "-")
+                row.setdefault(field, "")
         prefix = f"_rheo_{token}_{dataset}_"
         key = prefix + "selected_" + load_sig
         if key not in st.session_state:
@@ -279,11 +275,11 @@ def _render_rheology(slurry, qc, load_sig):
             key = prefix + field + "_" + load_sig
             if key not in st.session_state:
                 value = row.get(field, "")
-                st.session_state[key] = "" if value is None else str(value)
+                st.session_state[key] = "" if value is None or value == "-" else str(value)
             column.text_input(gel_label, key=key,
                               on_change=_commit_rheology,
                               args=(slurry, dataset, field, key),
-                              help="Enter a finite measured number or '-'. Blank is unfinished.")
+                              help="Enter a finite measured number. Both Gel fields are required for a selected dataset.")
     try:
         result, issues = build_lab_rheology(qc, slurry)
     except ValueError as exc:
@@ -305,11 +301,10 @@ def _render_rheology(slurry, qc, load_sig):
 def _render_mud_lab(load_sig):
     """Measured source and ordinary Bingham display only; never HB or Word admission."""
     name = materials_db.MUD_LAB_FLUID
-    qc = st.session_state["lab_qc_params"].setdefault(name, {})
-    data = qc.setdefault("rheology", {})
-    initial = new_rheology_dataset()
-    initial.update(gel_10_sec="-", gel_10_min="-")
-    row = data.setdefault("bhct_down", initial)
+    # An unselected empty form is not an operator-created measured record.
+    qc = st.session_state["lab_qc_params"].get(name, {})
+    data = qc.get("rheology", {})
+    row = data.get("bhct_down", new_rheology_dataset())
     if not isinstance(row, dict) or not isinstance(row.get("readings"), dict):
         st.warning("Mud requires a canonical BHCT Ramp-Down measurement record; reload/correct the invalid draft.")
         return
@@ -330,30 +325,32 @@ def _render_mud_lab(load_sig):
             key = prefix + field + "_" + load_sig
             if key not in st.session_state:
                 value = row.get(field, "")
-                st.session_state[key] = "" if value is None else str(value)
+                st.session_state[key] = "" if value is None or value == "-" else str(value)
             column.text_input(label, key=key,
                               on_change=_commit_rheology, args=(name, "bhct_down", field, key),
-                              help="Measured lbf/100 ft². Missing Gel holds CFW128; ordinary Bingham display is unchanged.")
+                              help="Measured lbf/100 ft². Both numeric Gel values are required for confirmation; ordinary Bingham display is unchanged.")
     try:
         mud_lab_readings(st.session_state)
         current = mud_lab_source_signature(st.session_state)
-        display = {"selected": True, "readings": row["readings"], "gel_10_sec": "-", "gel_10_min": "-"}
-        result, issues = build_lab_rheology({"rheology": {"bhct_down": display}}, name)
-        if issues:
-            raise ValueError("; ".join(issues))
-        values = result["bhct_down"]
+        values = calculate_cemcade_bingham((rpm, row["readings"].get(str(rpm))) for rpm in RPM_ORDER)
+        if not values["is_valid_bingham"]:
+            raise ValueError(values["validation_message"])
     except (ValueError, TypeError, OverflowError) as exc:
         st.warning(str(exc))
         return
     columns = st.columns(2)
     columns[0].metric("PV (cP)", f"{values['pv_cp']:.3f}")
     columns[1].metric("Ty (lbf/100ft²)", f"{values['ty_lbf_100ft2']:.2f}")
+    _, gel_issues = build_lab_rheology(qc, name)
+    if gel_issues:
+        st.warning("Enter both numeric measured Gel values before confirming Mud lab results.")
     signatures = st.session_state.setdefault("lab_source_signatures", {})
-    if (qc.get("reviewed") is True and signatures.get(name) == current
+    if (not gel_issues and qc.get("reviewed") is True and signatures.get(name) == current
             and qc.get("review_signature") == lab_review_signature(qc, None)):
         st.success("Measured Mud BHCT Ramp-Down readings reviewed for the current Mud context.")
     elif st.button("Confirm measured Mud lab results", key="_confirm_mud_lab_" + load_sig,
-                   help="Confirm these seven actual measured dials; physical instrument provenance remains unverified."):
+                   help="Confirm these seven actual measured dials and both numeric Gel values; physical instrument provenance remains unverified.",
+                   disabled=bool(gel_issues)):
         signatures[name] = current
         qc["reviewed"] = True
         qc["review_signature"] = lab_review_signature(qc, None)
@@ -712,7 +709,7 @@ def render():
                     from copy import deepcopy
                     st.session_state["lab_qc_params"][slurry] = {"rheology": {"bhct_down": {
                         "selected": True, "readings": deepcopy(readings),
-                        "gel_10_sec": "-", "gel_10_min": "-"}}}
+                        "gel_10_sec": "", "gel_10_min": ""}}}
             # An untouched empty editor is not a current measured record. The
             # callback owns its first canonical write; valid legacy data can
             # still be imported before that first operator event.

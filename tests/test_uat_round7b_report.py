@@ -923,7 +923,8 @@ def test_u23_fixed_parent_inverse_and_real_mutations():
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat23_b1, UAT23_B1_CHANGES, UAT23_B1_PARENT
     for name, (pin, pairs) in UAT23_B1_CHANGES.items():
-        raw = Path(name).read_bytes()
+        from tests.hpna03c_compatibility import before_uat23_b3
+        raw = before_uat23_b3(Path(name).read_bytes(), name)
         parent = subprocess.check_output(['git', 'show', UAT23_B1_PARENT+':'+name])
         assert hashlib.sha256(parent).hexdigest() == pin
         assert before_uat23_b1(raw, name, require_current=True) == parent

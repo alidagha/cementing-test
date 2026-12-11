@@ -97,7 +97,7 @@ def test_independent_selection_and_real_docx_direct_restore(selected):
     case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"')
     project=audit.round_trip(app.session_state.to_dict())
     qc=project['lab_qc_params']['Main']
-    qc['rheology']={key:dict(dataset(CORPUS[i][1],str(8+i),'-'), selected=key in selected)
+    qc['rheology']={key:dict(dataset(CORPUS[i][1],str(8+i),str(12+i)), selected=key in selected)
                     for i,key in enumerate(KEYS)}
     qc['review_signature']=lab_review_signature(qc,project['lab_grid_dfs']['Main'])
     result,issues=build_rheology(qc);assert not issues
@@ -130,7 +130,7 @@ def test_independent_selection_and_real_docx_direct_restore(selected):
         assert table.rows[10].cells[i].text == (f"{result[key]['pv_cp']:.3f}" if key in selected else '-')
         assert table.rows[11].cells[i].text == (f"{result[key]['ty_lbf_100ft2']:.2f}" if key in selected else '-')
         assert table.rows[12].cells[i].text == (str(7+i) if key in selected else '-')
-        assert table.rows[13].cells[i].text == '-'
+        assert table.rows[13].cells[i].text == (str(11+i) if key in selected else '-')
     assert restored.session_state['lab_qc_params']['Main']['rheology']==qc['rheology']
 
 
@@ -320,3 +320,48 @@ def test_checkbox_combinations_through_real_callbacks(selected):
     assert not next(b for b in app.button if b.label=='Confirm measured lab results').disabled
     next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
     assert compute_phase_status(app.session_state)['phase7']['level']=='ok'
+
+
+@pytest.mark.parametrize('value',['-',None,'','   '])
+def test_u23_b3_selected_gel_requires_a_real_number_but_legacy_draft_loads(value):
+    qc={'rheology':{'bhct_down':dict(dataset(CORPUS[0][1],'8','12'),gel_10_min=value)}}
+    validate_rheology_inputs(qc['rheology'])
+    result,issues=build_rheology(qc)
+    assert issues and not result['bhct_down']['is_valid_bingham']
+    qc['rheology']['bhct_down']['gel_10_min']='0.1250'
+    result,issues=build_rheology(qc)
+    assert not issues and result['bhct_down']['gel_10_min']==.125
+    assert qc['rheology']['bhct_down']['gel_10_min']=='0.1250'
+
+
+@pytest.mark.parametrize('fluid',['Main','Lead','Tail','Scavenger','Pre Flush','Diesel','Spacer Ahead','Spacer Behind','Spacer','Displacement Fluid'])
+def test_u23_b3_numeric_gel_completion_is_shared_without_new_fit_math(fluid):
+    from engineering_tools import validate_lab_rheology
+    qc={'rheology':{'bhct_down':dataset(CORPUS[0][1],'0','12.1250')}}
+    before=deepcopy(qc);r=validate_lab_rheology(qc,fluid)['bhct_down']
+    assert f"{r['pv_cp']:.3f}"=='159.218' and f"{r['ty_lbf_100ft2']:.2f}"=='9.47'
+    assert r['gel_10_sec']==0 and r['gel_10_min']==12.125 and qc==before
+    for token in ('-',None,'','  '):
+        qc['rheology']['bhct_down']['gel_10_min']=token
+        validate_rheology_inputs(qc['rheology'])
+        with pytest.raises(ValueError,match='Gel'):validate_lab_rheology(qc,fluid)
+
+
+def test_u23_b3_mud_empty_gel_keeps_independent_dial_display_and_requires_confirmation():
+    case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"')
+    name='Displacement Fluid'
+    app.session_state['lab_qc_params'][name]={'rheology':{'bhct_down':dataset(CORPUS[0][1],'','')}}
+    case.phase(app,'phase7')
+    tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
+    metrics={m.label:m.value for m in tab.metric}
+    assert metrics['PV (cP)']=='159.218' and metrics['Ty (lbf/100ft²)']=='9.47'
+    assert next(b for b in tab.button if b.label=='Confirm measured Mud lab results').disabled
+    for label,value in [('10 Sec Gel','0'),('10 Min Gel','12.1250')]:
+        tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
+        next(w for w in tab.text_input if w.label==label).set_value(value).run();case.healthy(app)
+    tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
+    button=next(b for b in tab.button if b.label=='Confirm measured Mud lab results');assert not button.disabled
+    button.click().run();case.healthy(app)
+    qc=app.session_state['lab_qc_params'][name]
+    assert qc['reviewed'] is True and qc['rheology']['bhct_down']['gel_10_sec']=='0'
+    assert qc['rheology']['bhct_down']['gel_10_min']=='12.1250'

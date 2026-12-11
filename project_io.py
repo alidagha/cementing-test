@@ -138,6 +138,9 @@ def _validate_project(data):
                 raise ValueError("report_date must be a valid ISO date.") from None
         elif value is not None and not isinstance(value, (date, datetime)):
             raise ValueError("report_date must be a date or an unfinished blank.")
+    if "preflush_config" in data:
+        _check_numeric_fields(data["preflush_config"], ("dead_vol",), "preflush_config",
+                              nullable=("dead_vol",), nonnegative=("dead_vol",))
     if "standalone_spacer_config" in data:
         from standalone_spacer import validate_config
         validate_config(data["standalone_spacer_config"], data.get("job_type", 'CSG 20"'))

@@ -332,6 +332,9 @@ class AuditRegressions(unittest.TestCase):
                 {"Chemical": "Spacer", "User Input (% or gal)": 1.0, "Weighting Agent Type": "-"},
             ]) for s in ("Spacer Ahead", "Spacer Behind")}
         self.phase(app, "phase6")
+        if optional_fluids:
+            # This complete synthetic formulation explicitly chooses zero extra Pre Flush water.
+            next(w for w in app.number_input if w.key.startswith("_pf_dead_vol_")).set_value(0.0).run()
         if optional_fluids and include_standalone_spacer:
             configure_standalone_spacer(app)
         measured = (rheology_fixture() if job in ('CMT PLUG', 'CMT SQUEEZE')

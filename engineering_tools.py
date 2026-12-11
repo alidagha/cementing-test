@@ -1111,8 +1111,16 @@ def compute_phase_status(ss) -> dict:
         status["phase6"] = {"level": "empty", "message": "Not applicable (no Pre Flush/Spacer selected)."}
     else:
         problems = []
-        if has_preflush and not ss.get("preflush_calc"):
-            problems.append("Pre Flush not configured")
+        if has_preflush:
+            if "preflush_config" not in ss:
+                if not ss.get("preflush_calc"):
+                    problems.append("Pre Flush not configured")
+            else:
+                from project_state import preflush_payload
+                try:
+                    preflush_payload(ss["preflush_config"], ss.get("fluid_data", {}).get("Pre Flush"))
+                except (ValueError, TypeError, ArithmeticError) as exc:
+                    problems.append(str(exc))
         if "Spacer" in spacer_types:
             from standalone_spacer import formulation_from_state
             try:
@@ -1150,6 +1158,9 @@ def compute_phase_status(ss) -> dict:
                     from centralizer_adapter import preflush_readings, _dynamic_fann
                     try:
                         _dynamic_fann(preflush_readings(ss), slurry)
+                        record = qc.get(slurry, {})
+                        if any(row.get("selected") is True for row in record.get("rheology", {}).values()):
+                            validate_lab_rheology(record, slurry)
                     except ValueError:
                         missing.append(slurry)
                 continue

@@ -254,7 +254,8 @@ def test_template_dependency_and_protected_sources_identical():
             from test_round13b_b1_ct_foundation import legacy_placement_source
             assert legacy_placement_source(Path(name).read_bytes()) == subprocess.check_output(['git','show','a61d61e:'+name])
         else:
-            assert Path(name).read_bytes()==subprocess.check_output(['git','show','a61d61e:'+name])
+            from tests.hpna03c_compatibility import before_uat23_b3
+            assert before_uat23_b3(Path(name).read_bytes(),name)==subprocess.check_output(['git','show','a61d61e:'+name])
 
 
 def test_complete_word_preserves_unrelated_sections_xml_and_notes(project):

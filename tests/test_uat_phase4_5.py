@@ -215,3 +215,77 @@ class Phase45UAT(unittest.TestCase):
                 note_numbers = [int(n) for p in paragraphs for n in re.findall(r"NOTE (\d+):", p) if n != "20"]
                 self.assertEqual(note_numbers, list(range(1, len(note_numbers) + 1)))
                 self.assertNotIn("min min", '\n'.join(pumping))
+
+
+@pytest.mark.parametrize('kind,salt,wash',[
+    ('Fresh Water Only',0.,0.),('Water + Chemical Wash',0.,180.),
+    ('Brine (Water + NaCl)',7560.,0.),('Combined (Water + NaCl + Wash)',7560.,180.),
+    ('Chemical Wash',0.,180.),('Combined / Custom',7560.,180.)])
+def test_u23_b3_preflush_preparation_is_separate_from_pumped(kind,salt,wash):
+    from phase_6_spacer import compute_preflush_payload
+    cfg={'type':kind,'nacl_multiplier':126.,'wash_multiplier':3.,'dead_vol':10.}
+    info={'volume':50.,'density':'75','effective_density':75.}
+    before=deepcopy((cfg,info));p=compute_preflush_payload(cfg,info)
+    assert p['volume_bbl']==50. and p['water_bbl']==60.
+    assert p['nacl_lbs']==salt and p['wash_gal']==wash
+    assert p['base_wash_gal']==(150. if wash else 0.)
+    assert p['base_nacl_lbs']==(6300. if salt else 0.)
+    assert (cfg,info)==before
+
+
+@pytest.mark.parametrize('dead',[None,'',True,-1.,float('nan'),float('inf'),'bad'])
+def test_u23_b3_invalid_explicit_dead_never_uses_legacy_zero(dead):
+    from phase_6_spacer import compute_preflush_payload
+    with pytest.raises(ValueError):
+        compute_preflush_payload({'type':'Fresh Water Only','dead_vol':dead},
+                                 {'volume':50.,'density':'62.4','effective_density':62.4})
+
+
+def test_u23_b3_exact_parent_inverse_has_real_mutation_protection():
+    import hashlib,subprocess
+    from pathlib import Path
+    from tests.hpna03c_compatibility import before_uat23_b3,UAT23_B3_CHANGES,UAT23_B3_PARENT
+    for name,(pin,pairs) in UAT23_B3_CHANGES.items():
+        current=Path(name).read_bytes();parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
+        assert hashlib.sha256(parent).hexdigest()==pin
+        assert before_uat23_b3(current,name,require_current=True)==parent
+        assert before_uat23_b3(parent,name)==parent
+        with pytest.raises(AssertionError):before_uat23_b3(parent,name,require_current=True)
+        for before,after in pairs:
+            for bad in (current.replace(after,b'',1),current.replace(after,before,1),current.replace(after,after+after,1),current.replace(after,after+b'# unapproved\n',1),current.replace(after,b'',1)+after):
+                assert bad!=current
+                with pytest.raises(AssertionError):before_uat23_b3(bad,name,require_current=True)
+        with pytest.raises(AssertionError):before_uat23_b3(current+b'\n# unauthorized\n',name,require_current=True)
+
+
+def test_u23_b3_fractional_preparation_precision_and_overflow():
+    import project_state as ps
+    cfg = {'type': 'Combined / Custom', 'dead_vol': .06, 'nacl_multiplier': 1.2345, 'wash_multiplier': .3456}
+    info = {'volume': 50.06, 'density': '75', 'effective_density': 75.}
+    p = ps.preflush_payload(cfg, info)
+    assert p['water_total_bbl'] == 50.06 + .06
+    assert p['water_bbl'] == 50.1
+    assert p['nacl_lbs'] == 61.9 and p['wash_gal'] == 17.3
+    assert p['volume_bbl'] == 50.06
+    for volume, dead, ratio in ((1e308, 1e308, 1.), (1., 1e308, 1e308), (1e308, 0., 1.)):
+        bad = dict(cfg, dead_vol=dead, nacl_multiplier=ratio)
+        with pytest.raises(ValueError):
+            ps.preflush_payload(bad, dict(info, volume=volume))
+
+
+def test_u23_b3_preparation_callback_keeps_noop_and_rejects_foreign_load():
+    from unittest.mock import patch
+    import phase_6_spacer as ui
+    state = {'fluids_config': {'active': ['Pre Flush']}, 'last_loaded_hash': 'current',
+             'preflush_config': {'dead_vol': 0.}, '_pf_dead_vol_current': 0.,
+             '_compiled_doc_bytes': b'current document', 'procedure_text': 'manual text'}
+    with patch.object(ui.st, 'session_state', state):
+        ui._commit_preflush_param('dead_vol', '_pf_dead_vol_current')
+        assert state['_compiled_doc_bytes'] == b'current document'
+        state['_pf_dead_vol_old'] = 99.
+        ui._commit_preflush_param('dead_vol', '_pf_dead_vol_old')
+        assert state['preflush_config']['dead_vol'] == 0.
+        state['_pf_dead_vol_current'] = None
+        ui._commit_preflush_param('dead_vol', '_pf_dead_vol_current')
+        assert state['preflush_config']['dead_vol'] is None
+        assert '_compiled_doc_bytes' not in state and state['procedure_text'] == 'manual text'

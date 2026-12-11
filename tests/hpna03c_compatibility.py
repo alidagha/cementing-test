@@ -4,6 +4,7 @@ from hashlib import sha256
 CHANGES = {'cfw128_er03_event_aligned_vertical.py': ('0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993', [(b'"""\n\nimport math\nimport os\nimport sys\nfrom collections import OrderedDict\n', b'"""\n\nimport math\nfrom cfw128_method_context import current_method_context\nimport os\nimport sys\nfrom collections import OrderedDict\n'), (b'            c += w\n\n    def spans(self, v0: float, v1: float, from_bottom: bool = True):\n        """Intersect the cumulative volume interval [v0, v1] with the\n        section windows -> ((sec, vol_in_sec), ...) in measurement order."""\n        if v1 <= v0:\n', b'            c += w\n\n    def spans(self, v0: float, v1: float, from_bottom: bool = True):\n        context = current_method_context()\n        if context is None or context.route == \'frozen\':\n            return Channel._spans_frozen(self, v0, v1, from_bottom)\n        return context.spans(self, v0, v1, from_bottom)\n\n    def _spans_frozen(self, v0: float, v1: float, from_bottom: bool = True):\n        """Intersect the cumulative volume interval [v0, v1] with the\n        section windows -> ((sec, vol_in_sec), ...) in measurement order."""\n        if v1 <= v0:\n'), (b'\n\ndef _seg_fdm(remr, n_eff):\n    """TF-02: Dodge-Metzner (1959) Fanning friction factor from the implicit\n    correlation  1/sqrt(f) = (4/n^0.75) log10(Re_MR f^(1-n/2)) - 0.4/n^1.2,\n    solved with the engine\'s own frozen damped fixed-point schedule (the\n', b'\n\ndef _seg_fdm(remr, n_eff):\n    context = current_method_context()\n    if context is None or context.route == \'frozen\':\n        return _seg_fdm_frozen(remr, n_eff)\n    return context.seg_fdm(remr, n_eff)\n\ndef _seg_fdm_frozen(remr, n_eff):\n    """TF-02: Dodge-Metzner (1959) Fanning friction factor from the implicit\n    correlation  1/sqrt(f) = (4/n^0.75) log10(Re_MR f^(1-n/2)) - 0.4/n^1.2,\n    solved with the engine\'s own frozen damped fixed-point schedule (the\n'), (b'\n\ndef _seg_cross_re(fl, kind, dims, n, K, ty, lo, hi, q_hint):\n    """The laminar(x LAM_ALPHA)/Dodge-Metzner turbulent crossing inside the\n    window (the DLL\'s implicit psi-root reduced to the module\'s own\n    curves; TF-02: re-anchored to the same DM map as the upper edge)."""\n', b'\n\ndef _seg_cross_re(fl, kind, dims, n, K, ty, lo, hi, q_hint):\n    context = current_method_context()\n    if context is None or context.route == \'frozen\':\n        return _seg_cross_re_frozen(fl, kind, dims, n, K, ty, lo, hi, q_hint)\n    return context.cross_re(fl, kind, dims, n, K, ty, lo, hi, q_hint)\n\ndef _seg_cross_re_frozen(fl, kind, dims, n, K, ty, lo, hi, q_hint):\n    """The laminar(x LAM_ALPHA)/Dodge-Metzner turbulent crossing inside the\n    window (the DLL\'s implicit psi-root reduced to the module\'s own\n    curves; TF-02: re-anchored to the same DM map as the upper edge)."""\n'), (b'\n\ndef _hb_solve_G(kind, q, dims, n, K, ty, N=120, *, fluid=None):\n    """Invert q(G) by bisection (TEST-1 schedule, N=120)."""\n    glo = (2.0 * ty / (dims[0] if kind == \'slot\' else 2.0 * dims[0])) \\\n        if ty > 0 else 1e-9\n', b'\n\ndef _hb_solve_G(kind, q, dims, n, K, ty, N=120, *, fluid=None):\n    context = current_method_context()\n    if context is None or context.route == \'frozen\':\n        return _hb_solve_G_frozen(kind, q, dims, n, K, ty, N=N, fluid=fluid)\n    return context.solve(kind, q, dims, n, K, ty, N=N, fluid=fluid)\n\ndef _hb_solve_G_frozen(kind, q, dims, n, K, ty, N=120, *, fluid=None):\n    """Invert q(G) by bisection (TEST-1 schedule, N=120)."""\n    glo = (2.0 * ty / (dims[0] if kind == \'slot\' else 2.0 * dims[0])) \\\n        if ty > 0 else 1e-9\n'), (b'    capped memory; eviction is result-neutral because _hb_solve_G is\n    a pure function of the key.  The cache lives and dies with the\n    fluid -> no cross-job state can leak (v1.2.5 HB3 retained)."""\n    key = (kind, q, dims[0], dims[1] if len(dims) > 1 else 0.0,\n           n, K, ty, fl._rho)\n    try:\n', b'    capped memory; eviction is result-neutral because _hb_solve_G is\n    a pure function of the key.  The cache lives and dies with the\n    fluid -> no cross-job state can leak (v1.2.5 HB3 retained)."""\n    context = current_method_context()\n    if context is not None and context.route != \'frozen\':\n        return context.hb_G_cached(fl, kind, dims, q, n, K, ty)\n    key = (kind, q, dims[0], dims[1] if len(dims) > 1 else 0.0,\n           n, K, ty, fl._rho)\n    try:\n'), (b'\n\ndef _seg_cross_re_scheduled(fl, dims, n, K, ty, lo, hi, q_hint):\n    """v1.4.2 slot window fallback: the scheduled-laminar / Dodge-Metzner\n    crossing root inside the window (inverted-edges case; TF-02: the\n    turbulent side carries the same re-anchored DM map).  The laminar\n', b'\n\ndef _seg_cross_re_scheduled(fl, dims, n, K, ty, lo, hi, q_hint):\n    context = current_method_context()\n    if context is None or context.route == \'frozen\':\n        return _seg_cross_re_scheduled_frozen(fl, dims, n, K, ty, lo, hi, q_hint)\n    return context.cross_re_scheduled(fl, dims, n, K, ty, lo, hi, q_hint)\n\ndef _seg_cross_re_scheduled_frozen(fl, dims, n, K, ty, lo, hi, q_hint):\n    """v1.4.2 slot window fallback: the scheduled-laminar / Dodge-Metzner\n    crossing root inside the window (inverted-edges case; TF-02: the\n    turbulent side carries the same re-anchored DM map).  The laminar\n'), (b'\n\ndef fric_col_pa(col, v_or_chan, q_m3s, fluids, geom, is_pipe,\n                lam_alpha=1.0):\n    """Column friction (Pa) \xe2\x80\x94 capacity scalar (legacy, geom dims) or a\n    D11 Channel (per-section dims).  lam_alpha: v1.2.7 laminar\n', b'\n\ndef fric_col_pa(col, v_or_chan, q_m3s, fluids, geom, is_pipe,\n                lam_alpha=1.0):\n    context = current_method_context()\n    if context is None or context.route == \'frozen\':\n        return _fric_col_pa_frozen(col, v_or_chan, q_m3s, fluids, geom, is_pipe, lam_alpha)\n    return context.fric_col(col, v_or_chan, q_m3s, fluids, geom, is_pipe, lam_alpha)\n\ndef _fric_col_pa_frozen(col, v_or_chan, q_m3s, fluids, geom, is_pipe,\n                lam_alpha=1.0):\n    """Column friction (Pa) \xe2\x80\x94 capacity scalar (legacy, geom dims) or a\n    D11 Channel (per-section dims).  lam_alpha: v1.2.7 laminar\n')]), 'cfw128_er03_numeric_adapter.py': ('82d0c873a7d77f7cab6e126817fad440e806259ca731222d309aac5d17f650b9', [(b"from well_profile import tvd_at_md\nfrom fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts\n\nfrom cfw128_accelerator_bootstrap import current_runtime\n\nVERTICAL_SHA256='79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f'\nDIRECTIONAL_SHA256='2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61'\nEVENT_SHA256=('0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993', 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f')\nHB_SHA256='e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f'\n\n\n", b"from well_profile import tvd_at_md\nfrom fluids_charts_module_v1_4_2 import JobChartsSpec, autoscale_x, autoscale_y, render_three_charts\n\nfrom contextlib import contextmanager\nfrom cfw128_method_context import _REFERENCE_METHOD\n\ndef current_runtime():\n    if _REFERENCE_METHOD.get():\n        from cfw128_accelerator_bootstrap import current_runtime as reference_runtime\n        return reference_runtime()\n    from cfw128_r4a_integration import runtime\n    return runtime()\n\n\nVERTICAL_SHA256='79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f'\nDIRECTIONAL_SHA256='2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61'\nEVENT_SHA256=('3acde1af8106d1d8fb4f74a684e161c844e5a2af7f47328afb71c8dc05b225ad', 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f')\nHB_SHA256='e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f'\n\n\n"), (b"\nAPP_PREDICTION = 'CFW128_APP_DESIGN_PREDICTION_V1'\n_PREDICTION_KEY = secrets.token_bytes(32)\n\n\n@dataclass(frozen=True, slots=True)\n", b"\nAPP_PREDICTION = 'CFW128_APP_DESIGN_PREDICTION_V1'\n_PREDICTION_KEY = secrets.token_bytes(32)\n_METHOD_KEY = secrets.token_bytes(32)\n\n\n@dataclass(frozen=True, slots=True)\n"), (b'    """Transient numerical result bound to one canonical source and App session."""\n    app_signature: str = field(kw_only=True)\n    seal: str = field(kw_only=True, repr=False, default=\'\')\n    evidence_class: str = field(default=APP_PREDICTION, init=False)\n\n    @property\n', b'    """Transient numerical result bound to one canonical source and App session."""\n    app_signature: str = field(kw_only=True)\n    seal: str = field(kw_only=True, repr=False, default=\'\')\n    method: tuple | None = field(kw_only=True, default=None)\n    evidence_class: str = field(default=APP_PREDICTION, init=False)\n\n    @property\n'), (b"def _prediction_seal(receipt):\n    # Process-local integrity for solver output. No key, report, or receipt is\n    # loaded from a saved project. This is not field or external authentication.\n    token = fingerprint(tuple(_primitive(getattr(receipt, f.name)) for f in fields(receipt) if f.name != 'seal'))\n    return hmac.digest(_PREDICTION_KEY, token.encode(), 'sha256').hex()\n\n\n", b"def _prediction_seal(receipt):\n    # Process-local integrity for solver output. No key, report, or receipt is\n    # loaded from a saved project. This is not field or external authentication.\n    token = fingerprint(tuple(_primitive(getattr(receipt, f.name)) for f in fields(receipt) if f.name != 'seal' and not (f.name == 'method' and receipt.method is None)))\n    return hmac.digest(_PREDICTION_KEY, token.encode(), 'sha256').hex()\n\n\n"), (b"    if tuple(sha256(Path(path).read_bytes()).hexdigest() for path in sources) != (\n            VERTICAL_SHA256, DIRECTIONAL_SHA256, HB_SHA256, *EVENT_SHA256):\n        raise ValueError('CFW128 frozen source identity differs from its pinned bytes.')\n    result = _run_numeric(state, expected_app_source_sha, boundary, engine,\n                          'event_aligned', None, app_signature=signature)\n    result = replace(result, seal=_prediction_seal(result))\n    validate_app_prediction(state, result, expected_app_source_sha=expected_app_source_sha,\n                            session_scope=session_scope)\n", b"    if tuple(sha256(Path(path).read_bytes()).hexdigest() for path in sources) != (\n            VERTICAL_SHA256, DIRECTIONAL_SHA256, HB_SHA256, *EVENT_SHA256):\n        raise ValueError('CFW128 frozen source identity differs from its pinned bytes.')\n    if _REFERENCE_METHOD.get():\n        result = _run_numeric(state, expected_app_source_sha, boundary, engine,\n                              'event_aligned', None, app_signature=signature)\n    else:\n        from cfw128_method_context import method_context\n        from cfw128_r4a_integration import RunContext, qualify_runtime, POLICY\n        runtime = qualify_runtime()\n        snapshot = deepcopy(state)\n        with method_context(RunContext('r4a')):\n            result = _run_numeric(snapshot, expected_app_source_sha, boundary, engine,\n                                  'event_aligned', None, app_signature=signature)\n        if signature != app_prediction_signature(state, expected_app_source_sha=expected_app_source_sha,\n                                                 session_scope=session_scope):\n            raise ValueError('CFW128 source changed during R4A execution')\n        result = replace(result, method=(POLICY, 'R4A_COMPILED', runtime.fingerprint,\n                         signature, expected_app_source_sha, session_scope,\n                         fingerprint(_primitive(result))))\n        proof = hmac.digest(_METHOD_KEY, fingerprint(result.method).encode(), 'sha256').hex()\n        result = replace(result, method=(*result.method, proof))\n    result = replace(result, seal=_prediction_seal(result))\n    validate_app_prediction(state, result, expected_app_source_sha=expected_app_source_sha,\n                            session_scope=session_scope)\n"), (b"                                         session_scope=session_scope)\n    if receipt.app_source_sha != expected_app_source_sha or receipt.app_signature != signature:\n        raise ValueError('CFW128 prediction belongs to a different or stale App source/session.')\n    if type(receipt.seal) is not str or not hmac.compare_digest(receipt.seal, _prediction_seal(receipt)):\n        raise ValueError('CFW128 prediction solver output identity differs.')\n    _validate_numeric_series(receipt)\n", b"                                         session_scope=session_scope)\n    if receipt.app_source_sha != expected_app_source_sha or receipt.app_signature != signature:\n        raise ValueError('CFW128 prediction belongs to a different or stale App source/session.')\n    if not _REFERENCE_METHOD.get():\n        from cfw128_r4a_integration import POLICY\n        expected_method = (POLICY, 'R4A_COMPILED', current_runtime().fingerprint,\n                           signature, expected_app_source_sha, session_scope,\n                           fingerprint(_primitive(replace(receipt, method=None, seal=''))))\n        proof = hmac.digest(_METHOD_KEY, fingerprint(expected_method).encode(), 'sha256').hex()\n        expected_method = (*expected_method, proof)\n        if receipt.method != expected_method:\n            raise ValueError('R4A completed-method evidence differs')\n    if type(receipt.seal) is not str or not hmac.compare_digest(receipt.seal, _prediction_seal(receipt)):\n        raise ValueError('CFW128 prediction solver output identity differs.')\n    _validate_numeric_series(receipt)\n"), (b'        axis_x=axes[0],axis_y1=axes[1],axis_y2=axes[2],axis_y3=axes[3])\n    from chart_fonts import apply_arial\n    return apply_arial(render_three_charts(spec), dpi=200)\n', b'        axis_x=axes[0],axis_y1=axes[1],axis_y2=axes[2],axis_y3=axes[3])\n    from chart_fonts import apply_arial\n    return apply_arial(render_three_charts(spec), dpi=200)\n\n\ndef run_reference_app_prediction(state, *, expected_app_source_sha, session_scope):\n    token = _REFERENCE_METHOD.set(True)\n    try:\n        return run_app_prediction(state, expected_app_source_sha=expected_app_source_sha,\n                                  session_scope=session_scope)\n    finally:\n        _REFERENCE_METHOD.reset(token)\n\n\n@contextmanager\ndef reference_prediction_scope():\n    """Explicit detached historical qualification; never an operational selector."""\n    token = _REFERENCE_METHOD.set(True)\n    try:\n        yield\n    finally:\n        _REFERENCE_METHOD.reset(token)\n')]), 'cfw128_accelerator_bootstrap.py': ('397b49ca9d14a20e58e6f0224e9170acc6672e30580518eaee1fb9908b5a6747', [(b"PINS = {\n 'DOC58_SI_CANDIDATE_03_TF2R_ER03.py': '79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f',\n 'DOC58_G2D1_DIR_SCRATCH_01_ER03.py': '2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61',\n 'cfw128_er03_event_aligned_vertical.py': '0c183eafd0b863bc863dfe80143673bc3da81a30603bbfc6cbeb13db9249b993',\n 'cfw128_er03_event_aligned_directional.py': 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f',\n 'cfw128_hb03t_frozen.py': 'e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f',\n}\n", b"PINS = {\n 'DOC58_SI_CANDIDATE_03_TF2R_ER03.py': '79d1a76962c706c305cf9a44ee58778d8ee2ca4231fd02f1a6d52f5b5f231e5f',\n 'DOC58_G2D1_DIR_SCRATCH_01_ER03.py': '2cd8896069327ba96fef4f22038bf70538dcc06b37e966b8bb58ad36ac39bd61',\n 'cfw128_er03_event_aligned_vertical.py': '3acde1af8106d1d8fb4f74a684e161c844e5a2af7f47328afb71c8dc05b225ad',\n 'cfw128_er03_event_aligned_directional.py': 'd944f5c5daf1356564f40ac7d2efc3289c0ccdc5a80c8501af2147756df7d24f',\n 'cfw128_hb03t_frozen.py': 'e62678f87867a1b34261a31114e6c692384f0f753c7cbcc92510dd8a5171194f',\n}\n")]), 'pumping_simulation.py': ('0ad0dd115ae5dc04054f7d23d8bc50ee7243d370d2048a1e35f06253f607a790', [(b"\n\ndef _prediction_enabled(state):\n    # Live App default with an explicit internal rollback.\n    flag = os.environ.get('CFW128_DESIGN_PREDICTION', '1')\n    if flag not in ('0', '1'):\n        raise ValueError('CFW128_DESIGN_PREDICTION must be 0 or 1.')\n    if flag != '1':\n        return False\n    # Detached calculation and research snapshots retain their existing lane.\n    import streamlit as st\n    from streamlit.runtime.scriptrunner import get_script_run_ctx\n", b"\n\ndef _prediction_enabled(state):\n    # Only an explicit detached reference scope honors the historical rollback.\n    from cfw128_method_context import _REFERENCE_METHOD\n    if _REFERENCE_METHOD.get():\n        flag = os.environ.get('CFW128_DESIGN_PREDICTION', '1')\n        if flag not in ('0', '1'):\n            raise ValueError('Historical prediction flag must be 0 or 1')\n        if flag == '0':\n            return False\n    # Detached calculation and research snapshots retain their existing lane.\n    import streamlit as st\n    from streamlit.runtime.scriptrunner import get_script_run_ctx\n")]), 'phase_10_procedure.py': ('fff4d8396af9754cf05abf40e9301518b3729bddc07c5b368a5144c65b42ff48', [(b"    if not pumping_simulation._prediction_enabled(state):\n        return 'Running simulation (legacy)'\n    # Admission already established this process's runtime. Never bootstrap for UI.\n    runtime_module = sys.modules.get('cfw128_accelerator_bootstrap')\n    if runtime_module is None:\n        return 'Running CFW128 simulation'\n    runtime = runtime_module.current_runtime()\n    label = {'ON': 'Accelerated', 'OFF': 'Original', 'FALLBACK': 'Fallback'}[runtime.mode]\n    return 'Running CFW128 simulation \xe2\x80\x94 Runtime: ' + label\n\n\ndef _export_build_summary(signature):\n", b"    if not pumping_simulation._prediction_enabled(state):\n        return 'Running simulation (legacy)'\n    # Admission already established this process's runtime. Never bootstrap for UI.\n    from cfw128_method_context import _REFERENCE_METHOD\n    if _REFERENCE_METHOD.get():\n        from cfw128_accelerator_bootstrap import current_runtime\n        return 'Running reference simulation \xe2\x80\x94 Runtime: ' + {'ON':'Accelerated','OFF':'Original','FALLBACK':'Fallback'}[current_runtime().mode]\n    from cfw128_r4a_integration import runtime\n    return 'Running CFW128 simulation \xe2\x80\x94 Runtime: ' + runtime().mode\n\n\ndef _export_build_summary(signature):\n"), (b'\n\ndef render():\n    st.header("Phase X: Procedure & Export")\n    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get(\'job_type\')) is not None\n            and centralizer_applicable(st.session_state.get(\'job_type\'))):\n        st.session_state[\'_include_simulation_widget\'] = pumping_simulation.include_simulation(st.session_state)\n        selected = st.toggle(\'Include CFW128 simulation\', key=\'_include_simulation_widget\',\n                             on_change=_commit_simulation_selection)\n', b'\n\ndef render():\n    from cfw128_method_context import RuntimeUnavailable\n    st.header("Phase X: Procedure & Export")\n    unavailable = st.session_state.pop(\'_cfw128_runtime_unavailable\', None)\n    if (type(unavailable) is tuple and len(unavailable) == 2\n            and unavailable[0] == st.session_state.get(\'last_loaded_hash\')\n            and not pumping_simulation.include_simulation(st.session_state)):\n        st.warning(\'CFW128 simulation unavailable: \'+unavailable[1]+\n                   \'. Simulation disabled; build Word without simulation charts.\')\n    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get(\'job_type\')) is not None\n            and centralizer_applicable(st.session_state.get(\'job_type\'))):\n        from cfw128_method_context import _REFERENCE_METHOD\n        if pumping_simulation.include_simulation(st.session_state) and not _REFERENCE_METHOD.get():\n            from cfw128_r4a_integration import qualify_runtime\n            from cfw128_method_context import RuntimeUnavailable\n            try:\n                qualify_runtime()\n            except RuntimeUnavailable as exc:\n                st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False\n                invalidate_document(st.session_state)\n                st.session_state.pop(\'_export_ui_summary\', None)\n                st.warning(\'CFW128 simulation unavailable: \'+str(exc)+\n                           \'. Simulation has been disabled. Build Word without simulation charts.\')\n        st.session_state[\'_include_simulation_widget\'] = pumping_simulation.include_simulation(st.session_state)\n        selected = st.toggle(\'Include CFW128 simulation\', key=\'_include_simulation_widget\',\n                             on_change=_commit_simulation_selection)\n'), (b'                            "\xe2\x9c\x93 Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")\n                            else "\xe2\x9c\x93 Document generated."}\n                        stage_view.empty()\n                except Exception as e:\n                    stage_view.empty()\n                    st.error(f"\xe2\x9c\x95 Template rendering error: {e} (Stage: {stage})")\n', b'                            "\xe2\x9c\x93 Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")\n                            else "\xe2\x9c\x93 Document generated."}\n                        stage_view.empty()\n                except RuntimeUnavailable as e:\n                    stage_view.empty()\n                    st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False\n                    invalidate_document(st.session_state)\n                    st.session_state.pop(\'_export_ui_summary\', None)\n                    st.session_state[\'_cfw128_runtime_unavailable\'] = (st.session_state.get(\'last_loaded_hash\'), str(e))\n                    st.rerun()\n                except Exception as e:\n                    stage_view.empty()\n                    st.error(f"\xe2\x9c\x95 Template rendering error: {e} (Stage: {stage})")\n')])}
 
 def original_source(source, filename):
+    source = before_uat23_b3(source, filename)
     source = before_uat23_b2(source, filename)
     source = before_uat23_b1(source, filename)
     pin,pairs=CHANGES[filename]
@@ -17,6 +18,7 @@ def original_source(source, filename):
 
 
 def before_hpna03c(source, filename):
+    source = before_uat23_b3(source, filename)
     source = before_uat23_b2(source, filename)
     source = before_uat23_b1(source, filename)
     pin,pairs=CHANGES[filename]
@@ -728,6 +730,573 @@ def before_uat23_b2(source, filename, *, require_current=False):
         return source
     pin, pairs = UAT23_B2_CHANGES[filename]
     if not require_current and not any(after in source for before, after in pairs):
+        return source
+    for before, after in reversed(pairs):
+        assert source.count(after) == 1, filename
+        source = source.replace(after, before, 1)
+    assert sha256(source).hexdigest() == pin, filename
+    return source
+
+
+# UAT23-B3 exact preparation/Gel/source-owner inverse.
+UAT23_B3_PARENT = "db81b80ffd55c0de73ca722a7b2fd19d6a3be6a7"
+UAT23_B3_CHANGES = {'engineering_tools.py': ('d0aa28f47855307f84f59a0f87407c22525f60706c14f22f4465376edafe82d6',
+                          [(b'    else:\n        problems = []\n        if has_preflush and not '
+                            b'ss.get("preflush_calc"):\n            problems.append("Pre Flush not '
+                            b'configured")\n        if "Spacer" in spacer_types:\n            fr'
+                            b'om standalone_spacer import formulation_from_state\n',
+                            b'    else:\n        problems = []\n        if has_preflush:\n       '
+                            b'     if "preflush_config" not in ss:\n                if not ss.get("'
+                            b'preflush_calc"):\n                    problems.append("Pre Flush not '
+                            b'configured")\n            else:\n                from project_stat'
+                            b'e import preflush_payload\n                try:\n                 '
+                            b'   preflush_payload(ss["preflush_config"], ss.get("fluid_data", {}).'
+                            b'get("Pre Flush"))\n                except (ValueError, TypeError, Ari'
+                            b'thmeticError) as exc:\n                    problems.append(str(ex'
+                            b'c))\n        if "Spacer" in spacer_types:\n            from standa'
+                            b'lone_spacer import formulation_from_state\n'),
+                           (b'                    try:\n                        _dynamic_fann(prefl'
+                            b'ush_readings(ss), slurry)\n                    except ValueError:'
+                            b'\n                        missing.append(slurry)\n',
+                            b'                    try:\n                        _dynamic_fann(prefl'
+                            b'ush_readings(ss), slurry)\n                        record = qc.get(sl'
+                            b'urry, {})\n                        if any(row.get("selected") is True'
+                            b' for row in record.get("rheology", {}).values()):\n                  '
+                            b'          validate_lab_rheology(record, slurry)\n                    '
+                            b'except ValueError:\n                        missing.append(slurry'
+                            b')\n')]),
+ 'phase_10_procedure.py': ('66a0fc027dae2d8b17b3d68fb01c955bd3fb47ad7a050aac7e739b835da0df0e',
+                           [(b'    """Project current canonical sources; only older projects use th'
+                             b'e cache."""\n    config = st.session_state.get("preflush_config")'
+                             b'\n    if config is None:\n        if not isinstance(cached, dict):'
+                             b'\n            return {}\n',
+                             b'    """Project current canonical sources; only older projects use th'
+                             b'e cache."""\n    config = st.session_state.get("preflush_config")'
+                             b'\n    if "preflush_config" not in st.session_state:\n        if no'
+                             b't isinstance(cached, dict):\n            return {}\n'),
+                            (b'        return {}\n    quantities = [info.get("volume")]\n    if k'
+                             b'ind in {"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"'
+                             b'}:\n        quantities.append(config.get("nacl_multiplier", 126.0'
+                             b'))\n',
+                             b'        return {}\n    quantities = [info.get("volume")]\n    if "'
+                             b'dead_vol" in config:\n        quantities.append(config["dead_vol"'
+                             b'])\n    if kind in {"Brine (Water + NaCl)", "Combined (Water + Na'
+                             b'Cl + Wash)"}:\n        quantities.append(config.get("nacl_multipl'
+                             b'ier", 126.0))\n'),
+                            (b'        preflush_calc = _preflush_report_payload(fluid_data, preflus'
+                             b'h_calc)\n        pf_vol = safe_float(preflush_calc.get("volume_bb'
+                             b'l"), None) if isinstance(preflush_calc, dict) else None\n        '
+                             b'wash_amt = safe_float(preflush_calc.get("wash_gal", 0.0), None) if i'
+                             b'sinstance(preflush_calc, dict) else None\n        if pf_vol is No'
+                             b'ne or pf_vol <= 0 or wash_amt is None:\n            # Keep Phase '
+                             b'X repairable; the existing marked-input gate blocks\n',
+                             b'        preflush_calc = _preflush_report_payload(fluid_data, preflus'
+                             b'h_calc)\n        pf_vol = safe_float(preflush_calc.get("volume_bb'
+                             b'l"), None) if isinstance(preflush_calc, dict) else None\n        '
+                             b'wash_amt = safe_float(preflush_calc.get("base_wash_gal", preflush_ca'
+                             b'lc.get("wash_gal", 0.0)), None) if isinstance(preflush_calc, dict) e'
+                             b'lse None\n        if pf_vol is None or pf_vol <= 0 or wash_amt is'
+                             b' None:\n            # Keep Phase X repairable; the existing marke'
+                             b'd-input gate blocks\n'),
+                            (b'                        {name: state.get(f"cement_calc_{name}") for '
+                             b'name in active}]\n    if job != materials_db.CT_JOB:\n        proc'
+                             b'edure_source.append({"uat23_b1_word_procedure_revision": 1})\n   '
+                             b' if any(name in active for name in ("Spacer Ahead", "Spacer Behind")'
+                             b'):\n        procedure_source.append({"operational_spacers_contrac'
+                             b't": 1 if job == materials_db.CT_JOB else 2})\n',
+                             b'                        {name: state.get(f"cement_calc_{name}") for '
+                             b'name in active}]\n    if job != materials_db.CT_JOB:\n        proc'
+                             b'edure_source.append({"uat23_b1_word_procedure_revision": 2})\n   '
+                             b' if any(name in active for name in ("Spacer Ahead", "Spacer Behind")'
+                             b'):\n        procedure_source.append({"operational_spacers_contrac'
+                             b't": 1 if job == materials_db.CT_JOB else 2})\n'),
+                            (b'    return fingerprint({"context": {k: v for k, v in context.items()'
+                             b'\n                                   if k not in ("generated_time'
+                             b'stamp", "well_profile_report")},\n                        "templa'
+                             b'te": template_hash, "word_output_revision": "UAT23-B1"})\n\n\n',
+                             b'    return fingerprint({"context": {k: v for k, v in context.items()'
+                             b'\n                                   if k not in ("generated_time'
+                             b'stamp", "well_profile_report")},\n                        "templa'
+                             b'te": template_hash, "word_output_revision": "UAT23-B3"})\n\n\n'),
+                            (b'                raise\n    _word_fluid_rows([dict(fluid_data[name'
+                             b'], name=name) for name in active_fluids if name in fluid_data])\n'
+                             b'    if calculations_prepared:\n        from project_state import '
+                             b'refresh_lab_payloads\n',
+                             b'                raise\n    _word_fluid_rows([dict(fluid_data[name'
+                             b'], name=name) for name in active_fluids if name in fluid_data])\n'
+                             b'    if "Pre Flush" in active_fluids and "preflush_config" in st.sess'
+                             b'ion_state:\n        from project_state import preflush_payload\n  '
+                             b'      try:\n            preflush_payload(st.session_state["preflu'
+                             b'sh_config"], fluid_data.get("Pre Flush"))\n        except (ValueE'
+                             b'rror, TypeError, ArithmeticError):\n            invalidate_docume'
+                             b'nt(st.session_state)\n            raise\n    if calculations_prepa'
+                             b'red:\n        from project_state import refresh_lab_payloads\n'),
+                            (b'                "density": f"{recipe[\'density_pcf\']:g}",\n       '
+                             b'         "rows": rows,\n                "note_body": recipe["note'
+                             b'"],\n                "lab_rows": [dict(row, **{\n                 '
+                             b'   "Material Type": "Water" if row["Material"] == "Fresh Water" else'
+                             b' material_types[row["Material"]],\n',
+                             b'                "density": f"{recipe[\'density_pcf\']:g}",\n       '
+                             b'         "rows": rows,\n                "note_body": recipe["note'
+                             b'"] + f" Preparation includes {round_half_up(st.session_state[\'st'
+                             b'andalone_spacer_config\'][\'dead_vol\'], 1):.1f} bbl Dead Volume.",'
+                             b'\n                "lab_rows": [dict(row, **{\n                    '
+                             b'"Material Type": "Water" if row["Material"] == "Fresh Water" else ma'
+                             b'terial_types[row["Material"]],\n'),
+                            (b'            "Name": "Fresh Water",\n            "Material Type": '
+                             b'"Water",\n            "amount": f"{w_bbl:.1f} bbl",\n            "'
+                             b'ratio": "-"\n        })\n',
+                             b'            "Name": "Fresh Water",\n            "Material Type": '
+                             b'"Water",\n            "amount": (f"{w_bbl:.1f} bbl (incl. {round_'
+                             b'half_up(preflush_data[\'dead_vol_bbl\'], 1):.1f} bbl Dead Volume)"'
+                             b'\n                       if isinstance(st.session_state.get("pref'
+                             b'lush_config"), dict) and "dead_vol" in st.session_state["preflush_co'
+                             b'nfig"]\n                       else f"{w_bbl:.1f} bbl"),\n        '
+                             b'    "ratio": "-"\n        })\n')]),
+ 'phase_5_cement.py': ('711bff41fde7bb55ffc9055e65295cd61fa44234c468cb53a1774ed7fecb9ffe',
+                       [(b'def _commit_custom_identity(slurry: str, row_index: int, field: str, wid'
+                         b'get_key: str,\n                            revision_key: str, owner=N'
+                         b'one) -> None:\n    table = st.session_state["cement_additives_dfs"][s'
+                         b'lurry]\n    # A retired Custom input can still fire when a dropdown e'
+                         b'dit takes over its row.\n    if row_index not in table.index or mater'
+                         b'ials_db.resolve_known_material(table.at[row_index, "Name"]):\n',
+                         b'def _commit_custom_identity(slurry: str, row_index: int, field: str, wid'
+                         b'get_key: str,\n                            revision_key: str, owner=N'
+                         b'one) -> None:\n    tables = st.session_state.get("cement_additives_df'
+                         b's", {})\n    table = tables.get(slurry) if isinstance(tables, dict) e'
+                         b'lse None\n    if not isinstance(table, pd.DataFrame) or slurry not in'
+                         b' st.session_state.get("fluids_config", {}).get("active", []):\n      '
+                         b'  return\n    # A retired Custom input can still fire when a dropdown'
+                         b' edit takes over its row.\n    if row_index not in table.index or mat'
+                         b'erials_db.resolve_known_material(table.at[row_index, "Name"]):\n')]),
+ 'phase_6_spacer.py': ('3a07d596a54f663dc26346a75e4875bdebda203e2290024b18efb8f94227984d',
+                       [(b'    last widget edit into preflush_config before a phase-switch rerun ca'
+                         b'n\n    garbage-collect this widget."""\n    st.session_state.setdefaul'
+                         b't("preflush_config", {})[field] = st.session_state[widget_key]\n\n\n',
+                         b'    last widget edit into preflush_config before a phase-switch rerun ca'
+                         b'n\n    garbage-collect this widget."""\n    state = st.session_state\n '
+                         b'   suffix = {"type": "type_select", "nacl_multiplier": "nacl_m", "wash_m'
+                         b'ultiplier": "wash_m", "dead_vol": "dead_vol"}.get(field)\n    expecte'
+                         b'd = f"_pf_{suffix}_{str(state.get(\'last_loaded_hash\', \'default_proje'
+                         b'ct\'))}"\n    if ("Pre Flush" not in state.get("fluids_config", {}).ge'
+                         b't("active", [])\n            or suffix is None or widget_key != expec'
+                         b'ted or widget_key not in state):\n        return\n    config = state.s'
+                         b'etdefault("preflush_config", {})\n    if config.get(field) != state[w'
+                         b'idget_key] or field not in config:\n        config[field] = state[wid'
+                         b'get_key]\n        invalidate_document(state)\n\n\n'),
+                        (b'\ndef compute_preflush_payload(preflush_config: dict, pf_info: dict) '
+                         b'-> dict:\n    """F1 (P0-01, owner-approved 2026-09-29): PURE recomput'
+                         b'ation of the Phase X\n    preflush report payload from the source of '
+                         b'truth (preflush_config + the\n    Phase IV fluid row), with exactly t'
+                         b'he semantics render() below applies\n    when it builds its transient'
+                         b' preflush_calc byproduct.\n\n    Why this exists: preflush_calc is a P'
+                         b'hase-VI render byproduct and goes\n    STALE when Phase IV volume/den'
+                         b'sity edits are followed by direct sidebar\n    navigation to Phase X '
+                         b'\xe2\x80\x94 live-proven: the Word report printed 80 bbl while\n    th'
+                         b'e fluid truth was 25 bbl, with the readiness checklist still saying\n'
+                         b"    'ok' (engineering_tools.compute_phase_status only checks that\n  "
+                         b'  preflush_calc is non-empty, never that it agrees with fluid_data).'
+                         b'\n    Phase X now calls this at Word-build time, so the report can ne'
+                         b'ver publish\n    an outdated snapshot. render() keeps writing preflus'
+                         b"h_calc as before \xe2\x80\x94 it\n    remains the 'Phase VI was config"
+                         b"ured' readiness marker.\n\n    Numeric reads use safe_float: garbage m"
+                         b"ust surface through Phase X's\n    unreadable-volume gate, not as a r"
+                         b"aw ValueError here (mirrors render()'s\n    float() reads for every w"
+                         b'ell-formed session).\n    """\n    config = preflush_config or {}\n    '
+                         b'info = pf_info or {}\n    kind = str(config.get("type", "Combined (Wa'
+                         b'ter + NaCl + Wash)"))\n    # Same type canonicalization render() appl'
+                         b'ies before its branches.\n    if kind in ("Chemical Wash", "Water + C'
+                         b'hemical Wash"):\n        kind = "Water + Chemical Wash"\n    elif kind'
+                         b' in ("Combined / Custom", "Combined (Water + NaCl + Wash)"):\n       '
+                         b' kind = "Combined (Water + NaCl + Wash)"\n\n    pf_vol = safe_float(in'
+                         b'fo.get("volume", 0.0))\n    pf_density_str = str(info.get("density", '
+                         b'"80.0"))\n    pf_eff_density = safe_float(info.get("effective_density'
+                         b'", 80.0), 80.0)\n\n    water_amt = round_half_up(pf_vol, 1)\n    nacl_a'
+                         b'mt = 0.0\n    wash_amt = 0.0\n    nacl_mult = 0.0\n    wash_mult = 0.0\n'
+                         b'    if kind == "Water + Chemical Wash":\n        wash_mult = safe_flo'
+                         b'at(config.get("wash_multiplier", 3.0))\n        wash_amt = round_half'
+                         b'_up(pf_vol * wash_mult, 1)\n    elif kind == "Brine (Water + NaCl)":\n'
+                         b'        nacl_mult = safe_float(config.get("nacl_multiplier", 126.0))'
+                         b'\n        nacl_amt = round_half_up(pf_vol * nacl_mult, 1)\n    elif ki'
+                         b'nd == "Fresh Water Only":\n        pass\n    else:  # Combined (Water '
+                         b"+ NaCl + Wash) \xe2\x80\x94 render()'s else branch\n        nacl_mult "
+                         b'= safe_float(config.get("nacl_multiplier", 126.0))\n        wash_mult'
+                         b' = safe_float(config.get("wash_multiplier", 3.0))\n        nacl_amt ='
+                         b' round_half_up(pf_vol * nacl_mult, 1)\n        wash_amt = round_half_'
+                         b'up(pf_vol * wash_mult, 1)\n\n    return {\n        "type": kind,\n      '
+                         b'  "volume_bbl": pf_vol,\n        "density_pcf": pf_density_str,\n     '
+                         b'   "effective_density": pf_eff_density,\n        "nacl_lbs": nacl_amt'
+                         b',\n        "wash_gal": wash_amt,\n        "water_bbl": water_amt,\n    '
+                         b'    "nacl_multiplier": nacl_mult,\n        "wash_multiplier": wash_mu'
+                         b'lt,\n    }\n\ndef render():\n',
+                         b'\ndef compute_preflush_payload(preflush_config: dict, pf_info: dict) '
+                         b'-> dict:\n    """Compatibility entry to the single current preparatio'
+                         b'n authority."""\n    from project_state import preflush_payload\n    r'
+                         b'eturn preflush_payload(preflush_config, pf_info)\n\n\ndef render():\n'),
+                        (b'            "type": "Combined (Water + NaCl + Wash)",\n            "n'
+                         b'acl_multiplier": 126.0,\n            "wash_multiplier": 3.0\n        }'
+                         b'\n    if "spacer_dfs" not in st.session_state:\n',
+                         b'            "type": "Combined (Water + NaCl + Wash)",\n            "n'
+                         b'acl_multiplier": 126.0,\n            "wash_multiplier": 3.0, "dead_vo'
+                         b'l": None\n        }\n    if "spacer_dfs" not in st.session_state:\n'),
+                        (b'        if kind in ("Water + Chemical Wash", "Chemical Wash", "Combined '
+                         b'(Water + NaCl + Wash)", "Combined / Custom") and "wash_multiplier" in co'
+                         b'nfig:\n            bounded.append((config, "wash_multiplier", "Preflu'
+                         b'sh wash ratio", 0.0, None, False))\n        if repair_invalid_inputs('
+                         b'bounded, f"phase6_{load_sig}"):\n            return\n',
+                         b'        if kind in ("Water + Chemical Wash", "Chemical Wash", "Combined '
+                         b'(Water + NaCl + Wash)", "Combined / Custom") and "wash_multiplier" in co'
+                         b'nfig:\n            bounded.append((config, "wash_multiplier", "Preflu'
+                         b'sh wash ratio", 0.0, None, False))\n        if config.get("dead_vol")'
+                         b' is not None:\n            bounded.append((config, "dead_vol", "Pre F'
+                         b'lush Dead Volume", 0.0, None, False))\n        if repair_invalid_inpu'
+                         b'ts(bounded, f"phase6_{load_sig}"):\n            return\n'),
+                        (b'            )\n\n        nacl_mult = 0.0\n        wash_mult = 0.0\n     '
+                         b'   nacl_amt = 0.0\n        wash_amt = 0.0\n        water_amt = round_h'
+                         b'alf_up(pf_vol, 1)\n\n        if selected_type == "Fresh Water Only":\n '
+                         b'           st.info(f"**Water volume required:** {water_amt:.1f} bbl (Pur'
+                         b'e Fresh Water - No Additives)")\n            st.info(f"**Generated No'
+                         b'te:** Pump **{water_amt:.1f} bbl** Fresh Water ahead as mechanical wash.'
+                         b'")\n\n        elif selected_type == "Water + Chemical Wash":\n         '
+                         b'   col1, col2, col3 = st.columns(3)\n            with col1:\n         '
+                         b'       st.info(f"**Base water:**\\n\\n**{water_amt:.1f}** bbl")\n      '
+                         b'      with col2:\n                wash_mult = st.number_input(\n',
+                         b'            )\n\n        dead_key = f"_pf_dead_vol_{load_sig}"\n       '
+                         b' if dead_key not in st.session_state:\n            st.session_state[d'
+                         b'ead_key] = pf_cfg.get("dead_vol", 0.0)\n        st.number_input("Dead'
+                         b' volume (bbl)", min_value=0.0, value=None, step=1.0, key=dead_key,\n '
+                         b'                       on_change=_commit_preflush_param, args=("dead_vol'
+                         b'", dead_key),\n                        help="Additional Fresh Water f'
+                         b'or preparation; the programmed pumped volume is unchanged.")\n       '
+                         b' try:\n            payload = compute_preflush_payload(pf_cfg, pf_info'
+                         b')\n        except (ValueError, TypeError, ArithmeticError) as exc:\n  '
+                         b'          st.session_state["preflush_calc"] = None\n            inval'
+                         b'idate_document(st.session_state)\n            st.warning(str(exc))\n  '
+                         b'          return\n        nacl_mult = payload["nacl_multiplier"]\n    '
+                         b'    wash_mult = payload["wash_multiplier"]\n        nacl_amt = payloa'
+                         b'd["nacl_lbs"]\n        wash_amt = payload["wash_gal"]\n        water_a'
+                         b'mt = payload["water_bbl"]\n\n        if selected_type == "Fresh Water '
+                         b'Only":\n            st.info(f"**Water volume required:** {water_amt:.'
+                         b'1f} bbl (Pure Fresh Water - No Additives)")\n            st.info(f"**'
+                         b'Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechani'
+                         b'cal wash.")\n\n        elif selected_type == "Water + Chemical Wash":\n'
+                         b'            col1, col2, col3 = st.columns(3)\n            with col1:\n'
+                         b'                st.info(f"**Preparation water:**\\n\\n**{water_amt:.1f'
+                         b'}** bbl")\n            with col2:\n                wash_mult = st.numb'
+                         b'er_input(\n'),
+                        (b'                pf_cfg["wash_multiplier"] = wash_mult\n            wi'
+                         b'th col3:\n                wash_amt = round_half_up(pf_vol * wash_mult'
+                         b', 1)\n                st.info(f"**Chemical wash amount:**\\n\\n**{wash_'
+                         b'amt:.1f}** gal")\n            st.info(f"**Generated Note:** Mix **{wa'
+                         b'sh_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water."'
+                         b')\n',
+                         b'                pf_cfg["wash_multiplier"] = wash_mult\n            wi'
+                         b'th col3:\n                wash_amt = payload["wash_gal"]\n            '
+                         b'    st.info(f"**Chemical wash amount:**\\n\\n**{wash_amt:.1f}** gal")\n'
+                         b'            st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Che'
+                         b'mical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n'),
+                        (b'            col1, col2, col3 = st.columns(3)\n            with col1:\n'
+                         b'                st.info(f"**Base water:**\\n\\n**{water_amt:.1f}** bbl'
+                         b'")\n            with col2:\n                nacl_mult = st.number_inpu'
+                         b't(\n',
+                         b'            col1, col2, col3 = st.columns(3)\n            with col1:\n'
+                         b'                st.info(f"**Preparation water:**\\n\\n**{water_amt:.1f'
+                         b'}** bbl")\n            with col2:\n                nacl_mult = st.numb'
+                         b'er_input(\n'),
+                        (b'                pf_cfg["nacl_multiplier"] = nacl_mult\n            wi'
+                         b'th col3:\n                nacl_amt = round_half_up(pf_vol * nacl_mult'
+                         b', 1)\n                st.info(f"**NaCl amount:**\\n\\n**{nacl_amt:.1f}*'
+                         b'* lb")\n            st.info(f"**Generated Note:** Dissolve **{nacl_am'
+                         b't:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")\n',
+                         b'                pf_cfg["nacl_multiplier"] = nacl_mult\n            wi'
+                         b'th col3:\n                nacl_amt = payload["nacl_lbs"]\n            '
+                         b'    st.info(f"**NaCl amount:**\\n\\n**{nacl_amt:.1f}** lb")\n          '
+                         b'  st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in '
+                         b'**{water_amt:.1f} bbl** Fresh Water.")\n'),
+                        (b'            col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2]'
+                         b')\n            with col1:\n                st.info(f"**Base water:**\\n'
+                         b'\\n**{water_amt:.1f}** bbl")\n            with col2:\n                n'
+                         b'acl_mult = st.number_input(\n',
+                         b'            col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2]'
+                         b')\n            with col1:\n                st.info(f"**Preparation wat'
+                         b'er:**\\n\\n**{water_amt:.1f}** bbl")\n            with col2:\n          '
+                         b'      nacl_mult = st.number_input(\n'),
+                        (b'                )\n                pf_cfg["nacl_multiplier"] = nacl_m'
+                         b'ult\n                nacl_amt = round_half_up(pf_vol * nacl_mult, 1)\n'
+                         b'                st.info(f"**NaCl:** {nacl_amt:.1f} lb")\n            '
+                         b'with col3:\n',
+                         b'                )\n                pf_cfg["nacl_multiplier"] = nacl_m'
+                         b'ult\n                nacl_amt = payload["nacl_lbs"]\n                s'
+                         b't.info(f"**NaCl:** {nacl_amt:.1f} lb")\n            with col3:\n'),
+                        (b'                )\n                pf_cfg["wash_multiplier"] = wash_m'
+                         b'ult\n                wash_amt = round_half_up(pf_vol * wash_mult, 1)\n'
+                         b'                st.info(f"**Wash:** {wash_amt:.1f} gal")\n           '
+                         b' with col4:\n                st.metric("Total fluid", f"{water_amt:.1'
+                         b'f} bbl")\n            st.info(f"**Generated Note:** Dissolve **{nacl_'
+                         b'amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{w'
+                         b'ater_amt:.1f} bbl** Fresh Water.")\n\n        # Expose payload for Pha'
+                         b'se X report automation\n        st.session_state["preflush_calc"] = {'
+                         b'\n            "type": selected_type,\n            "volume_bbl": pf_vol'
+                         b',\n            "density_pcf": pf_density_str,\n            "effective_'
+                         b'density": pf_eff_density,\n            "nacl_lbs": nacl_amt,\n        '
+                         b'    "wash_gal": wash_amt,\n            "water_bbl": water_amt,\n      '
+                         b'      "nacl_multiplier": nacl_mult,\n            "wash_multiplier": w'
+                         b'ash_mult\n        }\n\n        st.markdown("---")\n',
+                         b'                )\n                pf_cfg["wash_multiplier"] = wash_m'
+                         b'ult\n                wash_amt = payload["wash_gal"]\n                s'
+                         b't.info(f"**Wash:** {wash_amt:.1f} gal")\n            with col4:\n     '
+                         b'           st.metric("Preparation water", f"{water_amt:.1f} bbl")\n  '
+                         b'          st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** '
+                         b'NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} b'
+                         b'bl** Fresh Water.")\n\n        # Transient view of the current canonic'
+                         b'al preparation.\n        st.session_state["preflush_calc"] = payload\n'
+                         b'\n        st.markdown("---")\n')]),
+ 'phase_7_lab.py': ('bb8e6005fa5bc193eea50123ac6a18de9a984c37378ae6070a436277de598f38',
+                    [(b'import re\nimport materials_db\nfrom rheology import RPM_ORDER, RHEOLOGY_D'
+                      b'ATASETS, new_rheology_dataset\nfrom project_state import invalidate_docum'
+                      b'ent\nfrom project_state import mud_lab_source\n',
+                      b'import re\nimport materials_db\nfrom rheology import RPM_ORDER, RHEOLOGY_D'
+                      b'ATASETS, new_rheology_dataset, calculate_cemcade_bingham\nfrom project_st'
+                      b'ate import invalidate_document\nfrom project_state import mud_lab_source\n'),
+                     (b'        state["lab_qc_params"][slurry]["reviewed"] = False\n        inval'
+                      b'idate_document(state)\n        row.setdefault("gel_10_sec", "-")\n        '
+                      b'row.setdefault("gel_10_min", "-")\n        row["readings"][str(rpm)] = va'
+                      b'lue\n        return\n',
+                      b'        state["lab_qc_params"][slurry]["reviewed"] = False\n        inval'
+                      b'idate_document(state)\n        row.setdefault("gel_10_sec", "")\n        r'
+                      b'ow.setdefault("gel_10_min", "")\n        row["readings"][str(rpm)] = valu'
+                      b'e\n        return\n'),
+                     (b'    data = qc.setdefault("rheology", {})\n    initial = new_rheology_data'
+                      b'set()\n    if slurry in ("Pre Flush", "Diesel"):\n        initial.update(g'
+                      b'el_10_sec="-", gel_10_min="-")\n    row = data.setdefault(dataset, initia'
+                      b'l)\n    if rpm is None:\n',
+                      b'    data = qc.setdefault("rheology", {})\n    initial = new_rheology_data'
+                      b'set()\n    row = data.setdefault(dataset, initial)\n    if rpm is None:\n'),
+                     (b'        row["readings"][str(rpm)] = st.session_state[widget_key]\n    if '
+                      b'slurry == materials_db.MUD_LAB_FLUID:\n        row.setdefault("gel_10_sec'
+                      b'", "-")\n        row.setdefault("gel_10_min", "-")\n        qc["reviewed"]'
+                      b' = False\n    if slurry == "Spacer":\n',
+                      b'        row["readings"][str(rpm)] = st.session_state[widget_key]\n    if '
+                      b'slurry == materials_db.MUD_LAB_FLUID:\n        row.setdefault("gel_10_sec'
+                      b'", "")\n        row.setdefault("gel_10_min", "")\n        qc["reviewed"] ='
+                      b' False\n    if slurry == "Spacer":\n'),
+                     (b'    for dataset, label in RHEOLOGY_DATASETS:\n        initial = new_rheol'
+                      b'ogy_dataset()\n        if slurry in ("Pre Flush", "Diesel"):\n            '
+                      b'initial.update(gel_10_sec="-", gel_10_min="-")\n        row = data.setdef'
+                      b'ault(dataset, initial)\n        if slurry == "Diesel":\n            for fi'
+                      b'eld in ("gel_10_sec", "gel_10_min"):\n                row.setdefault(fiel'
+                      b'd, "-")\n        prefix = f"_rheo_{token}_{dataset}_"\n        key = prefi'
+                      b'x + "selected_" + load_sig\n',
+                      b'    for dataset, label in RHEOLOGY_DATASETS:\n        initial = new_rheol'
+                      b'ogy_dataset()\n        row = data.setdefault(dataset, initial)\n        if'
+                      b' slurry == "Diesel":\n            for field in ("gel_10_sec", "gel_10_min'
+                      b'"):\n                row.setdefault(field, "")\n        prefix = f"_rheo_{'
+                      b'token}_{dataset}_"\n        key = prefix + "selected_" + load_sig\n'),
+                     (b'            if key not in st.session_state:\n                value = row.'
+                      b'get(field, "")\n                st.session_state[key] = "" if value is No'
+                      b'ne else str(value)\n            column.text_input(gel_label, key=key,\n   '
+                      b'                           on_change=_commit_rheology,\n                 '
+                      b'             args=(slurry, dataset, field, key),\n                       '
+                      b'       help="Enter a finite measured number or \'-\'. Blank is unfinished.'
+                      b'")\n    try:\n        result, issues = build_lab_rheology(qc, slurry)\n',
+                      b'            if key not in st.session_state:\n                value = row.'
+                      b'get(field, "")\n                st.session_state[key] = "" if value is No'
+                      b'ne or value == "-" else str(value)\n            column.text_input(gel_lab'
+                      b'el, key=key,\n                              on_change=_commit_rheology,\n '
+                      b'                             args=(slurry, dataset, field, key),\n       '
+                      b'                       help="Enter a finite measured number. Both Gel fi'
+                      b'elds are required for a selected dataset.")\n    try:\n        result, iss'
+                      b'ues = build_lab_rheology(qc, slurry)\n'),
+                     (b'    """Measured source and ordinary Bingham display only; never HB or Wo'
+                      b'rd admission."""\n    name = materials_db.MUD_LAB_FLUID\n    qc = st.sessi'
+                      b'on_state["lab_qc_params"].setdefault(name, {})\n    data = qc.setdefault('
+                      b'"rheology", {})\n    initial = new_rheology_dataset()\n    initial.update('
+                      b'gel_10_sec="-", gel_10_min="-")\n    row = data.setdefault("bhct_down", i'
+                      b'nitial)\n    if not isinstance(row, dict) or not isinstance(row.get("read'
+                      b'ings"), dict):\n        st.warning("Mud requires a canonical BHCT Ramp-Do'
+                      b'wn measurement record; reload/correct the invalid draft.")\n',
+                      b'    """Measured source and ordinary Bingham display only; never HB or Wo'
+                      b'rd admission."""\n    name = materials_db.MUD_LAB_FLUID\n    # An unselect'
+                      b'ed empty form is not an operator-created measured record.\n    qc = st.se'
+                      b'ssion_state["lab_qc_params"].get(name, {})\n    data = qc.get("rheology",'
+                      b' {})\n    row = data.get("bhct_down", new_rheology_dataset())\n    if not '
+                      b'isinstance(row, dict) or not isinstance(row.get("readings"), dict):\n    '
+                      b'    st.warning("Mud requires a canonical BHCT Ramp-Down measurement reco'
+                      b'rd; reload/correct the invalid draft.")\n'),
+                     (b'            if key not in st.session_state:\n                value = row.'
+                      b'get(field, "")\n                st.session_state[key] = "" if value is No'
+                      b'ne else str(value)\n            column.text_input(label, key=key,\n       '
+                      b'                       on_change=_commit_rheology, args=(name, "bhct_dow'
+                      b'n", field, key),\n                              help="Measured lbf/100 ft'
+                      b'\xc2\xb2. Missing Gel holds CFW128; ordinary Bingham display is unchanged.'
+                      b'")\n    try:\n        mud_lab_readings(st.session_state)\n        current ='
+                      b' mud_lab_source_signature(st.session_state)\n        display = {"selected'
+                      b'": True, "readings": row["readings"], "gel_10_sec": "-", "gel_10_min": "'
+                      b'-"}\n        result, issues = build_lab_rheology({"rheology": {"bhct_down'
+                      b'": display}}, name)\n        if issues:\n            raise ValueError("; "'
+                      b'.join(issues))\n        values = result["bhct_down"]\n    except (ValueErr'
+                      b'or, TypeError, OverflowError) as exc:\n        st.warning(str(exc))\n',
+                      b'            if key not in st.session_state:\n                value = row.'
+                      b'get(field, "")\n                st.session_state[key] = "" if value is No'
+                      b'ne or value == "-" else str(value)\n            column.text_input(label, '
+                      b'key=key,\n                              on_change=_commit_rheology, args='
+                      b'(name, "bhct_down", field, key),\n                              help="Mea'
+                      b'sured lbf/100 ft\xc2\xb2. Both numeric Gel values are required for confirm'
+                      b'ation; ordinary Bingham display is unchanged.")\n    try:\n        mud_lab'
+                      b'_readings(st.session_state)\n        current = mud_lab_source_signature(s'
+                      b't.session_state)\n        values = calculate_cemcade_bingham((rpm, row["r'
+                      b'eadings"].get(str(rpm))) for rpm in RPM_ORDER)\n        if not values["is'
+                      b'_valid_bingham"]:\n            raise ValueError(values["validation_messag'
+                      b'e"])\n    except (ValueError, TypeError, OverflowError) as exc:\n        s'
+                      b't.warning(str(exc))\n'),
+                     (b'    columns[0].metric("PV (cP)", f"{values[\'pv_cp\']:.3f}")\n    columns[1'
+                      b'].metric("Ty (lbf/100ft\xc2\xb2)", f"{values[\'ty_lbf_100ft2\']:.2f}")\n '
+                      b'   signatures = st.session_state.setdefault("lab_source_signatures", {})'
+                      b'\n    if (qc.get("reviewed") is True and signatures.get(name) == current\n'
+                      b'            and qc.get("review_signature") == lab_review_signature(qc, N'
+                      b'one)):\n        st.success("Measured Mud BHCT Ramp-Down readings reviewed'
+                      b' for the current Mud context.")\n    elif st.button("Confirm measured Mud'
+                      b' lab results", key="_confirm_mud_lab_" + load_sig,\n                   he'
+                      b'lp="Confirm these seven actual measured dials; physical instrument prove'
+                      b'nance remains unverified."):\n        signatures[name] = current\n        '
+                      b'qc["reviewed"] = True\n',
+                      b'    columns[0].metric("PV (cP)", f"{values[\'pv_cp\']:.3f}")\n    columns[1'
+                      b'].metric("Ty (lbf/100ft\xc2\xb2)", f"{values[\'ty_lbf_100ft2\']:.2f}")\n '
+                      b'   _, gel_issues = build_lab_rheology(qc, name)\n    if gel_issues:\n     '
+                      b'   st.warning("Enter both numeric measured Gel values before confirming '
+                      b'Mud lab results.")\n    signatures = st.session_state.setdefault("lab_sou'
+                      b'rce_signatures", {})\n    if (not gel_issues and qc.get("reviewed") is Tr'
+                      b'ue and signatures.get(name) == current\n            and qc.get("review_si'
+                      b'gnature") == lab_review_signature(qc, None)):\n        st.success("Measur'
+                      b'ed Mud BHCT Ramp-Down readings reviewed for the current Mud context.")\n '
+                      b'   elif st.button("Confirm measured Mud lab results", key="_confirm_mud_'
+                      b'lab_" + load_sig,\n                   help="Confirm these seven actual me'
+                      b'asured dials and both numeric Gel values; physical instrument provenance'
+                      b' remains unverified.",\n                   disabled=bool(gel_issues)):\n  '
+                      b'      signatures[name] = current\n        qc["reviewed"] = True\n'),
+                     (b'                    st.session_state["lab_qc_params"][slurry] = {"rheolo'
+                      b'gy": {"bhct_down": {\n                        "selected": True, "readings'
+                      b'": deepcopy(readings),\n                        "gel_10_sec": "-", "gel_1'
+                      b'0_min": "-"}}}\n            # An untouched empty editor is not a current '
+                      b'measured record. The\n            # callback owns its first canonical wri'
+                      b'te; valid legacy data can\n',
+                      b'                    st.session_state["lab_qc_params"][slurry] = {"rheolo'
+                      b'gy": {"bhct_down": {\n                        "selected": True, "readings'
+                      b'": deepcopy(readings),\n                        "gel_10_sec": "", "gel_10'
+                      b'_min": ""}}}\n            # An untouched empty editor is not a current me'
+                      b'asured record. The\n            # callback owns its first canonical write'
+                      b'; valid legacy data can\n')]),
+ 'project_io.py': ('20ec22a012d42de360cd84d54ffcbec923896b5a228e48b540d1e8f91a2518d2',
+                   [(b'        elif value is not None and not isinstance(value, (date, datetime'
+                     b')):\n            raise ValueError("report_date must be a date or an unfin'
+                     b'ished blank.")\n    if "standalone_spacer_config" in data:\n        from s'
+                     b'tandalone_spacer import validate_config\n',
+                     b'        elif value is not None and not isinstance(value, (date, datetime'
+                     b')):\n            raise ValueError("report_date must be a date or an unfin'
+                     b'ished blank.")\n    if "preflush_config" in data:\n        _check_numeric_'
+                     b'fields(data["preflush_config"], ("dead_vol",), "preflush_config",\n      '
+                     b'                        nullable=("dead_vol",), nonnegative=("dead_vol",'
+                     b'))\n    if "standalone_spacer_config" in data:\n        from standalone_sp'
+                     b'acer import validate_config\n')]),
+ 'project_state.py': ('4153111f07b95de3584b7d6f278b30ef88179e0b15083af9f7dab377cc309709',
+                      [(b'\n\ndef refresh_preflush(state):\n    if "Pre Flush" not in state.get("'
+                        b'fluids_config", {}).get("active", []):\n',
+                        b'\n\ndef preflush_payload(config, info):\n    """Current nominal pumping'
+                        b' and gross preparation; never consume a cache."""\n    from engineering_t'
+                        b'ools import require_nonnegative_number\n    if not isinstance(config, dic'
+                        b't) or not isinstance(info, dict):\n        raise ValueError("Pre Flush: r'
+                        b'eview the Phase VI formulation and Phase IV fluid.")\n    kind = {"Chemic'
+                        b'al Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Com'
+                        b'bined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type")'
+                        b')\n    if kind not in {"Fresh Water Only", "Water + Chemical Wash", "Brin'
+                        b'e (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:\n        raise Valu'
+                        b'eError("Pre Flush: review the fluid type in Phase VI.")\n    def number(v'
+                        b'alue, label):\n        if isinstance(value, bool):\n            raise '
+                        b'ValueError(f"{label}: enter a finite numeric value, not a boolean.")\n   '
+                        b'     return require_nonnegative_number(value, label)\n    volume = number'
+                        b'(info.get("volume"), "Pre Flush volume")\n    density = require_fluid_den'
+                        b'sity("Pre Flush", info.get("density"))\n    effective = require_positive_'
+                        b'density(info["effective_density"]) if "effective_density" in info else d'
+                        b'ensity\n    # Absence is an old base-recipe record; a present blank remai'
+                        b'ns unfinished.\n    dead = number(config["dead_vol"], "Pre Flush Dead Vol'
+                        b'ume") if "dead_vol" in config else 0.0\n    salt = (number(config.get("na'
+                        b'cl_multiplier", 126.0), "Pre Flush NaCl ratio")\n            if kind in {'
+                        b'"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"} else 0.0)\n    '
+                        b'wash = (number(config.get("wash_multiplier", 3.0), "Pre Flush Wash ratio'
+                        b'")\n            if kind in {"Water + Chemical Wash", "Combined (Water + N'
+                        b'aCl + Wash)"} else 0.0)\n    prepared = volume + dead\n    amounts = ('
+                        b'prepared, prepared * salt, prepared * wash, volume * salt, volume * wash'
+                        b')\n    if not all(math.isfinite(value) for value in amounts):\n       '
+                        b' raise ValueError("Pre Flush: preparation quantities must remain finite.'
+                        b'")\n    try:\n        rounded = tuple(round_half_up(value, 1) for valu'
+                        b'e in amounts)\n    except (ValueError, TypeError, ArithmeticError):\n '
+                        b'       raise ValueError("Pre Flush: preparation quantities exceed the su'
+                        b'pported display precision.") from None\n    return {"type": kind, "volume'
+                        b'_bbl": volume, "density_pcf": str(info["density"]),\n            "effecti'
+                        b've_density": effective, "water_bbl": rounded[0],\n            "water_base'
+                        b'_bbl": volume, "water_total_bbl": prepared, "dead_vol_bbl": dead,\n      '
+                        b'      "nacl_multiplier": salt, "wash_multiplier": wash,\n            "nac'
+                        b'l_lbs": rounded[1], "wash_gal": rounded[2],\n            "base_nacl_lbs":'
+                        b' rounded[3], "base_wash_gal": rounded[4]}\n\n\ndef refresh_preflush(sta'
+                        b'te):\n    if "Pre Flush" not in state.get("fluids_config", {}).get("activ'
+                        b'e", []):\n'),
+                       (b'    if not isinstance(cfg, dict):\n        return ["Pre Flush: open Phase'
+                        b' VI to review the formulation before export."]\n    kind = cfg.get("type"'
+                        b')\n    kind = {"Chemical Wash": "Water + Chemical Wash", "Combined / Cust'
+                        b'om": "Combined (Water + NaCl + Wash)"}.get(kind, kind)\n    if kind not i'
+                        b'n {"Fresh Water Only", "Water + Chemical Wash", "Brine (Water + NaCl)", '
+                        b'"Combined (Water + NaCl + Wash)"}:\n        return ["Pre Flush: review th'
+                        b'e fluid type in Phase VI before export."]\n    info = state["fluid_data"]'
+                        b'["Pre Flush"]\n    volume = float(info["volume"])\n    salt = float(cf'
+                        b'g.get("nacl_multiplier", 126.0)) if kind in {"Brine (Water + NaCl)", "Co'
+                        b'mbined (Water + NaCl + Wash)"} else 0.0\n    wash = float(cfg.get("wash_m'
+                        b'ultiplier", 3.0)) if kind in {"Water + Chemical Wash", "Combined (Water '
+                        b'+ NaCl + Wash)"} else 0.0\n    state["preflush_calc"] = {\n        "ty'
+                        b'pe": kind, "volume_bbl": volume, "density_pcf": info["density"],\n       '
+                        b' "effective_density": info["effective_density"], "water_bbl": round_half'
+                        b'_up(volume, 1),\n        "nacl_multiplier": salt, "wash_multiplier": wash'
+                        b',\n        "nacl_lbs": round_half_up(volume * salt, 1), "wash_gal": round'
+                        b'_half_up(volume * wash, 1),\n    }\n    return []\n\n',
+                        b'    if not isinstance(cfg, dict):\n        return ["Pre Flush: open Phase'
+                        b' VI to review the formulation before export."]\n    try:\n        stat'
+                        b'e["preflush_calc"] = preflush_payload(cfg, state.get("fluid_data", {}).g'
+                        b'et("Pre Flush"))\n    except (ValueError, TypeError, ArithmeticError) as '
+                        b'exc:\n        state["preflush_calc"] = None\n        invalidate_docume'
+                        b'nt(state)\n        return [str(exc)]\n    return []\n\n'),
+                       (b'    for slurry in state.get("fluids_config", {}).get("active", []):\n    '
+                        b'    if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:\n  '
+                        b'          continue\n        if slurry == "Spacer":\n',
+                        b'    for slurry in state.get("fluids_config", {}).get("active", []):\n    '
+                        b'    if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:\n  '
+                        b'          continue\n        if slurry in (*materials_db.RHEOLOGY_ONLY_FLU'
+                        b'IDS, materials_db.MUD_LAB_FLUID):\n            qc = state.get("lab_qc_par'
+                        b'ams", {}).get(slurry, {})\n            if isinstance(qc, dict) and any(ro'
+                        b'w.get("selected") is True for row in qc.get("rheology", {}).values()):\n '
+                        b'               try:\n                    validate_lab_rheology(qc, slurry'
+                        b')\n                except ValueError as exc:\n                    issu'
+                        b'es.append(f"{slurry}: Phase VII {exc}.")\n            continue\n      '
+                        b'  if slurry == "Spacer":\n')]),
+ 'rheology.py': ('171f5ed4c15871a715ab652b7955355eaf2d9040287bc69094785532a64d877e',
+                 [(b"def _gel(value):\n    if value == '-':\n        return value\n    return _n"
+                   b'umeric(value)\n\n',
+                   b"def _gel(value):\n    if value == '-':\n        return None  # Historical unfi"
+                   b'nished draft, never a measured Gel.\n    return _numeric(value)\n\n'),
+                  (b"                    if row[field] is None:\n                        row['is_v"
+                   b"alid_bingham'] = False\n                        row['validation_message']"
+                   b' = "Enter both Gel fields (finite number or \'-\')"\n            except (Va'
+                   b"lueError, ZeroDivisionError, OverflowError) as exc:\n                row['val"
+                   b"idation_message'] = str(exc)\n",
+                   b"                    if row[field] is None:\n                        row['is_v"
+                   b"alid_bingham'] = False\n                        row['validation_message']"
+                   b' = "Enter both measured Gel fields (finite numbers)"\n            except (Val'
+                   b"ueError, ZeroDivisionError, OverflowError) as exc:\n                row['vali"
+                   b"dation_message'] = str(exc)\n")])}
+
+def before_uat23_b3(source, filename, *, require_current=False):
+    if filename not in UAT23_B3_CHANGES:
+        return source
+    pin, pairs = UAT23_B3_CHANGES[filename]
+    if not require_current and (sha256(source).hexdigest() == pin or not any(after in source for before, after in pairs)):
         return source
     for before, after in reversed(pairs):
         assert source.count(after) == 1, filename

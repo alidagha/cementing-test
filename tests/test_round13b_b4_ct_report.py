@@ -618,6 +618,7 @@ def test_ct_ui_build_restore_and_operational_edits_retire_download(valid_ct,tmp_
     CASE.phase(app,'phase6')
     assert not any('_editor_spacer_' in e.proto.id for e in app.dataframe)
     assert presentation_widget(app, 'selectbox', lab_widget_key(app, '_pf_type_select_'), 'Fluid Type') is not None
+    presentation_widget(app, 'number_input', lab_widget_key(app, '_pf_dead_vol_'), 'Dead volume (bbl)').set_value(0.).run()
     saved=save_project(app);app=restore_project(saved)
     CASE.phase(app,'phase7')
     # The established Main review survives compatible operational-only edits.
@@ -661,7 +662,8 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
             continue
         if name == 'project_io.py':
             import hashlib
-            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == '20ec22a012d42de360cd84d54ffcbec923896b5a228e48b540d1e8f91a2518d2'
+            from tests.hpna03c_compatibility import before_uat23_b3
+            assert hashlib.sha256(before_uat23_b3(Path(name).read_bytes(),name)).hexdigest() == '20ec22a012d42de360cd84d54ffcbec923896b5a228e48b540d1e8f91a2518d2'
             continue
         if name == 'phase_7_lab.py':
             import hashlib
@@ -674,7 +676,8 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
             assert hashlib.sha256(ui03_original_display_source(Path(name).read_bytes(), name)).hexdigest() == '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14'
             continue
         reference='f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6'
-        source = Path(name).read_bytes()
+        from tests.hpna03c_compatibility import before_uat23_b3
+        source = before_uat23_b3(Path(name).read_bytes(),name)
         if name == 'cement_charts_engine.py':
             from test_uat_round9a_catalog import original_companion_source
             source = original_companion_source(source)
