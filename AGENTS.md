@@ -176,7 +176,7 @@ Before every work unit (before editing or verification):
 
 1. Read this `AGENTS.md`.
 2. Read `zero_regression_contract.md`.
-3. Read `docs/codex_operative_card_v5_4_rev1.md` for every work unit, whether or not the task repeats its path.
+3. Read `docs/codex_operative_card_v5_5_rev1.md` for every work unit, whether or not the task repeats its path.
 4. Read the active Owner-approved Batch prompt/specification and applicable approved technical specifications.
 5. Inspect the relevant implementation and tests.
 6. Trace the real execution/state/report flow end-to-end.
@@ -216,15 +216,15 @@ The preferred solution is the smallest clear root-cause fix that preserves all r
 
 ---
 
-# Repository-Only v5.4 rev1 — Approved Batch Operating Rules
+# Repository-Only v5.5 rev1 Lean — Approved Batch Operating Rules
 
-This section delegates the subordinate operating rules for Owner-approved Batches to `docs/codex_operative_card_v5_4_rev1.md`. Read that self-contained Card at the beginning of every work unit. Scope and permission come only from these repository rules and the active Owner-approved Batch prompt; no external governance document is a required input.
+This section delegates the subordinate operating rules for Owner-approved Batches to `docs/codex_operative_card_v5_5_rev1.md`. Read that self-contained Card at the beginning of every work unit. Scope and permission come only from these repository rules and the active Owner-approved Batch prompt; no external governance document is a required input.
 
-- The Card covers the execution loop, local verification budget, same-class test/pin alignment, four-shard test registration, GitHub pipeline mode, and STOP conditions. Its special standing operational permissions apply only when executing an Owner-approved Batch prompt citing v5.4 rev1, under Card §1; reading it is always mandatory.
+- The Lean Card covers delta-first preflight (§2), protected same-class alignment (§3), four-shard routing and GitHub pipelines (§4), minimum sufficient verification and the cumulative 20-minute budget (§5), STOP/continuity (§6), and concise evidence handoff (§7). Apply Ponytail/YAGNI to preflight, verification, evidence and reporting as well as code; reuse valid proof and route broad regression to Hosted CI without omitting mandatory fresh local gates. Its special standing operational permissions apply only when executing an Owner-approved Batch prompt citing v5.5 rev1, under Card §1; reading it is always mandatory.
 - Precedence (more restrictive always prevails; an unresolved conflict is a STOP): (1) this file, `zero_regression_contract.md`, approved Specifications and permanent engineering/UI protections; (2) the active Batch prompt's STOP/permission map; (3) applicable dated Owner decisions traceably provided with the active Batch; (4) the AGENTS-delegated Card. The Card never expands authority.
 - Inside an owner-approved Batch scope, the Ponytail step "Question complex requests" does not apply: do not re-ask whether the approved scope is needed. Raise a question only for a genuine uncovered boundary, as listed in the Card.
-- Tests: prefer adding new tests to an existing registered test module. A new `test_*.py` module must be registered in exactly one regression shard in the same Batch, as described in the Card.
-- Batch completion: when a Batch prompt cites v5.4 rev1, "complete" in the Batch rules above means committed and published according to the Batch's pipeline mode (push, PR, and the allowed Hosted CI run), not only a local commit. Do not begin the next Batch before that, and before the single consolidated report.
-- Commits: the one-commit-per-unit rule in `zero_regression_contract.md` stays in force. The Card §4 Mode A, item 3 permits at most one corrective commit after a failed Hosted PR CI run caused by an in-scope Batch defect (maximum two Hosted CI runs per Batch), subject to the Owner-approved exception for existing `alidagha/cementing-test` PR #40 only in Step 7 of `zero_regression_contract.md`. It never permits unrelated or blind commits.
+- Tests: prefer adding new tests to an existing registered test module. A new `test_*.py` module must be registered in exactly one regression shard in the same Batch, as described in Card §4.
+- Batch completion: when a Batch prompt cites v5.5 rev1, "complete" in the Batch rules above means committed and published according to the Batch's pipeline mode (push, PR, and the allowed Hosted CI run), not only a local commit. Do not begin the next Batch before that, and before the single consolidated report.
+- Commits: the one-commit-per-unit rule in `zero_regression_contract.md` stays in force. The Card §4 Mode A, item 3 permits at most one corrective commit after a failed Hosted PR CI run caused by an in-scope Batch defect (maximum two Hosted CI runs per Batch), subject only to exact applicable Step 7 exceptions in `zero_regression_contract.md`, including their parent, scope and expiry conditions; consumed or expired authority cannot be reused. It never permits unrelated or blind commits.
 - Real-browser verification of Streamlit UI uses `.codex/skills/streamlit-browser-testing`.
 - Never modify this file, `zero_regression_contract.md`, the Card, or `.github/workflows/` without explicit owner approval naming that file. Never merge to `main` without the Independent Architect's `ACCEPTED` bound to the exact Head SHA and, where required, the recorded Owner approval.
