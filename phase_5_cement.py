@@ -58,16 +58,47 @@ def _normalize_additive_rows(data: pd.DataFrame, previous=None) -> pd.DataFrame:
 
 
 def _commit_custom_identity(slurry: str, row_index: int, field: str, widget_key: str,
-                            revision_key: str) -> None:
-    table = st.session_state["cement_additives_dfs"][slurry]
+                            revision_key: str, owner=None) -> None:
+    tables = st.session_state.get("cement_additives_dfs", {})
+    table = tables.get(slurry) if isinstance(tables, dict) else None
+    if not isinstance(table, pd.DataFrame) or slurry not in st.session_state.get("fluids_config", {}).get("active", []):
+        return
     # A retired Custom input can still fire when a dropdown edit takes over its row.
     if row_index not in table.index or materials_db.resolve_known_material(table.at[row_index, "Name"]):
         return
+    current_owner = (st.session_state.get("job_type", 'CSG 20"'),
+                     str(st.session_state.get("last_loaded_hash", "default_project")),
+                     st.session_state.get(revision_key, 0), fingerprint(table.loc[row_index].to_dict()))
+    if (owner != current_owner or slurry not in st.session_state.get("fluids_config", {}).get("active", [])
+            or field not in ("Name", "Material Type") or widget_key not in st.session_state):
+        return
+    value = st.session_state[widget_key].strip()
+    if value == str(table.at[row_index, field]).strip():
+        return
     table = table.copy(deep=True)
-    table.at[row_index, field] = st.session_state[widget_key].strip()
+    table.at[row_index, field] = value
     st.session_state["cement_additives_dfs"][slurry] = _normalize_additive_rows(table)
     # Reuse the editor revision so its old source/deltas cannot undo this edit.
     st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
+
+
+def _equivalent_slurry_volume(volume, fresh_water, dead_water):
+    """Display-only capacity equivalent; never changes the formulation."""
+    import math
+    try:
+        if any(isinstance(value, bool) for value in (volume, fresh_water, dead_water)):
+            return "N/A"
+        volume, fresh_water, dead_water = map(float, (volume, fresh_water, dead_water))
+        if not all(map(math.isfinite, (volume, fresh_water, dead_water))) or volume <= 0 or fresh_water <= 0 or dead_water < 0:
+            return "N/A"
+        equivalent = volume * (fresh_water + dead_water) / fresh_water
+        return f"{equivalent:.1f} bbl" if math.isfinite(equivalent) else "N/A"
+    except (TypeError, ValueError, OverflowError):
+        return "N/A"
+
+
+_EQUIVALENT_SLURRY_HELP = ("Equivalent cement slurry volume that can be prepared using the total mixing solution, "
+                           "including dead volume, at the same slurry formulation, assuming the required cement and dry blend are available.")
 
 
 def _go_to_fluid_configuration():
@@ -697,7 +728,7 @@ def render():
                 st.markdown("**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.")
                 st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
                 st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
-                st.markdown("For an unlisted material, select **'Other (Custom)'** in Name and enter both fields.")
+                st.markdown("For an unlisted material, select **'Other (Custom)'** in Name, then enter the custom name and material type below the table.")
             
             # Initialize only when the key is absent: old projects can contain
             # a full table without the newer initialized-slurries marker.
@@ -792,7 +823,9 @@ def render():
                             st.session_state[key] = "" if value == "Other (Custom)" else value
                         st.text_input(f"Custom {field} — row {idx + 1}", key=key,
                                       on_change=_commit_custom_identity,
-                                      args=(slurry, idx, field, key, revision_key))
+                                      args=(slurry, idx, field, key, revision_key,
+                                            (job_type, load_sig, st.session_state.get(revision_key, 0),
+                                             fingerprint(row.to_dict()))))
 
             # FIX (requested, Level 2 #6): normalize_additive_mix() (used
             # both here and by the mass-balance engine right below) silently
@@ -915,18 +948,19 @@ def render():
                 p["total_sacks"] = calc_res["field_sacks"]
                 
                 # Display Live Metrics Cards
-                c_met1, c_met2, c_met3, c_met4 = st.columns(4)
-                c_met1.metric("Calculated yield", f"{p['yield']:.3f} cuft/sk", help="From CMT Calculator equation (Cell O3)")
+                c_met1, c_met2, c_met3, c_met4, c_met5 = st.columns(5)
+                c_met1.metric("Calculated yield", f"{p['yield']:.3f} cuft/sk", help="Calculated cement slurry yield in cubic feet per sack.")
                 c_met2.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
                 c_met3.metric("Fresh water", f"{p['mix_water']:.2f} bbl", help="Pure Fresh Water required for the field slurry, bbl; excludes Dead Volume")
-                c_met4.metric("Total solution", f"{calc_res['field_solution_bbl']:.1f} bbl", help="Total fluid volume including dissolved chemicals (Cell O6)")
+                c_met4.metric("Total solution", f"{calc_res['field_solution_bbl']:.1f} bbl", help="Total fluid volume including dissolved chemicals.")
+                c_met5.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
                 c_base, c_water, c_fluid = st.columns(3)
                 c_base.metric("Base fluid", f"{p['base_fluid_gal_sk']:.3f} gal/sk", help="Pure Fresh Water per sack")
                 c_water.metric("Mix water", f"{p['mix_water_gal_sk']:.3f} gal/sk", help="Base Fluid plus dissolved NaCl absolute volume per sack")
                 c_fluid.metric("Mix fluid", f"{p['mix_fluid_gal_sk']:.3f} gal/sk", help="Mix Water plus In-Mix-Water powder absolute volume and liquid additives per sack; excludes Dead Volume")
             else:
                 # Manual entry fields if user overrides
-                col_ov1, col_ov2, col_ov3 = st.columns(3)
+                col_ov1, col_ov2, col_ov3, col_ov4 = st.columns(4)
                 with col_ov1:
                     yd_ov_key = f"_{get_slurry_key(slurry, 'yd_ov')}_{load_sig}"
                     p["yield"] = st.number_input(
@@ -955,6 +989,7 @@ def render():
                     total_sacks_manual = (vol * BBL_TO_CUFT) / p["yield"] if p["yield"] > 0 else 0.0
                     p["total_sacks"] = total_sacks_manual
                     st.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
+                col_ov4.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
                 p["manual_yield"] = p["yield"]
                 p["manual_mix_water"] = p["mix_water"]
                 p["manual_job_type"] = job_type

@@ -15,7 +15,7 @@ def draft(measured=False):
                       'material_name': 'Fresh Water'}}}}
     if measured:
         state['lab_qc_params'] = {'Pre Flush': {'rheology': {'bhct_down': {
-            'selected': True, 'readings': readings()}}}}
+            'selected': True, 'readings': readings(), 'gel_10_sec': '8', 'gel_10_min': '12'}}}}
     return state
 
 

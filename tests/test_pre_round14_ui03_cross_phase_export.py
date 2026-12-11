@@ -152,6 +152,7 @@ def reviewed_preflush(reviewed_main):
     app.text_input(key="den_Pre Flush").set_value("80.0").run()
     app.text_input(key="rate_Pre Flush").set_value("4.0").run()
     CASE.phase(app, "phase6")
+    next(w for w in app.number_input if w.key.startswith("_pf_dead_vol_")).set_value(0.0).run()
     assert all(v["level"] == "ok" for v in eng.compute_phase_status(app.session_state).values())
     CASE.export(app)
     state = deepcopy(app.session_state.to_dict())
@@ -296,3 +297,60 @@ def test_preflush_recovered_identity_reaches_actual_word_without_quantity_drift(
     assert state["preflush_calc"] == custom_preflush["preflush_calc"]
     assert state["cement_params"] == custom_preflush["cement_params"]
     assert state["lab_qc_params"] == custom_preflush["lab_qc_params"]
+
+
+@pytest.mark.parametrize('prepared',[False,True])
+def test_u23_b3_real_word_preparation_gross_keeps_nominal_pump_recipe(reviewed_preflush,prepared):
+    from io import BytesIO
+    from docxtpl import DocxTemplate
+    from docx import Document
+    state=deepcopy(reviewed_preflush)
+    state['fluids_config']['params']['Pre Flush']['volume']=50.
+    ps.refresh_fluids(state)
+    state['preflush_config'].update(type='Combined (Water + NaCl + Wash)',nacl_multiplier=126.,wash_multiplier=3.,dead_vol=10.)
+    ctx=preflush_context(state,prepared)
+    p=ctx['preflush'];assert p['volume']==50. and float(p['weight'])==80.
+    assert p['rows'][0]['amount']=='60.0 bbl (incl. 10.0 bbl Dead Volume)'
+    assert next(r['amount']for r in p['rows']if r['Name']=='Salt')=='7560.0 lb'
+    assert next(r['amount']for r in p['rows']if r['Name']=='Chemical Wash')=='180.0 gal'
+    assert 'Pump 50.0 bbl' in ctx['procedure_text'] and '150 gal chemical wash' in ctx['procedure_text']
+    assert '180 gal chemical wash' not in ctx['procedure_text']
+    d=DocxTemplate(report.TEMPLATE_PATH);d.render(report._word_quantity_context(ctx));out=BytesIO();d.save(out)
+    doc=Document(out);text='\n'.join(c.text for t in doc.tables for row in t.rows for c in row.cells)
+    assert '60.0 bbl (incl. 10.0 bbl Dead Volume)'in text and '7560.0 lb'in text and '180.0 gal'in text
+
+
+@pytest.mark.parametrize('bad',[None,{'type':'Fresh Water Only','dead_vol':None},
+    {'type':'Fresh Water Only','dead_vol':True},{'type':'Fresh Water Only','dead_vol':-1.}])
+def test_u23_b3_present_invalid_preflush_never_adopts_stale_cache(reviewed_preflush,bad):
+    state=deepcopy(reviewed_preflush);state['preflush_config']=bad
+    state['preflush_calc']={'type':'Fresh Water Only','volume_bbl':50.,'water_bbl':50.,'wash_gal':0.,'nacl_lbs':0.}
+    with patch.object(report.st,'session_state',state):
+        assert report._preflush_report_payload(state['fluid_data'],state['preflush_calc'])=={}
+        for prepared in (False,True):
+            with pytest.raises(ValueError):report.build_master_context(calculations_prepared=prepared)
+    assert eng.compute_phase_status(state)['phase6']['level']!='ok'
+
+
+def test_u23_b3_legacy_preflush_absence_is_not_an_unfinished_new_input(reviewed_preflush):
+    state=deepcopy(reviewed_preflush);state['preflush_config'].pop('dead_vol',None)
+    before=deepcopy(state['preflush_config']);ctx=preflush_context(state,True)
+    assert ctx['preflush']['rows'][0]['amount']=='25.0 bbl'
+    assert state['preflush_config']==before
+    state.pop('preflush_config');cached=state['preflush_calc']
+    with patch.object(report.st,'session_state',state):assert report._preflush_report_payload(state['fluid_data'],cached)==cached
+
+
+def test_u23_b3_preflush_selected_gel_and_legacy_dial_authorities_are_distinct():
+    app=CASE.configured_app('CSG 9 5/8"',optional_fluids=True,include_standalone_spacer=False)
+    state=deepcopy(app.session_state.to_dict())
+    state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['gel_10_min']='-'
+    state['_compiled_doc_bytes']=b'prior';assert eng.compute_phase_status(state)['phase7']['level']!='ok'
+    issues=ps.refresh_lab_payloads(state);assert any('Pre Flush' in issue and 'Gel' in issue for issue in issues)
+    assert '_compiled_doc_bytes' not in state
+    actual=deepcopy(state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings'])
+    state['lab_qc_params'].pop('Pre Flush');state['centralizer_config']['aux_rheology']['Pre Flush']=actual
+    from centralizer_adapter import preflush_readings,_dynamic_fann
+    _dynamic_fann(preflush_readings(state),'Pre Flush')
+    assert eng.compute_phase_status(state)['phase7']['level']=='ok'
+    assert not ps.refresh_lab_payloads(state)

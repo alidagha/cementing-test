@@ -35,7 +35,7 @@ def test_real_phase7_preflush_tab_preserves_legacy_measurements():
     assert 'Pre Flush' in [tab.label for tab in app.tabs]
     row = app.session_state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']
     assert row['selected'] is True and row['readings'] == original
-    assert row['gel_10_sec'] == row['gel_10_min'] == '-'
+    assert row['gel_10_sec'] == row['gel_10_min'] == ''
     assert 'Pre Flush' not in app.session_state['lab_grid_dfs']
     assert app.session_state['centralizer_config']['aux_rheology']['Pre Flush'] == original
 
@@ -105,6 +105,9 @@ def select_and_fill(app, dataset, readings):
     next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_pre_flush_{dataset}_selected_') and w.label == f'{label}').check().run()
     for rpm, value in readings.items():
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_pre_flush_{dataset}_{rpm}_') and w.label == f'{rpm} RPM').set_value(str(value))
+    # Explicit synthetic measured Gels, committed through the existing controls.
+    for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
+        app.text_input(key=lab_widget_key(app, f'_rheo_pre_flush_{dataset}_{field}_')).set_value(value).run()
     # Real widget callbacks run before immediate cross-phase navigation.
     CASE.phase(app, 'phase1')
 

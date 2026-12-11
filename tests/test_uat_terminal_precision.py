@@ -344,7 +344,8 @@ def test_wnf_actual_docx_numeric_cells_preserve_raw_context_and_engine_values(
             if value != '-':
                 assert value == raw
                 slurry['lab'][key] = expected
-    original = Document(BytesIO(wnf_word(comparison, wnf_baseline['_word_quantity_context'])))
+    from tests.hpna03c_compatibility import uat23_word_presentation_reference
+    original = Document(BytesIO(wnf_word(comparison, lambda ctx: uat23_word_presentation_reference(wnf_baseline['_word_quantity_context'](ctx), ctx))))
     align_historical_compressive_cell(original, doc)
     old_table = next(t for t in original.tables if t.rows[0].cells[0].text.strip() == 'Fluids')
     for old, new in zip(old_table.rows, table.rows, strict=True):
@@ -465,9 +466,12 @@ def test_wnf_renderer_revision_retires_actual_old_docx_without_churn(wnf_baselin
          patch.object(report,'document_signature',wnf_baseline['document_signature']):
         case.export(app)
         old_bytes=app.session_state['_compiled_doc_bytes'];old_sig=app.session_state['_compiled_doc_signature']
+        with patch.object(report.st,'session_state',app.session_state.to_dict()):old_ctx=report.build_master_context()
     inputs=deepcopy(app.session_state['fluids_config'])
     with patch.object(report.st,'session_state',app.session_state.to_dict()):ctx=report.build_master_context()
-    assert wnf_baseline['document_signature'](ctx,str(report.TEMPLATE_PATH))==old_sig
+    assert wnf_baseline['document_signature'](old_ctx,str(report.TEMPLATE_PATH))==old_sig
+    assert old_ctx['fluids_train'] == ctx['fluids_train']
+    assert old_ctx['well_data'] == ctx['well_data']
     assert report.document_signature(ctx,str(report.TEMPLATE_PATH))!=old_sig
     case.phase(app,'phase10')
     assert '_compiled_doc_bytes' not in app.session_state
@@ -486,7 +490,7 @@ def test_wnf_renderer_revision_retires_actual_old_docx_without_churn(wnf_baselin
     assert [p.text for p in Document(BytesIO(new_bytes)).paragraphs]==[p.text for p in Document(BytesIO(restored.session_state['_compiled_doc_bytes'])).paragraphs]
     import json
     (tmp_path/'cache-signatures.json').write_text(json.dumps({'old_signature':old_sig,'new_signature':new_sig,
-        'stable_rerun':True,'restore_signature_equal':True,'same_raw_context_under_old_signer':True},indent=2))
+        'stable_rerun':True,'restore_signature_equal':True,'actual_historical_context_under_old_signer':True},indent=2))
     (tmp_path/'old-renderer.docx').write_bytes(old_bytes);(tmp_path/'new-renderer.docx').write_bytes(new_bytes)
 
 
@@ -795,9 +799,22 @@ def test_wnf02_no_operational_spacer_sources_do_not_churn(wnf02_projects,wnf02_p
     s=wnf02_projects(job);s['fluids_config']['active']=[n for n in s['fluids_config']['active'] if n not in ('Spacer Ahead','Spacer Behind')]
     ps.refresh_fluids(s)
     previous=deepcopy(s);current=deepcopy(s)
-    old=wnf_sync(previous,wnf02_previous['synchronize_report_texts']);new=wnf_sync(current)
+    old=wnf_sync(previous,wnf02_previous['synchronize_report_texts'])
+    captured=[]
+    original=report.fingerprint
+    def observe(value):
+        captured.append(deepcopy(value))
+        return original(value)
+    with patch.object(report,'fingerprint',observe):new=wnf_sync(current)
+    live=next(v for v in captured if isinstance(v,list) and len(v)==2 and v[0]==1)
+    from test_uat_round12a5_diesel_word_e2e import uat23_historical_procedure_source
+    # The AST historical synchronizer consumes today's preflush authority;
+    # its actual signature already includes B2 preparation fields.
+    assert fingerprint(uat23_historical_procedure_source(live,strip_preparation=False))==old['procedure_text']['signature']
+    assert fingerprint(live)==new['procedure_text']['signature']
+    assert new['procedure_text']['signature']!=old['procedure_text']['signature']
     for key in ('exec_summary_text','procedure_text'):
-        assert new[key]['signature']==old[key]['signature']
+        if key=='exec_summary_text':assert new[key]['signature']==old[key]['signature']
         expected=old[key]['generated']
         if key=='procedure_text':expected=r18_historical_procedure_text(expected,job)
         assert new[key]['generated']==expected

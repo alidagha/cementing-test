@@ -86,7 +86,10 @@ def test_default_navigation_keeps_neutral_captions_and_selection(tmp_path):
     hydraulic = CASE.app({"job_type": 'CSG 9 5/8"'})
     for phase in ("phase4", "phase7"):
         CASE.phase(hydraulic, phase)
-    blank = deepcopy(hydraulic.session_state["lab_qc_params"]["Displacement Fluid"])
+    assert 'Displacement Fluid' not in hydraulic.session_state.get('lab_qc_params', {})
+    from rheology import new_rheology_dataset
+    # Explicit unchanged legacy empty record, not a fabricated measured/reviewed source.
+    blank = {'rheology': {'bhct_down': {**new_rheology_dataset(), 'gel_10_sec': '-', 'gel_10_min': '-'}}}
     state.setdefault("lab_qc_params", {})["Displacement Fluid"] = blank
     assert pristine(state)
     mutations = []

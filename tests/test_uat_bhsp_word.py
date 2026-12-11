@@ -392,7 +392,8 @@ def _before_mud_rpm_recovery(source):
 
 def r15cd_original_lab_source(source):
     """Undo exact approved changes while preserving the original historical file pin."""
-    return _original_lab_source(_before_mud_rpm_recovery(source))
+    from tests.hpna03c_compatibility import before_uat23_b3
+    return _original_lab_source(_before_mud_rpm_recovery(before_uat23_b3(source, "phase_7_lab.py")))
 
 
 def _original_lab_source(source):
@@ -451,7 +452,8 @@ def test_mud_rpm_recovery_inverse_preserves_fixed_history(after, before):
 ])
 def test_r15cd_caption_source_compatibility_rejects_other_changes(old,new):
     import hashlib
-    source=Path("phase_7_lab.py").read_bytes()
+    from tests.hpna03c_compatibility import before_uat23_b3
+    source=before_uat23_b3(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py")
     expected="f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest()==expected
     assert source.count(old)==1

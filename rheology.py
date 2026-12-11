@@ -164,7 +164,7 @@ def _numeric(value):
 
 def _gel(value):
     if value == '-':
-        return value
+        return None  # Historical unfinished draft, never a measured Gel.
     return _numeric(value)
 
 def new_rheology_dataset():
@@ -211,7 +211,7 @@ def build_rheology(qc):
                     row[field] = _gel(source.get(field, ''))
                     if row[field] is None:
                         row['is_valid_bingham'] = False
-                        row['validation_message'] = "Enter both Gel fields (finite number or '-')"
+                        row['validation_message'] = "Enter both measured Gel fields (finite numbers)"
             except (ValueError, ZeroDivisionError, OverflowError) as exc:
                 row['validation_message'] = str(exc)
                 row['is_valid_bingham'] = False

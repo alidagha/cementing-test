@@ -497,6 +497,92 @@ def _attach_lab_total_cells(doc):
                 edge.set(qn('w:val'), 'nil')
 
 
+def _section_vi_presentation(doc, programs):
+    """Current three-flag authority only; retain older context-free callers."""
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    old = "VI. Pre-flush Program"
+    paragraphs = list(doc.element.body.iter(qn('w:p')))
+    text = lambda e: ''.join(t.text or '' for t in e.iter(qn('w:t')))
+    headings = [p for p in doc.paragraphs if p.text == old]
+    contents = [p for p in paragraphs if text(p) == old + '-']
+    ends = [p for p in doc.paragraphs if p.text == 'VII. Laboratory Report']
+    if len(headings) != 1 or len(contents) != 1 or len(ends) != 1:
+        raise ValueError('Section VI heading/contents ownership is ambiguous.')
+    body = list(doc.element.body)
+    region = body[body.index(headings[0]._p)+1:body.index(ends[0]._p)]
+    tables = [e for e in region if e.tag == qn('w:tbl')]
+    expected = (["Pre Flush Data"] if programs['has_preflush'] else [])
+    expected += (["Spacer Additives Data"] if programs['has_spacer'] else [])
+    expected += (["Scavenger Cement Slurry Data", "Scavenger Cement Slurry Blend Data",
+                  "Scavenger Cement Slurry Additives Data"] if programs['has_scavenger'] else [])
+    if [Table(e, doc._body).cell(0, 0).text for e in tables] != expected:
+        raise ValueError('Section VI tables differ from current program membership.')
+    names = [name for key, name in (('has_preflush','Pre-flush'), ('has_scavenger','Scavenger'),
+                                   ('has_spacer','Spacer')) if programs[key]]
+    label = (' & '.join(names) if len(names) < 3 else ', '.join(names[:-1]) + ' & ' + names[-1])
+    title = 'VI. ' + (label or 'Pre-flush') + ' Program'
+    # Replace only the title characters in w:t; retain all runs, fields, tabs,
+    # bookmarks and the separate contents page-reference separator.
+    for element in (headings[0]._p, contents[0]):
+        remaining = len(old)
+        for node in element.iter(qn('w:t')):
+            value = node.text or ''
+            if not remaining:
+                break
+            take = min(len(value), remaining)
+            if take:
+                node.text = (title if remaining == len(old) else '') + value[take:]
+                remaining -= take
+        if remaining:
+            raise ValueError('Section VI title text is incomplete.')
+    adjacent = [e for e in tables if e.getnext() in tables]
+    if adjacent:
+        separators = [e for e in region if e.tag == qn('w:p') and not text(e)
+                      and not e.xpath('.//w:br | .//w:drawing | .//w:fldChar | .//w:instrText')]
+        if not separators:
+            raise ValueError('Section VI has no trusted separator formatting.')
+        for element in adjacent:
+            element.addnext(deepcopy(separators[0]))
+
+
+def _center_lab_basic_data(doc):
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    body = list(doc.element.body)
+    starts = [p for p in doc.paragraphs if p.text == 'VII. Laboratory Report']
+    ends = [p for p in doc.paragraphs if p.text == 'VIII. Directional Well Survey Data']
+    if len(starts) != 1 or len(ends) != 1:
+        raise ValueError('Laboratory Report boundaries are ambiguous.')
+    seen, targets, slurry = set(), [], None
+    for e in body[body.index(starts[0]._p)+1:body.index(ends[0]._p)]:
+        text = ''.join(t.text or '' for t in e.iter(qn('w:t')))
+        if e.tag == qn('w:p') and text.endswith(' Cement Slurry Results'):
+            if text in seen:
+                raise ValueError('Duplicate slurry Laboratory Report.')
+            seen.add(text); slurry = text
+        if e.tag != qn('w:tbl'):
+            continue
+        table = Table(e, doc._body)
+        if not any(c.text == 'Test Basic Data' for row in table.rows for c in row.cells):
+            continue
+        if (slurry is None or any(s == slurry for s, _ in targets)
+                or len(table.rows) != 6 or len(table.columns) != 4
+                or [c.text for c in table.rows[0].cells] != ['Test Basic Data'] * 4
+                or [table.cell(i, 0).text for i in range(1, 6)] !=
+                   ['BHST', 'BHCT', 'Yield', 'Mix Fluid', 'Solution Density']):
+            raise ValueError('Test Basic Data table ownership/shape differs.')
+        targets.append((slurry, table))
+    if {s for s, _ in targets} != seen:
+        raise ValueError('A slurry Test Basic Data table is missing.')
+    for _, table in targets:
+        for cell in {cell._tc: cell for row in table.rows for cell in row.cells}.values():
+            for paragraph in cell.paragraphs:
+                if paragraph.alignment != WD_ALIGN_PARAGRAPH.CENTER:
+                    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
 def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_report=None, centralizer_report=None, *, pumping_report=None, schematic_report=None, section_vi_programs=None):
     """Modify only exact anchors in a rendered, trusted template copy."""
     from docx import Document
@@ -504,7 +590,13 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
     from docx.oxml.ns import qn
     doc = Document(BytesIO(rendered_bytes))
     # Context-free legacy/template-only callers cannot authorize deletions.
-    inactive_programs = (_inactive_section_vi_paragraphs(doc, section_vi_programs)
+    current_programs = (isinstance(section_vi_programs, dict) and
+                        set(section_vi_programs) == {'has_preflush', 'has_spacer', 'has_scavenger'})
+    if current_programs and any(type(v) is not bool for v in section_vi_programs.values()):
+        raise ValueError('Section VI requires typed current program flags.')
+    legacy_flags = ({key: section_vi_programs[key] for key in ('has_preflush', 'has_spacer')}
+                    if current_programs else section_vi_programs)
+    inactive_programs = (_inactive_section_vi_paragraphs(doc, legacy_flags)
                          if section_vi_programs is not None else [])
     paragraphs = [Paragraph(element, doc._body) for element in doc._element.body.xpath(".//w:p")]
     schematic_anchor = None
@@ -567,8 +659,12 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
         raise ValueError("Directional Survey Data table structure differs from the approved template.")
     if payload is None:
         raise ValueError("Complete Round 7A inputs before building the chart and Survey report.")
-    if payload["type"] == "Vertical" and not vertical_note:
-        raise ValueError("Vertical report requires its sequential NoteCounter note.")
+    import re
+    if (payload['type'] not in ('Vertical', 'Directional') or not isinstance(vertical_note, str)
+            or not re.fullmatch(r'NOTE [1-9][0-9]*: The Well is Considered ' + payload['type'], vertical_note)):
+        raise ValueError('Report requires its sequential, matching orientation NOTE.')
+    if any('The Well is Considered ' in p.text for p in paragraphs):
+        raise ValueError('Duplicate orientation NOTE in rendered content.')
     chart = anchors[CHART_ANCHOR]
     elements = list(doc._element.body)
     headings = {}
@@ -596,7 +692,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
             spacers.append(element)
     if len(spacers) != 6:
         raise ValueError("Section VIII requires exactly six empty Heading1 spacer paragraphs.")
-    if payload["type"] == "Vertical":
+    if payload["type"] in ("Vertical", "Directional"):
         import re
         references = [p for p in doc.paragraphs if re.fullmatch(
             r"NOTE \d+: The Volume of Displacement Should Be Calculated at Rig Site\.", p.text)]
@@ -609,6 +705,8 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
     png = render_chart_png(payload)
     chart.clear().add_run().add_picture(BytesIO(png), width=_content_width(doc, chart))
     row_template = deepcopy(table.rows[3]._tr)
+    unit = table.cell(2, 4).paragraphs[0]
+    (unit.runs[0] if unit.runs else unit.add_run()).text = '(deg/100 ft)'
     for row in list(table.rows)[3:]:
         table._tbl.remove(row._tr)
     for values in select_survey_rows(payload["rows"]):
@@ -616,7 +714,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
         row = table.rows[-1]
         texts = [f"{values[0]:.2f}" if payload["type"] == "Directional" else f"{values[0]:.1f}",
                  f"{values[1]:.2f}" if payload["type"] == "Directional" else f"{values[1]:.1f}",
-                 f"{values[2]:.2f}", f"{values[3]:.2f}", f"{values[4]/100:.3f}"]
+                 f"{values[2]:.2f}", f"{values[3]:.2f}", f"{values[4]*0.3048:.3f}"]
         for cell, text in zip(row.cells, texts):
             paragraph = cell.paragraphs[0]
             runs = paragraph.runs
@@ -624,7 +722,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
             for run in runs[1:]:
                 paragraph._p.remove(run._r)
     survey_anchor = anchors[SURVEY_ANCHOR]
-    if payload["type"] == "Vertical":
+    if payload["type"] in ("Vertical", "Directional"):
         run = survey_anchor.clear().add_run(vertical_note)
         survey_anchor._p.remove(survey_anchor._p.pPr)
         survey_anchor._p.insert(0, deepcopy(reference._p.pPr))
@@ -635,6 +733,8 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
         doc._element.body.remove(spacer)
     for paragraph in inactive_programs:
         doc._element.body.remove(paragraph)
+    if current_programs:
+        _section_vi_presentation(doc, section_vi_programs)
     if cement_anchor is not None:
         from cement_chart_report import render_chart_png as render_cement_png, NOT_APPLICABLE
         if cement_report["kind"] is None:
@@ -680,6 +780,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
                                       width=_content_width(doc, schematic_anchor))
             picture._inline.docPr.set("descr", "Well Schematic")
     _attach_lab_total_cells(doc)
+    _center_lab_basic_data(doc)
     result = BytesIO()
     doc.save(result)
     return result.getvalue()

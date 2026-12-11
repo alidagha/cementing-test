@@ -353,8 +353,8 @@ def test_r16a_fresh_diesel_gels_default_to_dash_in_every_dataset():
     for dataset, label in rheology.RHEOLOGY_DATASETS:
         keyed_lab_widget(app, 'checkbox', f'_rheo_diesel_{dataset}_selected_', f'{label}').set_value(True).run()
         for field, title in (('gel_10_sec', '10 Sec Gel'), ('gel_10_min', '10 Min Gel')):
-            assert keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_{field}_', f'{title}').value == '-'
-            assert app.session_state['lab_qc_params']['Diesel']['rheology'][dataset][field] == '-'
+            assert keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_{field}_', f'{title}').value == ''
+            assert app.session_state['lab_qc_params']['Diesel']['rheology'][dataset][field] == ''
 
 
 @pytest.mark.parametrize('value', ['-', '2.75', '0', '', 'bad', 'inf'])
@@ -376,10 +376,10 @@ def test_r16a_existing_gel_text_survives_navigation_restore_and_validation(value
         return
     app = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(app, 'phase7')
-    assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == value
+    assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == ('' if value == '-' else value)
     row = app.session_state['lab_qc_params']['Diesel']['rheology']['bhct_down']
     assert row['gel_10_min'] == value
-    if value in ('-', '2.75', '0'):
+    if value in ('2.75', '0'):
         assert et.validate_lab_rheology(app.session_state['lab_qc_params']['Diesel'], 'Diesel')['bhct_down']['is_valid_bingham']
     else:
         with pytest.raises(ValueError, match='Gel'):

@@ -151,13 +151,21 @@ class Round2DensityUAT(unittest.TestCase):
         state = {'cement_additives_dfs': {'Main': selected.copy(deep=True)},
                  'old_custom_name': '', 'revision': 1}
         with patch.object(editor_state.st, 'session_state', state):
-            _commit_custom_identity('Main', 1, 'Name', 'old_custom_name', 'revision')
+            from project_state import fingerprint
+            state['fluids_config'] = {'active':['Main']}
+            owner=('CSG 20"', 'default_project', state['revision'],
+                   fingerprint(state['cement_additives_dfs']['Main'].loc[1].to_dict()))
+            _commit_custom_identity('Main', 1, 'Name', 'old_custom_name', 'revision', owner)
             pd.testing.assert_frame_equal(state['cement_additives_dfs']['Main'], selected)
             self.assertEqual(state['revision'], 1)
 
             state['cement_additives_dfs']['Main'].at[1, 'Name'] = 'Other (Custom)'
             state['old_custom_name'] = 'Local liquid'
-            _commit_custom_identity('Main', 1, 'Name', 'old_custom_name', 'revision')
+            from project_state import fingerprint
+            state['fluids_config'] = {'active':['Main']}
+            owner=('CSG 20"', 'default_project', state['revision'],
+                   fingerprint(state['cement_additives_dfs']['Main'].loc[1].to_dict()))
+            _commit_custom_identity('Main', 1, 'Name', 'old_custom_name', 'revision', owner)
         saved = state['cement_additives_dfs']['Main']
         self.assertEqual(saved['Name'].tolist(), ['Hidense', 'Local liquid'])
         self.assertEqual(saved['Density'].tolist(), [5.2, 1.05])
@@ -238,3 +246,94 @@ class Round2DensityUAT(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@pytest.mark.parametrize('volume,water,dead,expected', [
+    (100,60,10,'116.7 bbl'), (100,60,0,'100.0 bbl'), (100.5,60.125,10.25,'117.6 bbl'),
+    (100,0,10,'N/A'), (0,60,10,'N/A'), (-1,60,10,'N/A'), (100,-1,10,'N/A'),
+    (100,60,-1,'N/A'), (None,60,10,'N/A'), (True,60,10,'N/A'),
+    (100,float('nan'),10,'N/A'), (100,60,float('inf'),'N/A'), (1e308,1,1e308,'N/A')])
+def test_u23_equivalent_metric_precise_and_invalid(volume,water,dead,expected):
+    from phase_5_cement import _equivalent_slurry_volume
+    assert _equivalent_slurry_volume(volume,water,dead) == expected
+
+
+def test_u23_b2_parent_inverse_and_live_mutations():
+    from pathlib import Path
+    import hashlib,subprocess
+    from tests.hpna03c_compatibility import before_uat23_b2,UAT23_B2_CHANGES
+    for filename,(pin,pairs) in UAT23_B2_CHANGES.items():
+        from tests.hpna03c_compatibility import before_uat23_b3
+        current=before_uat23_b3(Path(filename).read_bytes(),filename)
+        parent=subprocess.check_output(['git','show','7659bd439105c78fb1541a5f7e40bffa932fe1fe:'+filename])
+        assert hashlib.sha256(parent).hexdigest()==pin
+        assert before_uat23_b2(current,filename,require_current=True)==parent
+        assert before_uat23_b2(parent,filename)==parent
+        with pytest.raises(AssertionError):before_uat23_b2(parent,filename,require_current=True)
+        for before,after in pairs:
+            for bad in (current.replace(after,b'',1),current.replace(after,before,1),current.replace(after,after+after,1),current.replace(after,after+b'# unapproved\n',1),current.replace(after,b'',1)+after):
+                assert bad!=current
+                with pytest.raises(AssertionError):before_uat23_b2(bad,filename,require_current=True)
+        with pytest.raises(AssertionError):before_uat23_b2(current+b'\n# unrelated\n',filename,require_current=True)
+
+
+def test_u23_metric_auto_manual_and_caption_authority():
+    from copy import deepcopy
+    import test_audit_regressions as audit
+    case=Round2DensityUAT();app=case.configured_app(audit.BATCH1_JOBS[0]);case.phase(app,'phase5')
+    from phase_5_cement import _equivalent_slurry_volume
+    p=app.session_state['cement_params']['Main']; vol=app.session_state['fluid_data']['Main']['volume']
+    before=deepcopy(p)
+    actual=next(m for m in app.metric if m.label=='Equivalent slurry volume')
+    assert actual.value==_equivalent_slurry_volume(vol,p['mix_water'],p['dead_vol'])
+    assert p==before
+    labels=[m.label for m in app.metric]
+    assert labels[:5]==['Calculated yield','Total sacks','Fresh water','Total solution','Equivalent slurry volume']
+    next(c for c in app.checkbox if c.label=='Manual Override (Custom Yield/Water)').check().run()
+    case.healthy(app)
+    water=next(w for w in app.number_input if w.label=='Custom Fresh Water (bbl)')
+    water.set_value(60.).run();p=app.session_state['cement_params']['Main']
+    assert next(m.value for m in app.metric if m.label=='Equivalent slurry volume')==_equivalent_slurry_volume(vol,60,p['dead_vol'])
+    assert 'Total solution' not in [m.label for m in app.metric]
+    app.session_state['rig_name']='Rig **45**';case.phase(app,'phase2_3')
+    caption=next(c.value for c in app.caption if c.value.startswith('📍'))
+    assert 'Rig \\*\\*45\\*\\*' in caption
+
+
+def test_u23_retired_custom_widget_events_cannot_cross_revision_or_session():
+    """Exercise the actual Streamlit widget registry, not a direct callback forgery."""
+    import json
+    import test_audit_regressions as audit
+    case=Round2DensityUAT();app=case.configured_app(audit.BATCH1_JOBS[0])
+    app.session_state['cement_additives_dfs']['Main']=pd.DataFrame([{
+        'Name':'Other (Custom)','Material Type':'Other (Custom)','Physical State':'Powder',
+        'Mix Method':'In Mix Water','User Input':2.,'Density':2.2}])
+    case.phase(app,'phase5')
+    old=next(w for w in app.text_input if w.label=='Custom Name — row 1')
+    old_id=old.proto.id
+    old.set_value('CURRENT-X').run();case.healthy(app)
+    assert next(w for w in app.text_input if w.label=='Custom Name — row 1').proto.id != old_id
+    states=app._tree.get_widget_states();event=states.widgets.add();event.id=old_id;event.string_value='STALE-X'
+    app._run(states);case.healthy(app)
+    assert app.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'
+    source=audit.round_trip(app.session_state.to_dict());source['well_name']='FOREIGN SESSION'
+    source.setdefault('doc_control',{})['well_name']='FOREIGN SESSION'
+    fresh=case.app(source);case.phase(fresh,'phase5')
+    states=fresh._tree.get_widget_states();event=states.widgets.add();event.id=old_id;event.string_value='FOREIGN-X'
+    fresh._run(states);case.healthy(fresh)
+    assert fresh.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'
+    assert app.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'
+
+
+def test_u23_b3_retired_custom_event_after_real_deactivation_is_safe():
+    import test_audit_regressions as audit
+    case=Round2DensityUAT();app=case.configured_app(audit.BATCH1_JOBS[0])
+    app.session_state['cement_additives_dfs']['Main']=pd.DataFrame([{
+        'Name':'Other (Custom)','Material Type':'Other (Custom)','Physical State':'Powder',
+        'Mix Method':'In Mix Water','User Input':2.,'Density':2.2}])
+    case.phase(app,'phase5');old=next(w for w in app.text_input if w.label=='Custom Name — row 1').proto.id
+    case.phase(app,'phase4');app.checkbox(key='chk_fluid_Main').uncheck().run();case.healthy(app)
+    assert 'Main' not in app.session_state['cement_additives_dfs']
+    states=app._tree.get_widget_states();event=states.widgets.add();event.id=old;event.string_value='RETIRED-X'
+    app._run(states);case.healthy(app)
+    assert 'Main' not in app.session_state['cement_additives_dfs']

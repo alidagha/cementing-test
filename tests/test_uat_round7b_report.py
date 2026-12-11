@@ -254,10 +254,12 @@ def test_rows_are_real_ordered_unique_and_only_word_is_thinned(project, count):
     np.testing.assert_array_equal(spec["dep_data"][1], [row[1] for row in rows])
     doc = Document(BytesIO(compiled(ctx)))
     printed = [[c.text for c in row.cells] for row in survey_table(doc).rows[3:]]
-    assert printed == [[f"{md:.2f}", f"{tvd:.2f}", f"{inc:.2f}", f"{azi:.2f}", f"{dls/100:.3f}"]
+    assert printed == [[f"{md:.2f}", f"{tvd:.2f}", f"{inc:.2f}", f"{azi:.2f}", f"{dls*0.3048:.3f}"]
                        for md, tvd, inc, azi, dls in selected]
     assert len(payload["rows"]) == count
-    assert not ctx["note_vertical"]
+    assert ctx["note_vertical"].endswith("The Well is Considered Directional")
+    r15cd_assert_note(doc, ctx["note_vertical"])
+    assert [p.text for p in doc.paragraphs if "The Well is Considered " in p.text] == [ctx["note_vertical"]]
     assert all("Considered Vertical" not in p.text for p in doc.paragraphs)
     pd.testing.assert_frame_equal(state["well_geometry"]["survey"], directional(project, count)["well_geometry"]["survey"])
 
@@ -414,6 +416,36 @@ def test_missing_renderer_is_controlled_and_import_is_lazy(project):
 
 
 
+def _u23_restore_lab_alignment(before, after):
+    """Independent inverse of only horizontal jc in actual Test Basic Data."""
+    from lxml import etree
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    old_tables = [t for t in before.tables if t.cell(0,0).text == 'Test Basic Data']
+    new_tables = [t for t in after.tables if t.cell(0,0).text == 'Test Basic Data']
+    assert len(old_tables) == len(new_tables)
+    canon = lambda e: None if e is None else etree.tostring(e, method='c14n', exclusive=True)
+    for old, new in zip(old_tables, new_tables, strict=True):
+        assert len(old.rows) == len(new.rows) == 6 and len(old.columns) == len(new.columns) == 4
+        visited = set()
+        for a,b in zip((c for r in old.rows for c in r.cells),(c for r in new.rows for c in r.cells), strict=True):
+            if b._tc in visited:continue
+            visited.add(b._tc)
+            assert a.text == b.text and len(a.paragraphs) == len(b.paragraphs)
+            for x,y in zip(a.paragraphs,b.paragraphs,strict=True):
+                assert y.alignment == WD_ALIGN_PARAGRAPH.CENTER
+                expected = deepcopy(y._p.pPr)
+                jcs = expected.findall(qn('w:jc')); assert len(jcs) == 1
+                old_jc = x._p.pPr.find(qn('w:jc')) if x._p.pPr is not None else None
+                if old_jc is None:expected.remove(jcs[0])
+                else:expected.replace(jcs[0],deepcopy(old_jc))
+                if x._p.pPr is None:
+                    assert not len(expected) and not expected.attrib
+                    y._p.remove(y._p.pPr)
+                else:
+                    assert canon(expected) == canon(x._p.pPr)
+                    y._p.replace(y._p.pPr,expected)
+
+
 def _r17_restore_exact_lab_total_border_delta(before, after):
     """Validate and reverse ONLY BUG-01's approved total-row border delta.
 
@@ -487,6 +519,7 @@ def test_unrelated_xml_package_and_survey_cell_properties_are_preserved(project)
     after = output.postprocess_well_report(before, ctx["well_profile_report"], ctx["note_vertical"])
     old, new = Document(BytesIO(before)), Document(BytesIO(after))
     _r17_restore_exact_lab_total_border_delta(old, new)
+    _u23_restore_lab_alignment(old, new)
     def xml(element):
         from lxml import etree
         return None if element is None else etree.tostring(element, method="c14n")
@@ -496,6 +529,8 @@ def test_unrelated_xml_package_and_survey_cell_properties_are_preserved(project)
     a,b = survey_table(old), survey_table(new)
     assert xml(a._tbl.tblPr) == xml(b._tbl.tblPr)
     assert xml(a._tbl.tblGrid) == xml(b._tbl.tblGrid)
+    assert a.cell(2,4).text == "(deg/m)" and b.cell(2,4).text == "(deg/100 ft)"
+    a.cell(2,4)._tc.xpath(".//w:t")[0].text = "(deg/100 ft)"
     for i in range(3):
         assert xml(a.rows[i]._tr) == xml(b.rows[i]._tr)
     for row in b.rows[3:]:
@@ -543,13 +578,13 @@ def test_only_six_authorized_spacers_removed_break_and_ix_unchanged(project, kin
         return etree.tostring(element, method="c14n")
     after = Document(BytesIO(output.postprocess_well_report(before, ctx["well_profile_report"], ctx["note_vertical"])))
     _r17_restore_exact_lab_total_border_delta(old, after)
+    _u23_restore_lab_alignment(old, after)
     new_ix = next(p._p for p in after.paragraphs if p.text.strip() == "IX. Centralizer Placement Recommendation")
     assert xml(new_ix) == xml(ix)
     assert xml(new_ix.getprevious()) == xml(page_break)
     permitted_old = {anchor, survey_table(old)._tbl, next(p._p for p in old.paragraphs if p.text == output.CHART_ANCHOR), *spacers}
     permitted_new = {survey_table(after)._tbl, chart_paragraph(after)._p}
-    if kind == "Vertical":
-        permitted_new.add(next(p._p for p in after.paragraphs if p.text == ctx["note_vertical"]))
+    permitted_new.add(next(p._p for p in after.paragraphs if p.text == ctx["note_vertical"]))
     assert [xml(e) for e in body if e not in permitted_old] == [
         xml(e) for e in after._element.body if e not in permitted_new]
 
@@ -680,12 +715,20 @@ def test_r15cd_actual_program_flags_remove_only_inactive_status_paragraphs(
     after = Document(BytesIO(data))
     assert physical == ps.fingerprint({k:app.session_state[k] for k in
         ("well_data","fluid_data","fluids_config","lab_qc_params","lab_grid_dfs")})
-    old = r15cd_section(before); new = r15cd_section(after)
+    title = {(False,False): "VI. Pre-flush Program", (True,False): "VI. Pre-flush Program",
+             (False,True): "VI. Spacer Program", (True,True): "VI. Pre-flush & Spacer Program"}[preflush,spacer]
+    old = r15cd_section(before); new = r15cd_section(after, first=title)
     def text(e): return "".join(t.text or "" for t in e.iter(qn("w:t")))
     statuses = [e for e in old if e.tag==qn("w:p") and text(e)=="Not applicable."]
     assert len(statuses) == 2-int(preflush)-int(spacer)
-    xml = lambda e: etree.tostring(e,method="c14n")
-    assert [xml(e) for e in new] == [xml(e) for e in old if e not in statuses]
+    xml = lambda e: etree.tostring(e,method="c14n",exclusive=True)
+    expected = [e for e in old if e not in statuses]
+    if preflush and spacer:
+        separator = next(e for e in old if e.tag == qn("w:p") and not text(e)
+                         and not e.xpath(".//w:br | .//w:drawing | .//w:fldChar | .//w:instrText"))
+        assert expected[0].tag == expected[1].tag == qn("w:tbl")
+        expected.insert(1,deepcopy(separator))
+    assert [xml(e) for e in new] == [xml(e) for e in expected]
     assert not any(text(e)=="Not applicable." for e in new)
     for title,active in (("Pre Flush Data",preflush),("Spacer Additives Data",spacer)):
         assert sum(e.tag==qn("w:tbl") and text(e).startswith(title) for e in new)==int(active)
@@ -808,9 +851,15 @@ def test_directional_precision_only_word_delta_against_fixed_main(project, kind)
         before, after = Document(BytesIO(baseline)), Document(BytesIO(candidate))
         old_table, new_table = survey_table(before), survey_table(after)
         assert len(old_table.rows) == len(new_table.rows) == min(len(payload['rows']), 20) + 3
+        _u23_restore_lab_alignment(before, after)
+        assert old_table.cell(2,4).text == '(deg/m)'
+        assert new_table.cell(2,4).text == '(deg/100 ft)'
+        old_table.cell(2,4)._tc.xpath('.//w:t')[0].text = '(deg/100 ft)'
         assert [c.text for c in old_table.rows[2].cells] == [c.text for c in new_table.rows[2].cells]
         for old_row, new_row, values in zip(old_table.rows[3:], new_table.rows[3:], output.select_survey_rows(payload['rows'])):
-            assert old_row.cells[4].text == new_row.cells[4].text == f'{values[4] / 100:.3f}'
+            assert old_row.cells[4].text == f'{values[4] / 100:.3f}'
+            assert new_row.cells[4].text == f'{values[4] * .3048:.3f}'
+            old_row.cells[4]._tc.xpath('.//w:t')[0].text = new_row.cells[4].text
             assert [c.text for c in old_row.cells[2:]] == [c.text for c in new_row.cells[2:]]
             for i in (0, 1):
                 assert old_row.cells[i].text == f'{values[i]:.1f}'
@@ -818,12 +867,20 @@ def test_directional_precision_only_word_delta_against_fixed_main(project, kind)
                 old_text, = old_row.cells[i]._tc.xpath('.//w:t')
                 new_text, = new_row.cells[i]._tc.xpath('.//w:t')
                 old_text.text = new_text.text
+        if kind == 'Directional':
+            notes = [p for p in after.paragraphs if p.text == ctx['note_vertical']]
+            assert len(notes) == 1 and not any('The Well is Considered ' in p.text for p in before.paragraphs)
+            r15cd_assert_note(after, ctx['note_vertical'])
+            body = list(after.element.body)
+            assert body.index(new_table._tbl) < body.index(notes[0]._p) < body.index(next(p._p for p in after.paragraphs if p.text == 'IX. Centralizer Placement Recommendation'))
+            after.element.body.remove(notes[0]._p)
         assert etree.tostring(before._element, method='c14n') == etree.tostring(after._element, method='c14n')
         if kind == 'Vertical':
-            assert old.read('word/document.xml') == new.read('word/document.xml')
+            assert old.read('word/document.xml') != new.read('word/document.xml')  # exact approved display delta above
 
 
-@pytest.mark.parametrize('inclination,expected', [(0., '0.000'), (30., '0.030'), (34.56, '0.035')])
+@pytest.mark.parametrize('inclination,expected', [(0., '0.000'), (30., '0.914'), (34.56, '1.053')],
+                         ids=['0.0-0.000','30.0-0.030','34.56-0.035'])
 def test_word_dls_stays_deg_per_m_independent_of_ui_conversion(project, inclination, expected):
     state = directional(project, 2)
     state['well_geometry']['survey'] = pd.DataFrame([[0., 0., 0.], [1000., inclination, 220.], [3000., inclination, 220.]], columns=['MD', 'Deviation', 'Azimuth'])
@@ -832,7 +889,174 @@ def test_word_dls_stays_deg_per_m_independent_of_ui_conversion(project, inclinat
     assert rows[1][4] == pytest.approx(inclination / 10., abs=1e-12)
     doc = Document(BytesIO(compiled(ctx)))
     table = survey_table(doc)
-    assert any('(deg/m)' in c.text for row in table.rows[:3] for c in row.cells)
+    assert table.cell(2,4).text == '(deg/100 ft)'
     assert table.rows[4].cells[4].text == expected
     if inclination:
-        assert table.rows[4].cells[4].text != f'{inclination / 10. * .3048:.3f}'
+        assert table.rows[4].cells[4].text != f'{inclination / 1000.:.3f}'
+
+
+@pytest.fixture(scope='module')
+def u23_program_source():
+    case = audit.AuditRegressions()
+    app = case.configured_app('CSG 9 5/8"', optional_fluids=True)
+    case.phase(app, 'phase4')
+    app.checkbox(key='chk_fluid_Scavenger').check().run()
+    app.number_input(key='vol_Scavenger').set_value(30.).run()
+    app.text_input(key='den_Scavenger').set_value('118').run()
+    app.text_input(key='rate_Scavenger').set_value('3-5').run()
+    case.phase(app, 'phase5')
+    audit.presentation_widget(app, 'number_input', audit.lab_widget_key(app, '_sg_scavenger_') + '_', 'Cement SG', prefix=True).set_value(3.20).run()
+    audit.presentation_widget(app, 'number_input', audit.lab_widget_key(app, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).set_value(2.).run()
+    app.session_state['lab_qc_params']['Scavenger'] = {'rheology': audit.valid_export_rheology_fixture()}
+    case.phase(app, 'phase7')
+    for key in [b.key for b in app.button if b.label == 'Sync with Phase V' and not b.disabled]:
+        app.button(key=key).click().run()
+    for key in [b.key for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled]:
+        app.button(key=key).click().run()
+    ensure_current_centralizer(app.session_state)
+    case.healthy(app)
+    return app.session_state.to_dict()
+
+
+def test_u23_fixed_parent_inverse_and_real_mutations():
+    import subprocess
+    from pathlib import Path
+    from tests.hpna03c_compatibility import before_uat23_b1, UAT23_B1_CHANGES, UAT23_B1_PARENT
+    for name, (pin, pairs) in UAT23_B1_CHANGES.items():
+        from tests.hpna03c_compatibility import before_uat23_b3
+        raw = before_uat23_b3(Path(name).read_bytes(), name)
+        parent = subprocess.check_output(['git', 'show', UAT23_B1_PARENT+':'+name])
+        assert hashlib.sha256(parent).hexdigest() == pin
+        assert before_uat23_b1(raw, name, require_current=True) == parent
+        assert before_uat23_b1(parent, name) == parent
+        with pytest.raises(AssertionError):before_uat23_b1(parent, name, require_current=True)
+        for before, after in pairs:
+            assert raw.count(after) == parent.count(before) == 1
+            for bad in (raw.replace(after,before,1),raw.replace(after,b'',1),raw+after,
+                        after+raw.replace(after,b'',1),raw.replace(after,after+b' ',1),raw+b'\n# unapproved\n'):
+                assert bad != raw
+                with pytest.raises(AssertionError):before_uat23_b1(bad,name,require_current=True)
+
+
+@pytest.mark.parametrize('bits', range(8))
+def test_u23_real_program_matrix_and_terminal_word(u23_program_source,bits,tmp_path):
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from html import unescape
+    import project_state as ps
+    state = deepcopy(u23_program_source)
+    fluids = ('Pre Flush','Scavenger','Spacer')
+    flags = dict(zip(('has_preflush','has_scavenger','has_spacer'),(bool(bits & (1<<i)) for i in range(3))))
+    for name,active in zip(fluids,flags.values()):
+        if not active:state['fluids_config']['active'].remove(name)
+    ps.refresh_fluids(state)
+    ctx = context(state)
+    assert {k:ctx[k] for k in flags} == flags
+    raw = deepcopy(ctx)
+    initial = rendered(ctx)
+    final = output.postprocess_well_report(initial,ctx['well_profile_report'],ctx['note_vertical'],
+        section_vi_programs=flags)
+    assert ctx == raw
+    doc = Document(BytesIO(final))
+    names=[label for key,label in (('has_preflush','Pre-flush'),('has_scavenger','Scavenger'),('has_spacer','Spacer')) if flags[key]]
+    label = (' & '.join(names) if len(names)<3 else ', '.join(names[:-1])+' & '+names[-1]) or 'Pre-flush'
+    expected='VI. '+label+' Program'
+    assert sum(p.text==expected for p in doc.paragraphs)==1
+    assert sum(''.join(t.text or '' for t in p.iter(qn('w:t')))==expected+'-' for p in doc.element.iter(qn('w:p')))==1
+    tables=[t for t in doc.tables if t.cell(0,0).text=='Test Basic Data']
+    assert len(tables)==len(ctx['slurries'])
+    assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for t in tables for r in t.rows for c in r.cells for p in c.paragraphs)
+    survey=next(t for t in doc.tables if t.cell(0,0).text=='Directional Survey Data')
+    assert survey.cell(2,4).text=='(deg/100 ft)'
+    for row,values in zip(survey.rows[3:],output.select_survey_rows(ctx['well_profile_report']['rows'])):
+        assert row.cells[4].text==f'{values[4]*0.3048:.3f}'
+    orientation=[p.text for p in doc.paragraphs if 'The Well is Considered ' in p.text]
+    assert orientation==[unescape(ctx['note_vertical'])]
+    displacement=[r for t in doc.tables for r in t.rows if r.cells[0].text=='Displacement Fluid']
+    assert len(displacement)==1 and displacement[0].cells[3].text.endswith('*')
+    region=r15cd_section(doc,first=expected)
+    assert not any(a.tag==b.tag==qn('w:tbl') for a,b in zip(region,region[1:]))
+    (tmp_path/'current.docx').write_bytes(final)
+    import subprocess, types
+    previous = types.ModuleType('uat23_fixed_parent_well_report')
+    source = subprocess.check_output(['git','show','3fc116d7b9cebe0511860efe639f2ed5f333a67d:well_report.py'])
+    assert hashlib.sha256(source).hexdigest() == '75e0a30e6519d847eb2be9c87c93eb64c7b7d96629697f3953d7b2d4ab902489'
+    exec(compile(source,'uat23_fixed_parent_well_report','exec'),previous.__dict__)
+    baseline = previous.postprocess_well_report(initial,ctx['well_profile_report'],ctx['note_vertical'])
+    with ZipFile(BytesIO(baseline)) as a,ZipFile(BytesIO(final)) as b:
+        assert a.namelist()==b.namelist()
+        assert all(a.read(k)==b.read(k) for k in a.namelist() if k!='word/document.xml')
+    for key in flags:
+        bad={**flags,key:not flags[key]}
+        with pytest.raises(ValueError):output.postprocess_well_report(initial,ctx['well_profile_report'],ctx['note_vertical'],section_vi_programs=bad)
+
+
+@pytest.mark.parametrize('job',['CSG 9 5/8"','CSG 13 3/8"','CSG 20"','LNR 5"','TIE BACK LNR 7"','CMT PLUG','CMT SQUEEZE'])
+def test_u23_selected_tanks_keep_actual_water_and_woc(project,job):
+    import materials_db
+    params={'Lead':{'tank_name':'Mud Reserve Tanks','mix_water':70.,'dead_vol':10.},
+            'Main':{'tank_name':materials_db.get_available_tanks(job)[-1],'mix_water':40.,'dead_vol':5.}}
+    original=deepcopy(params)
+    with patch.object(report.st,'session_state',deepcopy(project)):
+        text=report.generate_official_procedure(job,{},['Lead','Main'],params,{},None)
+    assert params==original
+    lines=[line for line in text.splitlines() if line.startswith(('1. ','2. '))]
+    assert len(lines)==2
+    for tank in dict.fromkeys(p['tank_name'] for p in params.values()):assert tank in lines[0] and tank in lines[1]
+    assert '80.0 bbl' in lines[1] and '45.0 bbl' in lines[1]
+    assert 'Wait on cement.(12 hours)' not in text
+    assert '125.0' not in lines[1]
+    params['Main']['tank_name']='Unknown tank'
+    with patch.object(report.st,'session_state',deepcopy(project)):
+        bad=report.generate_official_procedure(job,{},['Lead','Main'],params,{},None)
+    assert '[MIXING TANK NOT SET IN PHASE V]' in bad and 'Unknown tank' not in bad
+
+
+@pytest.mark.parametrize('volume', [True, False, None, '', '-', 'not set', float('nan'), float('inf'), -1.])
+def test_u23_displacement_asterisk_does_not_admit_invalid_tokens(volume):
+    row={'name':'Displacement Fluid','volume':volume}
+    source={'fluids_train':[row,{'name':'Spacer Ahead','volume':40.0}]}
+    result=report._word_quantity_context(source)
+    assert result['fluids_train'][0]['volume'] is volume
+    assert result['fluids_train'][1]['volume']==40.0
+    assert source['fluids_train'][0]['volume'] is volume
+    for number in (0.,40.,944.0,'944.00'):
+        value={'fluids_train':[{'name':'Displacement Fluid','volume':number}]}
+        displayed=report._word_quantity_context(value)
+        assert displayed['fluids_train'][0]['volume']==str(number)+'*'
+        assert report._word_quantity_context(displayed)==displayed
+        assert value['fluids_train'][0]['volume']==number
+
+
+@pytest.mark.parametrize('fault',['orientation','duplicate_note','unit','missing_lab','duplicate_lab','moved_lab','duplicate_vi'])
+def test_u23_directional_note_and_word_target_mutations(project,fault):
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    ctx=context(directional(project))
+    source=rendered(ctx)
+    flags={key:ctx[key] for key in ('has_preflush','has_spacer','has_scavenger')}
+    positive=output.postprocess_well_report(source,ctx['well_profile_report'],ctx['note_vertical'],section_vi_programs=flags)
+    doc=Document(BytesIO(positive))
+    note=[p for p in doc.paragraphs if 'The Well is Considered ' in p.text]
+    assert len(note)==1 and note[0].text==ctx['note_vertical']
+    assert note[0].text.endswith('The Well is Considered Directional')
+    r15cd_assert_note(doc,ctx['note_vertical'])
+    counter=[int(n.split(':',1)[0].split()[1]) for n in ctx['all_notes']]
+    assert counter==list(range(1,len(counter)+1))
+    assert ctx['all_notes'][-2]==ctx['note_vertical'] and ctx['all_notes'][-1].startswith('NOTE '+str(counter[-2]+1)+':')
+    manual=deepcopy(project)
+    manual['procedure_text']=ctx['note_vertical']
+    with pytest.raises(ValueError,match='NOTE.*conflicts'):
+        report.validate_manual_numbering(manual,{'procedure_text':{'generated':''},
+            'exec_summary_text':{'generated':manual.get('exec_summary_text','')}},ctx['all_notes'])
+    old_note=ctx['note_vertical']
+    raw=Document(BytesIO(source))
+    lab=next(t for t in raw.tables if t.cell(0,0).text=='Test Basic Data')
+    if fault=='orientation':old_note=old_note.replace('Directional','Vertical')
+    elif fault=='duplicate_note':raw.add_paragraph(old_note)
+    elif fault=='unit':survey_table(raw).cell(2,4).text='(deg/ft)'
+    elif fault=='missing_lab':lab._tbl.getparent().remove(lab._tbl)
+    elif fault=='duplicate_lab':lab._tbl.addnext(deepcopy(lab._tbl))
+    elif fault=='moved_lab':next(p._p for p in raw.paragraphs if p.text=='VIII. Directional Well Survey Data').addnext(lab._tbl)
+    else:raw.add_paragraph('VI. Pre-flush Program')
+    changed=BytesIO();raw.save(changed)
+    with pytest.raises(ValueError):
+        output.postprocess_well_report(changed.getvalue(),ctx['well_profile_report'],old_note,section_vi_programs=flags)

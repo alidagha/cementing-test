@@ -157,7 +157,7 @@ def _word_date(value):
             date.fromisoformat(text)
         except ValueError:
             return value
-        return text.replace("-", "/")
+        return f"{text[:4]}/{text[8:10]}/{text[5:7]}"
     return value
 
 
@@ -210,6 +210,10 @@ def _word_quantity_context(context):
     if "fluids_train" in context:
         rendered["fluids_train"] = _word_fluid_rows(context["fluids_train"])
         for row in rendered["fluids_train"]:
+            if row.get("name") == "Displacement Fluid":
+                volume = safe_float(row.get("volume"), None)
+                if type(row.get("volume")) is not bool and volume is not None and math.isfinite(volume) and volume >= 0:
+                    row["volume"] = str(row["volume"]) + "*"
             for key, decimals in (("pump_rate", 1), ("density", 1)):
                 if key in row:
                     row[key] = _word_fluid_number(row[key], decimals, density=key == "density")
@@ -317,7 +321,8 @@ def build_ordered_notes(
     freshwater_note_style: str = "total hardness",
     scavenger_payload: dict = None,
     is_vertical: bool = False,
-    spacer_payload: dict = None
+    spacer_payload: dict = None,
+    orientation: str = None
 ) -> dict:
     """
     Generates every NOTE in this report, in the single validated order found
@@ -337,6 +342,12 @@ def build_ordered_notes(
     added inside each slurry's "lab" sub-dict. Also returns the fixed/global
     notes and a flat "all_notes" list (document order) for convenience.
     """
+    # Existing direct callers retain their Vertical-only compatibility contract.
+    # Canonical exports supply the validated geometry explicitly for both kinds.
+    if orientation is not None and (orientation not in ("Vertical", "Directional")
+                                    or is_vertical != (orientation == "Vertical")):
+        raise ValueError("Report orientation must match the validated well geometry.")
+    orientation = orientation or ("Vertical" if is_vertical else None)
     counter = NoteCounter()
     notes = {}
 
@@ -416,7 +427,8 @@ def build_ordered_notes(
         hours_text = str(int(hours)) if hours.is_integer() else str(hours)
         lab["note_thickening"] = counter.next(f"The Surface Sample Exhibited Hardening After {hours_text} Hours")
 
-    notes["note_vertical"] = counter.next("The Well is Considered Vertical") if is_vertical else ""
+    # Keep the transient slot/call shape; it now carries either orientation NOTE.
+    notes["note_vertical"] = counter.next(f"The Well is Considered {orientation}") if orientation else ""
     notes["note_centralizer"] = counter.next(CENTRALIZER_NOTE_BODY) if centralizer_applicable(job_type) else ""
     notes["slurries"] = slurries_payload
     notes["all_notes"] = (
@@ -426,7 +438,7 @@ def build_ordered_notes(
         + ([spacer_payload["note_mix"]] if spacer_payload is not None else [])
         + ([scavenger_payload["note_mix"]] if scavenger_payload is not None else [])
         + [x for s in slurries_payload for x in (s["lab"]["note_freshwater"], s["lab"]["note_rheology"], s["lab"]["note_thickening"])]
-        + ([notes["note_vertical"]] if is_vertical else [])
+        + ([notes["note_vertical"]] if notes["note_vertical"] else [])
         + ([notes["note_centralizer"]] if notes["note_centralizer"] else [])
     )
     return notes
@@ -917,7 +929,7 @@ def _ct_procedure(state):
 def _preflush_report_payload(fluid_data, cached):
     """Project current canonical sources; only older projects use the cache."""
     config = st.session_state.get("preflush_config")
-    if config is None:
+    if "preflush_config" not in st.session_state:
         if not isinstance(cached, dict):
             return {}
         # Word consumes these quantities too; unreadable legacy fields must
@@ -938,6 +950,8 @@ def _preflush_report_payload(fluid_data, cached):
                     "Water + Chemical Wash", "Combined (Water + NaCl + Wash)"}:
         return {}
     quantities = [info.get("volume")]
+    if "dead_vol" in config:
+        quantities.append(config["dead_vol"])
     if kind in {"Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:
         quantities.append(config.get("nacl_multiplier", 126.0))
     if kind in {"Water + Chemical Wash", "Combined (Water + NaCl + Wash)"}:
@@ -1005,16 +1019,32 @@ def generate_official_procedure(
     is_standalone_lnr = "LNR" in job_upper and "TIE BACK" not in job_upper
 
     water_parts = []
+    tank_water = {}
     for s in active_slurries:
         p_s = cement_params.get(s, {})
         mw = round_half_up(float(p_s.get("mix_water") or 0.0) + float(p_s.get("dead_vol") or 0.0), 1)
         water = f"{mw:.1f} bbl" if mw > 0 else ".... bbl [MIX WATER NOT SET IN PHASE V]"
+        selected_tank = p_s.get("tank_name")
+        if selected_tank not in materials_db.get_available_tanks(job_type):
+            selected_tank = "[MIXING TANK NOT SET IN PHASE V]"
+        tank_water.setdefault(selected_tank, []).append((s, water))
         if len(active_slurries) > 1:
             water_parts.append(f"{s}: {water}")
         else:
             no_main_prefix = ("PLUG" in job_upper) or is_standalone_lnr
             water_parts.append(water if no_main_prefix else f"{s}: {water}")
     water_vols_str = " & ".join(water_parts) if water_parts else ".... bbl [MIX WATER NOT SET IN PHASE V]"
+    if tank_water:
+        tank_name = " & ".join(tank_water)
+    cleanup_line = f"Clean up {tank_name} and preparing chemicals for mixing fluid."
+    fill_line = (f"Fill up {tank_name} with {water_vols_str} fresh water for mixing fluid."
+                 if "PLUG" in job_upper else
+                 f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids.")
+    if len(tank_water) > 1:
+        cleanup_line = f"Clean up {tank_name} and prepare chemicals for mixing fluids."
+        fill_line = "Fill up " + " and ".join(
+            tank + " with " + " & ".join(f"{water} Fresh Water ({slurry})" for slurry, water in portions)
+            for tank, portions in tank_water.items()) + "."
     
     mixing_blocks = []
     for s in active_slurries:
@@ -1029,7 +1059,7 @@ def generate_official_procedure(
     if "Pre Flush" in active_fluids:
         preflush_calc = _preflush_report_payload(fluid_data, preflush_calc)
         pf_vol = safe_float(preflush_calc.get("volume_bbl"), None) if isinstance(preflush_calc, dict) else None
-        wash_amt = safe_float(preflush_calc.get("wash_gal", 0.0), None) if isinstance(preflush_calc, dict) else None
+        wash_amt = safe_float(preflush_calc.get("base_wash_gal", preflush_calc.get("wash_gal", 0.0)), None) if isinstance(preflush_calc, dict) else None
         if pf_vol is None or pf_vol <= 0 or wash_amt is None:
             # Keep Phase X repairable; the existing marked-input gate blocks
             # both generated and manually preserved text before Word export.
@@ -1099,8 +1129,8 @@ def generate_official_procedure(
             min_rate_str = ".... bbl/ min. [PUMP RATE NOT SET IN PHASE IV]"
         lines = [
             "IX. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with {water_vols_str} fresh water for mixing fluid."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next('Before running 5" & 31/2" drill pipe finished; with Company man approval, start mixing cement additives and prepare mixing fluid according below cement mixing procedure:'),
             mixing_proc_text,
             sc.next(f"After running drill pipe to {target_label}, install circulating cement head (swage), start circulation at least one drill pipe cap volume."),
@@ -1120,8 +1150,8 @@ def generate_official_procedure(
         clean_mix = re.sub(r'(?im)^\s*[^\n:]+ Cement Solution mixing procedure:\s*', '', clean_mix).strip()
         lines = [
             "VIII. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next('Before finished 5 & 3 1/2 in Drill Pipe with Co. man approval, start mixing cement additives and preparing mixing fluids according to below.'),
             "Squeeze Cement mixing procedure:",
             clean_mix,
@@ -1145,8 +1175,8 @@ def generate_official_procedure(
         tb_sz = '7"' if "7" in job_upper else '5"'
         lines = [
             "X. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next(f'Before finished running {tb_sz} Tie Back with Co.man approval, start mixing cement additives and preparing mixing fluids according to below.'),
             mixing_proc_text,
             sc.next("Before running Liner, check Plug Dropping Head assembly Specially Pump down Plug release Handle."),
@@ -1187,8 +1217,8 @@ def generate_official_procedure(
         bumping_note = f"Note{_n}: If observed bumping, increase pressure to 3000 psi and hold for 15 min due to liner integrity test.(Optional)"
         lines = [
             "X. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next(f"Before finished running {lnr_sz} Liner with Co. man approval, start mixing cement additives and preparing mixing fluids according to below."),
             mixing_proc_text,
             sc.next("Before running Liner, check Plug Dropping Head Assembly Specially Pump down Plug Release Handle."),
@@ -1222,8 +1252,8 @@ def generate_official_procedure(
         csg_size = job_type.replace("CSG ", "").strip()
         lines = [
             "X. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next("Before finished running casings with Co. man approval, start mixing cement additives and preparing mixing fluids according to below."),
             mixing_proc_text,
             sc.next(f'Before running {csg_size} casing, check the stinger and stab-in shoe & Install stab-in shoe to end of second casing.'),
@@ -1254,11 +1284,11 @@ def generate_official_procedure(
     else:
         bump_psi = 1500 if "13" in job_upper else 3000
         test_psi = 3000
-        woc_str = "Wait on cement." if bump_psi == 1500 else "Wait on cement.(12 hours)"
+        woc_str = "Wait on cement."
         lines = [
             "X. Cementing Procedure",
-            sc.next(f"Clean up {tank_name} and preparing chemicals for mixing fluid."),
-            sc.next(f"Fill up {tank_name} with Fresh water ({water_vols_str}) for mixing fluids."),
+            sc.next(cleanup_line),
+            sc.next(fill_line),
             sc.next("Before finished running casings with Co. man approval, start mixing cement additives and preparing mixing fluids according to below."),
             mixing_proc_text,
             sc.next("Before running casing, check cement head specially plunger of released cement plug and put the Top & Bottom plug."),
@@ -1342,6 +1372,8 @@ def synchronize_report_texts():
                       hardware, depth, placement, summary_config]
     procedure_source = [job, active, fluids, params, additives, preflush, depth, pump_time, placement,
                         {name: state.get(f"cement_calc_{name}") for name in active}]
+    if job != materials_db.CT_JOB:
+        procedure_source.append({"uat23_b1_word_procedure_revision": 2})
     if any(name in active for name in ("Spacer Ahead", "Spacer Behind")):
         procedure_source.append({"operational_spacers_contract": 1 if job == materials_db.CT_JOB else 2})
     if job == "CMT PLUG":
@@ -1447,7 +1479,7 @@ def document_signature(context, template_path):
     template_hash = hashlib.sha256(_load_template_bytes(str(template_path), mtime)).hexdigest()
     return fingerprint({"context": {k: v for k, v in context.items()
                                    if k not in ("generated_timestamp", "well_profile_report")},
-                        "template": template_hash, "word_output_revision": "R16-ABD"})
+                        "template": template_hash, "word_output_revision": "UAT23-B3"})
 
 
 # BUG-32: the single source of truth for "which bracketed tokens mark an
@@ -1562,6 +1594,13 @@ def build_master_context(*, calculations_prepared=False) -> dict:
                 invalidate_document(st.session_state)
                 raise
     _word_fluid_rows([dict(fluid_data[name], name=name) for name in active_fluids if name in fluid_data])
+    if "Pre Flush" in active_fluids and "preflush_config" in st.session_state:
+        from project_state import preflush_payload
+        try:
+            preflush_payload(st.session_state["preflush_config"], fluid_data.get("Pre Flush"))
+        except (ValueError, TypeError, ArithmeticError):
+            invalidate_document(st.session_state)
+            raise
     if calculations_prepared:
         from project_state import refresh_lab_payloads
         issues = refresh_lab_payloads(st.session_state)
@@ -1589,7 +1628,7 @@ def build_master_context(*, calculations_prepared=False) -> dict:
                 "volume": f"{round_half_up(recipe['pumped_volume_bbl'], 1):.1f}",
                 "density": f"{recipe['density_pcf']:g}",
                 "rows": rows,
-                "note_body": recipe["note"],
+                "note_body": recipe["note"] + f" Preparation includes {round_half_up(st.session_state['standalone_spacer_config']['dead_vol'], 1):.1f} bbl Dead Volume.",
                 "lab_rows": [dict(row, **{
                     "Material Type": "Water" if row["Material"] == "Fresh Water" else material_types[row["Material"]],
                     "Code": row["Material"], "Lot Number": row["Lot No"], "Design Unit": row["Unit"],
@@ -1781,7 +1820,9 @@ def build_master_context(*, calculations_prepared=False) -> dict:
             "Item": 1,
             "Name": "Fresh Water",
             "Material Type": "Water",
-            "amount": f"{w_bbl:.1f} bbl",
+            "amount": (f"{w_bbl:.1f} bbl (incl. {round_half_up(preflush_data['dead_vol_bbl'], 1):.1f} bbl Dead Volume)"
+                       if isinstance(st.session_state.get("preflush_config"), dict) and "dead_vol" in st.session_state["preflush_config"]
+                       else f"{w_bbl:.1f} bbl"),
             "ratio": "-"
         })
         if nacl_lbs > 0:
@@ -1856,7 +1897,8 @@ def build_master_context(*, calculations_prepared=False) -> dict:
         has_open_hole_notes=has_open_hole_notes,
         scavenger_payload=scavenger_payload,
         is_vertical=st.session_state.get("well_geometry", {}).get("type") == "Vertical",
-        spacer_payload=standalone_spacer
+        spacer_payload=standalone_spacer,
+        orientation=st.session_state.get("well_geometry", {}).get("type")
     )
 
     proc_text = st.session_state.get("procedure_text", "")
@@ -2359,7 +2401,7 @@ def render():
                                                               master_context["centralizer_report"], pumping_report=pumping,
                                                               schematic_report=schematic,
                                                               section_vi_programs={key: master_context[key]
-                                                                  for key in ("has_preflush", "has_spacer")})
+                                                                  for key in ("has_preflush", "has_spacer", "has_scavenger")})
                         stage = 'Final validation'
                         stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)

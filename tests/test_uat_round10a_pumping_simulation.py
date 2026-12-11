@@ -45,7 +45,7 @@ def program_state(kind="casing", fluids=None):
                "material_name": "WATER" if name == "Pre Flush" else name}
         for name, volume in fluids.items()}}
     state["lab_qc_params"] = {name: {"rheology": {"bhct_down": {
-        "selected": True, "readings": readings(), "gel_10_sec": "-", "gel_10_min": "10"}}}
+        "selected": True, "readings": readings(), "gel_10_sec": "8", "gel_10_min": "10"}}}
         for name in fluids if name in ("Main", "Tail", "Lead", "Lead #1", "Lead #2", "Scavenger", "Spacer Ahead", "Spacer Behind")}
     state["centralizer_config"] = {"aux_rheology": auxiliary()}
     return reviewed_spacer(state)

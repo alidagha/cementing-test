@@ -41,7 +41,7 @@ def reviewed_spacer(state):
                                                "surface_temp": 80., "value": 200.})
         state.setdefault("well_data", {}).update(bhct=150., bhst=200.)
         state.setdefault("lab_qc_params", {})["Spacer"] = {"rheology": {"bhct_down": {
-            "selected": True, "readings": readings(), "gel_10_sec": "-", "gel_10_min": "-"}}}
+            "selected": True, "readings": readings(), "gel_10_sec": "8", "gel_10_min": "12"}}}
         refresh_spacer_lab(state)
         qc = state["lab_qc_params"]["Spacer"]
         qc.update(reviewed=True, review_signature=tools.lab_review_signature(qc, state["lab_grid_dfs"]["Spacer"]))
@@ -360,8 +360,10 @@ def test_all_active_fann_fits_use_authority_in_rpm_order_and_ignore_gels(catalog
         values = dict(reversed(list(values.items())))  # Input dict order is not RPM order.
         if fluid in (*materials_db.RHEOLOGY_LAB_FLUIDS, "Spacer", "Spacer Ahead", "Spacer Behind"):
             row = state["lab_qc_params"][fluid]["rheology"]["bhct_down"]
-            row.update(readings=values, gel_10_sec="-" if fluid == "Spacer" else {"not_consumed": True},
-                       gel_10_min="-" if fluid == "Spacer" else None)
+            # Spacer completion now requires measured Gel; its numeric values
+            # still never enter this seven-dial hydraulic fit.
+            row.update(readings=values, gel_10_sec="8.125" if fluid == "Spacer" else {"not_consumed": True},
+                       gel_10_min="12.75" if fluid == "Spacer" else None)
             if fluid == "Spacer":
                 state["lab_payload_Spacer"] = {"rheology": {"bhct_down": {
                     "pv_cp": -999., "ty_lbf_100ft2": -999., "iod": -999., "is_valid_bingham": False}}}

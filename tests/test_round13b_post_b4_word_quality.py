@@ -177,7 +177,7 @@ def test_ct_duration_is_one_decimal_minute_projection(valid_ct, volume, rate, di
     end = before['Displacement Fluid']['cumul_time_min']
     minutes = lambda value: sum(x * int(y) for x, y in zip((60, 1), format_to_hr_mm(value).split(':')))
     elapsed = minutes(end) - minutes(main_end)
-    assert displacement[3:7] == (f'{volume:.1f}', expected_rate, f'{elapsed // 60:02d}:{elapsed % 60:02d}',
+    assert displacement[3:7] == (f'{volume:.1f}*', expected_rate, f'{elapsed // 60:02d}:{elapsed % 60:02d}',
                                  format_to_hr_mm(end))
     assert s['fluid_data'] == before
     assert before['Displacement Fluid']['duration_min'] == volume / float(rate.split('-')[0])

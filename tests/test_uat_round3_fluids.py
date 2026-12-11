@@ -61,7 +61,9 @@ class Round3FluidsUAT(unittest.TestCase):
             with self.subTest(formulation=kind):
                 expected = {"type": kind, "volume_bbl": 25., "density_pcf": "85-87", "effective_density": 86.,
                             "water_bbl": 25., "nacl_lbs": salt, "wash_gal": wash,
-                            "nacl_multiplier": salt_ratio, "wash_multiplier": wash_ratio}
+                            "nacl_multiplier": salt_ratio, "wash_multiplier": wash_ratio,
+                            "water_base_bbl": 25., "water_total_bbl": 25., "dead_vol_bbl": 0.,
+                            "base_nacl_lbs": salt, "base_wash_gal": wash}
                 cfg = {"type": kind, "nacl_multiplier": 126., "wash_multiplier": 3.}
                 self.assertEqual(spacer.compute_preflush_payload(cfg, info), expected)
                 presentation_widget(app, 'selectbox', lab_widget_key(app, '_pf_type_select_'), 'Fluid Type', prefix=False).set_value(kind).run()
