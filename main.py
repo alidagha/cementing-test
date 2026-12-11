@@ -297,9 +297,18 @@ _app_header_slot.title("Cementing Design Program")
 # belongs to. Most useful when working through several wells back-to-back
 # in the same browser tab, where it's otherwise easy to lose track of
 # whether you're still looking at the well you think you are.
-_summary_well = str(st.session_state.get("well_name", "")).strip() or "Untitled Well"
-_summary_job = str(st.session_state.get("job_type", "")).strip() or "Job Type not set"
-_app_header_slot.caption(f"📍 **{_summary_well}** — {_summary_job}")
+def _header_caption_text(value, fallback):
+    text = str(value).strip() if value is not None else ""
+    text = text or fallback
+    for character in "\\`*_{}[]<>()!|#":
+        text = text.replace(character, "\\" + character)
+    return text.replace("\n", " ").replace("\r", " ")
+
+
+_summary_rig = _header_caption_text(st.session_state.get("rig_name"), "Rig not set")
+_summary_well = _header_caption_text(st.session_state.get("well_name"), "Untitled Well")
+_summary_job = _header_caption_text(st.session_state.get("job_type"), "Job Type not set")
+_app_header_slot.caption(f"📍 {_summary_rig} — **{_summary_well}** — {_summary_job}")
 
 _app_header_slot.markdown("---")
 

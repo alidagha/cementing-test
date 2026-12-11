@@ -686,6 +686,8 @@ def test_export_ui_exact_inverse_and_mutation_protection():
 
 def before_optional_simulation(source, filename, *, require_current=False):
     """Reverse only the complete approved feature; older inputs keep their path."""
+    from tests.hpna03c_compatibility import before_uat23_b2
+    source = before_uat23_b2(source, filename)
     source = before_export_ui(source, filename)
     if filename != 'phase_10_procedure.py':
         return source
