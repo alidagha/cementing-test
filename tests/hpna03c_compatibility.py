@@ -1488,6 +1488,7 @@ PR59_CHANGES = {'main.py': ('43f90f902d2698bd441221d51740617fcb4c447e14349467bb6
                         b'["dead_vol"], "Pre Flush Dead Volume") if "dead_vol" in config else 0.0\n')])}
 
 def before_pr59_recovery(source, filename, *, require_current=False):
+    source = before_pr59_final_recovery(source, filename)
     if filename not in PR59_CHANGES:
         return source
     pin, pairs = PR59_CHANGES[filename]
@@ -1529,3 +1530,20 @@ def uat23_word_presentation_reference(view, context, *, dates_formatted=False):
             assert Decimal(str(row['volume'])) == number
             row['volume'] = str(row['volume']) + '*'
     return result
+
+
+# PR59 third/final run: only malformed-type validation, fixed fa80638 authority.
+PR59_FINAL_PARENT = 'fa8063822efa27ce87d536a84589e46a14a8e1be'
+PR59_FINAL_PROJECT_STATE_SHA256 = '7f58133fb212ff14c5b8d236cc089406c2080eddd089e4b96b838d14a0db40ba'
+PR59_FINAL_TYPE_CHANGE = (b'    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))', b'    if not isinstance(config.get("type"), str):\n        raise ValueError("Pre Flush: review the fluid type in Phase VI.")\n    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))')
+
+def before_pr59_final_recovery(source, filename, *, require_current=False):
+    if filename != 'project_state.py':
+        return source
+    before, after = PR59_FINAL_TYPE_CHANGE
+    if not require_current and (sha256(source).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256 or after not in source):
+        return source
+    assert source.count(after) == 1, filename
+    original = source.replace(after, before, 1)
+    assert sha256(original).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256, filename
+    return original

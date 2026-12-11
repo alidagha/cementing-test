@@ -81,7 +81,7 @@ def assert_advisory_context(state):
     rows = sequence_table(doc).rows
     for source_row in ctx["fluids_train"]:
         row = next(r for r in rows if r.cells[0].text == source_row["name"])
-        assert row.cells[3].text == f'{source_row["volume"]:.1f}'
+        assert row.cells[3].text == f'{source_row["volume"]:.1f}' + ('*' if source_row['name'] == 'Displacement Fluid' else '')
     assert sources(state) == source
     assert not phase9.result_is_current(state)
     return ctx

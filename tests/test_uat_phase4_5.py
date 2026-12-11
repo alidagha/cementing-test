@@ -370,3 +370,24 @@ def test_pr59_historical_word_alignment_is_exact_and_nonmutating():
     for m in mutants:
         with pytest.raises((AssertionError, InvalidOperation, ValueError)):
             assert uat23_word_presentation_reference(m, context) == expected
+
+
+def test_pr59_final_type_inverse_preserves_fixed_parent_and_mutation_rejection():
+    import hashlib, subprocess
+    from pathlib import Path
+    from tests.hpna03c_compatibility import (PR59_FINAL_PARENT, PR59_FINAL_PROJECT_STATE_SHA256,
+        PR59_FINAL_TYPE_CHANGE, before_pr59_final_recovery)
+    name = 'project_state.py'
+    current = Path(name).read_bytes()
+    parent = subprocess.check_output(['git', 'show', PR59_FINAL_PARENT + ':' + name])
+    assert hashlib.sha256(parent).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256
+    assert before_pr59_final_recovery(current, name, require_current=True) == parent
+    assert before_pr59_final_recovery(parent, name) == parent
+    before, after = PR59_FINAL_TYPE_CHANGE
+    assert parent.count(before) == current.count(after) == 1
+    for mutant in (parent, current.replace(after, b'', 1), current + after,
+                   current.replace(after, b'', 1) + after,
+                   current.replace(b'isinstance(config.get("type"), str)', b'isinstance(config.get("type"), list)', 1),
+                   current + b'\n# unapproved\n'):
+        with pytest.raises(AssertionError):
+            before_pr59_final_recovery(mutant, name, require_current=True)

@@ -134,7 +134,8 @@ def test_inactive_malformed_cache_is_not_consumed(preflush_project):
 
 
 def test_phase_x_incomplete_config_remains_repairable_without_crash(preflush_project):
-    app = CASE.app(deepcopy(preflush_project))
+    # Reopen real project data, not the fixture's old live Phase VI widget zero.
+    app = CASE.app(audit.round_trip(preflush_project))
     del app.session_state["preflush_config"]
     app.session_state["preflush_calc"] = {"volume_bbl": "abc", "wash_gal": "abc"}
     stale_document(app.session_state)
@@ -146,7 +147,18 @@ def test_phase_x_incomplete_config_remains_repairable_without_crash(preflush_pro
     assert report.UNRESOLVED_INPUT_TOKEN.search(app.session_state["procedure_text"])
     CASE.phase(app, "phase6")
     CASE.healthy(app)
+    dead = app.number_input(key=audit.lab_widget_key(app, "_pf_dead_vol_"))
+    assert dead.value is None and not dead.disabled
+    assert any("Dead Volume" in issue for issue in ps.prepare_calculations(app.session_state.to_dict()))
+    assert not any(key in app.session_state for key in DOC_KEYS)
+    dead.set_value(0.0).run()
+    CASE.healthy(app)
+    assert app.session_state["preflush_config"]["dead_vol"] == 0.0
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
+    CASE.phase(app, "phase10")
+    CASE.healthy(app)
+    assert not next(b for b in app.button if b.label == "Build Word Document").disabled
+    assert not any(key in app.session_state for key in DOC_KEYS)
 
 
 @pytest.mark.parametrize("value", [10**400, "1e999", float("nan"), True])

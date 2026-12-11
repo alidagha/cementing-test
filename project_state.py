@@ -584,6 +584,8 @@ def preflush_payload(config, info):
     from engineering_tools import require_nonnegative_number
     if not isinstance(config, dict) or not isinstance(info, dict):
         raise ValueError("Pre Flush: review the Phase VI formulation and Phase IV fluid.")
+    if not isinstance(config.get("type"), str):
+        raise ValueError("Pre Flush: review the fluid type in Phase VI.")
     kind = {"Chemical Wash": "Water + Chemical Wash",
             "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))
     if kind not in {"Fresh Water Only", "Water + Chemical Wash", "Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"}:
