@@ -10797,3 +10797,164 @@ def test_uat23_b3_dead_water_cannot_change_r4a_pumped_physics(bug01_reviewed_rep
     bad['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['gel_10_min'] = '-'
     with pytest.raises(ValueError, match='Pre Flush:LAB_SOURCE_HOLD.*APP_RHEOLOGY_VALIDATION_FAILED'):
         a.run_app_prediction(bad, **options)
+
+
+# R4A Unified B1: explicit synthetic source-level cases, never live UI admission.
+R4A_UNIFIED_B1_CASES = (('CSG 30"',30.,28.,36.,False), ('CSG 24"',24.,22.,30.,True),
+                        ('CSG 20"',20.,18.,26.,False), ('CSG 18 5/8"',18.625,17.,24.,True))
+
+
+def r4a_unified_b1_source(base, case):
+    from project_state import lab_source_signature, mud_lab_source_signature, refresh_fluids
+    from engineering_tools import lab_review_signature
+    from cfw128_integration_abi import compose_nominal_tracking
+    from app_build_identity import current_app_build_identity
+    job, od, inner, hole, directional = case
+    state = b2_measured_source(base)  # copy genuine existing measured-style fixture
+    geometry = project(job, hardware(('Casing','0-50',str(od),inner),
+                                    ('Open Hole Size','0-50',str(hole),hole)), 50.)
+    for key in ('job_type','hardware_table','placement_config','well_geometry'):
+        state[key] = deepcopy(geometry[key])
+    state['well_geometry'] = ({'type':'Directional','survey':pd.DataFrame(
+        [[0.,10.,0.],[60.,10.,0.]],columns=['MD','Deviation','Azimuth'])}
+        if directional else {'type':'Vertical','td_m':60.})
+    state['mud_density'] = state['well_data']['mud_density'] = '118'
+    for name in ('Main','Displacement Fluid'):
+        state['fluids_config']['params'][name].update(volume=40.,density='118',pump_rate='10')
+    sha = current_app_build_identity()
+    composition = compose_nominal_tracking(state,expected_app_source_sha=sha)
+    state['fluids_config']['params']['Displacement Fluid']['pump_rate'] = composition.displacement.derived_displacement_bbl/4.
+    refresh_fluids(state)
+    # Rebind actual synthetic measured records to the changed source with existing authorities.
+    for name in ('Main','Displacement Fluid'):
+        qc = state['lab_qc_params'][name]
+        state['lab_source_signatures'][name] = (mud_lab_source_signature(state) if name=='Displacement Fluid'
+                                               else lab_source_signature(state,name))
+        qc['review_signature'] = lab_review_signature(qc,state.get('lab_grid_dfs',{}).get(name))
+    return state
+
+
+@pytest.mark.parametrize('case',R4A_UNIFIED_B1_CASES,ids=[v[0]for v in R4A_UNIFIED_B1_CASES])
+def test_r4a_unified_b1_source_and_completed_method(bug01_reviewed_report_base,case,tmp_path):
+    import json
+    import cfw128_er03_numeric_adapter as a
+    from app_build_identity import current_app_build_identity
+    from cfw128_preflight import preflight_project
+    from cfw128_r4a_integration import qualify_runtime
+    from cfw128_method_context import current_method_context
+    state = r4a_unified_b1_source(bug01_reviewed_report_base,case)
+    sha = current_app_build_identity()
+    before = pickle.dumps(state)
+    preflight = preflight_project(state,expected_app_source_sha=sha)
+    design = a.capture_design_inputs(state,expected_app_source_sha=sha)
+    (tmp_path/'admission.json').write_text(json.dumps({'job':case[0],'preflight':str(preflight),
+        'design_issues':design.issues,'geometry':state['hardware_table'].to_dict(orient='records')},indent=2,default=str))
+    assert design.issues == (), design.issues
+    assert preflight.inputs_complete, preflight.issues
+    assert a._REFERENCE_METHOD.get() is False and current_method_context() is None
+    qualify_runtime()
+    signature,boundary,engine = a.prepare_app_prediction(state,expected_app_source_sha=sha,
+                                                       session_scope='SYNTHETIC_TEST_ONLY:unified-b1:'+case[0])
+    assert signature and boundary.bhsp_target_psi > 0
+    assert pickle.dumps(state) == before
+
+    from cfw128_integration_abi import compose_nominal_tracking
+    from cfw128_c2e8_post_pull_review import (PostPullConditions, assess_native_end_state, validate_native_end_state)
+    job,od,inner,hole,directional = case
+    composition=compose_nominal_tracking(state,expected_app_source_sha=sha)
+    # Independent declared-diameter cylindrical volumes in App's approved units.
+    pipe_per_m=math.pi/4*inner**2/144/0.3048/BBL_TO_CUFT
+    ann_per_m=math.pi/4*(hole**2-od**2)/144/0.3048/BBL_TO_CUFT
+    assert composition.captured_geometry.job == job
+    assert chart.FLOAT_COLLAR_OFFSET_M == 12.2 and chart.LANDING_COLLAR_OFFSET_M == 24.4
+    assert len(composition.geometry.injection)==len(composition.geometry.pumping_return)==1
+    assert sum(v.nominal_volume_bbl for v in composition.geometry.pumping_return)==ann_per_m*50.
+    assert composition.displacement.end_md == 25.
+    assert composition.displacement.derived_displacement_bbl == pipe_per_m*25.
+    assert composition.geometry.pumping_return[0].nominal_capacity_bbl_per_m == ann_per_m
+    scope='SYNTHETIC_TEST_ONLY:unified-b1:'+job
+    receipt=a.run_app_prediction(state,expected_app_source_sha=sha,session_scope=scope)
+    a.validate_app_prediction(state,receipt,expected_app_source_sha=sha,session_scope=scope)
+    with pytest.raises(ValueError):
+        a.validate_app_prediction(state,receipt,expected_app_source_sha=sha,session_scope=scope+':foreign')
+    (tmp_path/'receipt.json').write_text(json.dumps(a._primitive(receipt)))
+    assert receipt.method[:2]==('R4A_COMPILED_ONLY_V1','R4A_COMPILED')
+    assert receipt.pressure_station_md==50.
+    expected_tvd=50.*math.cos(math.radians(10.)) if directional else 50.
+    assert boundary.bhsp_target_psi==pytest.approx(expected_tvd*118.*.02278,abs=1e-12,rel=0)
+    assert boundary.back_pressure_psi==0.
+    assert [row[0] for row in receipt.stages]==['Main','Displacement Fluid']
+    assert receipt.app_nominal_injection_capacity_bbl==pipe_per_m*50.
+    for series in (receipt.time_min,receipt.pump_kpsi,receipt.whp_kpsi,receipt.q_in_bpm,receipt.q_out_bpm):
+        assert len(series)==len(receipt.time_min)>1 and all(math.isfinite(v)for v in series)
+    assert all(x<=y for x,y in zip(receipt.time_min,receipt.time_min[1:]))
+    assert receipt.native_observation.qout_semantics=='ANNULAR_MOUTH_PLUS_PIPE_HEAD'
+    conditions=PostPullConditions(True,True,False)
+    end=assess_native_end_state(state,receipt,expected_app_source_sha=sha,conditions=conditions,session_scope=scope)
+    validate_native_end_state(state,receipt,end,expected_app_source_sha=sha,conditions=conditions,session_scope=scope)
+    assert end.float_design_md==25.6
+    assert end.holds and receipt.qualification=='NOT_GRANTED'
+    assert all(getattr(receipt,k)is False for k in ('enabled','ready_to_run','hb_admissible','hydraulic_admissible','chart_admissible','scientifically_qualified'))
+    assert current_method_context() is None and not a._REFERENCE_METHOD.get()
+    assert pickle.dumps(state)==before
+    (tmp_path/'completed.json').write_text(json.dumps({'job':job,'method':receipt.method,'identity':receipt.projection_identity,
+        'pressure_station_md':receipt.pressure_station_md,'bhsp':boundary.bhsp_target_psi,
+        'pipe_bbl':pipe_per_m*50.,'annulus_bbl':ann_per_m*50.,'events':receipt.events,
+        'assessment':str(end),'holds':receipt.holds},indent=2,default=str))
+
+    from fractions import Fraction as F
+    initial,intervals,eod,tail=receipt.native_observation.payload[1:]
+    def total(tokens,name):return sum((F(v)for n,v in tokens if n==name),F())
+    assert end.pump_end_min==eod[0]==dict(receipt.events)['t_eod']
+    for name,value,ratio,reported in end.fluid_residuals:
+        start=sum((total(col,name)for col in initial[1:3]),F())
+        pumped=sum((total(row[5],name)for row in intervals if row[1]<=eod[0]),F())
+        returned=sum((total(tokens,name)for row in intervals if row[1]<=eod[0]for port,tokens in row[6]),F())
+        residual=start+pumped-returned-total(eod[1],name)-total(eod[2],name)
+        assert F(*ratio)==residual and value==float(residual)
+        if residual or reported:assert 'HOLD_NATIVE_EOD_SIGNED_FLUID_RESIDUAL' in end.case_holds
+    expected_rates=[]
+    for index,row in enumerate(intervals):
+        if row[1]>eod[0]:continue
+        incoming=sum((F(v)for n,v in row[5]),F())-F(receipt.q_in_bpm[index])*F(row[2])
+        outgoing=sum((F(v)for port,tokens in row[6]for n,v in tokens),F())-F(receipt.q_out_bpm[index])*F(row[2])
+        if incoming or outgoing:expected_rates.append((index,row[1],(incoming.numerator,incoming.denominator),(outgoing.numerator,outgoing.denominator)))
+    assert end.rate_residuals==tuple(expected_rates)
+    if expected_rates:assert 'HOLD_EXECUTED_RATE_TOKEN_RESIDUAL' in end.case_holds
+    assert end.final_field_toc=='NOT_GRANTED'
+
+
+def test_r4a_unified_b1_cheap_source_negatives(bug01_reviewed_report_base,tmp_path):
+    import json
+    import cfw128_er03_numeric_adapter as a
+    from app_build_identity import current_app_build_identity
+    from cfw128_integration_abi import compose_nominal_tracking
+    from cfw128_method_context import current_method_context
+    sha=current_app_build_identity()
+    base=r4a_unified_b1_source(bug01_reviewed_report_base,R4A_UNIFIED_B1_CASES[0])
+    reasons={}
+    for fault in ('missing_gel','invalid_rpm','annular_clearance','shoe24','shoe25'):
+        state=deepcopy(base)
+        if fault=='missing_gel':state['lab_qc_params']['Main']['rheology']['bhct_down']['gel_10_min']=''
+        elif fault=='invalid_rpm':state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['readings']['300']='nan'
+        elif fault=='annular_clearance':state['hardware_table'].loc[state['hardware_table']['Description']=='Open Hole Size','ID (in)']=30.
+        else:
+            shoe=24. if fault=='shoe24' else 25.
+            state['hardware_table']['MD (m)']='0-'+str(shoe)
+            state['placement_config']['target_row']=next(iter(hardware_choices(state['hardware_table'],target_descriptions(state['job_type']))))
+        with pytest.raises(ValueError) as error:
+            a.prepare_app_prediction(state,expected_app_source_sha=sha,session_scope='SYNTHETIC_TEST_ONLY:unified-negative')
+        reasons[fault]=str(error.value)
+        assert current_method_context() is None
+    state=deepcopy(base);state['hardware_table']['MD (m)']='0-26'
+    state['placement_config']['target_row']=next(iter(hardware_choices(state['hardware_table'],target_descriptions(state['job_type']))))
+    assert compose_nominal_tracking(state,expected_app_source_sha=sha).displacement.end_md==1.
+
+    (tmp_path/"negative-reasons.json").write_text(json.dumps(reasons,indent=2))
+
+    assert reasons=={
+        'missing_gel': "CFW128 Design/Prediction input HOLD: (('Main:LAB_SOURCE_HOLD', 'REVIEW_SIGNATURE_MISMATCH'),)",
+        'invalid_rpm': "CFW128 Design/Prediction input HOLD: (('Displacement Fluid:LAB_SOURCE_HOLD', 'DIAL_NONFINITE'),)",
+        'annular_clearance': 'SOURCE_NOT_READY: APP_GEOMETRY_INVALID',
+        'shoe24': 'SOURCE_NOT_READY: APP_GEOMETRY_INVALID',
+        'shoe25': 'Active Shoe must exceed 25 m; measured Top must be valid.'}
