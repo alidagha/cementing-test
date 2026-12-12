@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
 import centralizer_adapter as adapter
 import centralizer_optimizer_engine as engine
 import cement_chart_model as model
@@ -26,7 +27,7 @@ def catalog():
     return adapter.load_official_catalog()
 
 
-def project(catalog, kind="casing", physics="dynamic", mode="direct"):
+def project(catalog, kind="casing", physics="static", mode="direct"):
     inside, annulus = capacities(fluid_state(kind))
     state = dynamic_state(kind, **{"Displacement Fluid": inside, "Diesel": annulus / 4.})
     state["mud_type"] = "OBM"
@@ -118,9 +119,10 @@ def test_dynamic_signature_fingerprints_consumed_diesel(catalog, monkeypatch):
     state = project(catalog)
     snapshot = isolated_snapshot(state)
     monkeypatch.setattr(adapter, "build_fluid_snapshot", lambda *args, **kwargs: deepcopy(snapshot))
-    before = phase9.source_signature(state, catalog)
+    assert_operational_dynamic_rejected(state, catalog)
+    before = standalone_dynamic(state, catalog, prepare=True)
     state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"] += 1.
-    assert phase9.source_signature(state, catalog) != before
+    assert standalone_dynamic(state, catalog, prepare=True) != before
 
 
 def test_auxiliary_family_and_version_remain_protected():
@@ -226,12 +228,16 @@ def test_real_diesel_execute_is_finite_current_and_uses_frozen_engine(catalog, k
     engine.validate_well_data(payload)
     expected = (engine.compute_standoff_profile(payload) if mode == "direct"
                 else engine.optimize_placement(payload))
-    result = phase9.execute(state, catalog)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        result = standalone_dynamic(state, catalog)
+    else:
+        result = phase9.execute(state, catalog)
     assert result["profile"] == expected and result["mode"] == mode
     assert all(math.isfinite(value) for value in result["profile"]["tension_force"])
-    assert phase9.result_is_current(state, catalog)
+    assert phase9.result_is_current(state, catalog) == (physics == "static")
     for key in ("_centralizer_result", "_centralizer_signature"):
-        state.pop(key)
+        state.pop(key, None)
     assert project_state.fingerprint(state) == before
 
 
@@ -239,7 +245,8 @@ def test_real_diesel_execute_is_finite_current_and_uses_frozen_engine(catalog, k
     "numeric_selection", "incomplete", "extra_rpm", "nonfinite", "negative", "bad_fit"])
 def test_invalid_diesel_blocks_before_solver_and_retires_result_without_fallback(catalog, monkeypatch, defect):
     state = project(catalog)
-    assert phase9.execute(state, catalog) is not None
+    assert_operational_dynamic_rejected(state, catalog)
+    assert standalone_dynamic(state, catalog)["diagnostics"]["rheology"]["Diesel"]
     qc = state["lab_qc_params"]["Diesel"]
     row = qc["rheology"]["bhct_down"]
     # Every alternate source is valid and deliberately different. None is a fallback.
@@ -262,11 +269,11 @@ def test_invalid_diesel_blocks_before_solver_and_retires_result_without_fallback
     monkeypatch.setattr(adapter, "solve_static", forbidden)
     assert not phase9.result_is_current(state, catalog)
     with pytest.raises(ValueError, match="MissingRheology") as error:
-        phase9.execute(state, catalog)
+        standalone_dynamic(state, catalog)
     assert "Phase VII BHCT — Ramp-Down" in str(error.value)
     assert "Phase IX" not in str(error.value) and "switch to Static" not in str(error.value)
     assert "_centralizer_result" not in state and "_centralizer_signature" not in state
-    assert state["_centralizer_error"] == str(error.value)
+    assert "_centralizer_error" not in state
 
 
 @pytest.mark.parametrize("volumes", [(1., 1.), (1e6, 1.)])
@@ -284,8 +291,11 @@ def test_diesel_inside_only_or_fully_returned_still_requires_phase7(catalog, vol
 @pytest.mark.parametrize("field", ["selected", "readings", "volume", "density"])
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_currentness_tracks_only_consumed_active_diesel_authority(catalog, physics, field):
-    state = project(catalog, physics=physics)
+    state = project(catalog)
     assert phase9.execute(state, catalog) is not None
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        before = standalone_dynamic(state, catalog, prepare=True)
     signature = phase9.source_signature(state, catalog)
     if field == "selected":
         state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"][field] = False
@@ -293,7 +303,13 @@ def test_currentness_tracks_only_consumed_active_diesel_authority(catalog, physi
         state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"][field]["300"] += 1.
     else:
         state["fluids_config"]["params"]["Diesel"][field] = 53. if field == "density" else 40.
-    consumed = physics == "dynamic" or field in ("volume", "density")
+    if physics == "dynamic":
+        if field == "selected":
+            with pytest.raises(ValueError, match="MissingRheology.*Diesel"):
+                standalone_dynamic(state, catalog, prepare=True)
+        else:
+            assert standalone_dynamic(state, catalog, prepare=True) != before
+    consumed = field in ("volume", "density")
     assert (phase9.source_signature(state, catalog) != signature) == consumed
     assert phase9.result_is_current(state, catalog) == (not consumed)
 
@@ -302,6 +318,7 @@ def test_currentness_tracks_only_consumed_active_diesel_authority(catalog, physi
 def test_unconsumed_diesel_datasets_and_auxiliary_drafts_do_not_stale_or_change_execution(catalog, unused):
     state = project(catalog)
     result = phase9.execute(state, catalog)
+    dynamic = standalone_dynamic(state, catalog, prepare=True)
     signature = phase9.source_signature(state, catalog)
     rheo = state["lab_qc_params"]["Diesel"]["rheology"]
     if unused in ("surface_down", "bhct_up"):
@@ -312,6 +329,7 @@ def test_unconsumed_diesel_datasets_and_auxiliary_drafts_do_not_stale_or_change_
         state["centralizer_config"]["aux_rheology"]["Spacer"] = {"300": 1.}
     else:
         rheo["bhct_down"].update(pv_cp=-999., ty_lbf_100ft2=-999., is_valid_bingham=False)
+    assert standalone_dynamic(state, catalog, prepare=True) == dynamic
     assert phase9.source_signature(state, catalog) == signature
     assert phase9.result_is_current(state, catalog)
     assert phase9.execute(state, catalog) == result
@@ -319,10 +337,13 @@ def test_unconsumed_diesel_datasets_and_auxiliary_drafts_do_not_stale_or_change_
 
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_inactive_diesel_drafts_do_not_affect_snapshot_signature_or_execution(catalog, physics):
-    state = project(catalog, physics=physics)
+    state = project(catalog)
     state["fluids_config"]["active"].remove("Diesel")
     snapshot = adapter.build_fluid_snapshot(state)
     result = phase9.execute(state, catalog)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        dynamic = standalone_dynamic(state, catalog)
     signature = phase9.source_signature(state, catalog)
     state["fluids_config"]["params"]["Diesel"] = {"density": "bad draft", "volume": float("nan")}
     state["lab_qc_params"]["Diesel"] = None
@@ -330,12 +351,17 @@ def test_inactive_diesel_drafts_do_not_affect_snapshot_signature_or_execution(ca
     assert phase9.source_signature(state, catalog) == signature
     assert phase9.result_is_current(state, catalog)
     assert phase9.execute(state, catalog) == result
+    if physics == "dynamic":
+        assert standalone_dynamic(state, catalog) == dynamic
 
 
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_obm_wbm_lifecycle_preserves_drafts_retires_currentness_and_never_reactivates(catalog, physics):
-    state = project(catalog, physics=physics)
+    state = project(catalog)
     assert phase9.execute(state, catalog) is not None
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        assert "Diesel" in standalone_dynamic(state, catalog)["diagnostics"]["rheology"]
     params = deepcopy(state["fluids_config"]["params"]["Diesel"])
     lab = deepcopy(state["lab_qc_params"]["Diesel"])
     state["mud_type"] = "WBM"
@@ -352,7 +378,9 @@ def test_obm_wbm_lifecycle_preserves_drafts_retires_currentness_and_never_reacti
     assert state["lab_qc_params"]["Diesel"] == lab
     assert phase9.source_signature(state, catalog) == signature
     result = phase9.execute(state, catalog)
-    assert "Diesel" not in result.get("diagnostics", {}).get("rheology", {})
+    assert "diagnostics" not in result
+    if physics == "dynamic":
+        assert "Diesel" not in standalone_dynamic(state, catalog)["diagnostics"]["rheology"]
     assert phase9.result_is_current(state, catalog)
 
 
@@ -403,24 +431,13 @@ def test_diesel_does_not_create_phase9_auxiliary_controls(catalog):
     from test_uat_round9f_phase9 import ui_app
     app = ui_app(project(catalog))
     assert not app.exception
-    assert any(item.value.startswith("Mud PV/YP: Phase II & III.") and
-               "Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT" in item.value for item in app.markdown)
-    assert any(item.value == "Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report."
-               for item in app.markdown)
-    assert not any(item.value.startswith(("Mud PV/YP: Phase II & III.", "Selected Spacer Ahead/Behind RPM and Gel"))
-                   for item in app.caption)
-    assert not any((widget.key or "").startswith("_centralizer_aux_") for widget in app.number_input)
-    assert "Diesel" not in app.session_state["centralizer_config"]["aux_rheology"]
-    disclosure = [x for x in app.expander if x.label == 'Calculation sources']
-    assert len(disclosure) == 1 and not disclosure[0].proto.expanded
-    details = [m.value for m in disclosure[0].get('markdown')]
-    expected = ['Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.',
-                'Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.']
-    assert details == expected
-    compact = 'Dynamic inputs: Mud PV/YP — Phase II & III; Displacement pump rate — Phase IV; rheology and applicable Gel — Phase VII.'
-    assert compact not in details and [m.value for m in app.markdown].count(compact) == 1
-    assert all([m.value for m in app.markdown].count(value) == 1 for value in expected)
-    assert not disclosure[0].get('button') and not disclosure[0].get('radio')
+    assert not any(r.label == 'Physics' for r in app.radio)
+    assert not any(m.value.startswith(('Dynamic inputs:', 'Mud PV/YP:')) for m in app.markdown)
+    assert not any((widget.key or '').startswith('_centralizer_aux_') for widget in app.number_input)
+    assert 'Diesel' not in app.session_state['centralizer_config']['aux_rheology']
+    assert not any(x.label == 'Calculation sources' for x in app.expander)
+    app.radio(key='_app_mode_key').set_value('phase7').run()
+    assert 'Diesel' in [tab.label for tab in app.tabs]
     assert '_centralizer_result' not in app.session_state
 
 

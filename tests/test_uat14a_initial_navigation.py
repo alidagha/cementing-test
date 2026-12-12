@@ -192,7 +192,7 @@ def test_neutral_caption_does_not_authorize_word_or_change_engineering_status():
 
 @pytest.mark.parametrize("phase,widget,value", [
     ("phase2_3", "_w_geometry_type", "Vertical"),
-    ("phase9", "_centralizer_physics", "dynamic"),
+    ("phase9", "_centralizer_placement", "direct"),
 ])
 def test_first_real_phase_input_refreshes_caption_without_changing_status_level(phase, widget, value):
     # Phase IX has controls only on an applicable job; the fresh default is N/A.

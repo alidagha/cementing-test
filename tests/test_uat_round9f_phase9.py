@@ -11,6 +11,8 @@ import pytest
 from streamlit.testing.v1 import AppTest
 from streamlit.runtime.state.session_state import SessionState
 
+from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
+
 import centralizer_adapter as adapter
 import engineering_tools as tools
 import materials_db
@@ -92,7 +94,9 @@ def test_custom_saved_records_are_validated(field, value):
 @pytest.mark.parametrize("kind", ["casing", "liner", "tieback"])
 @pytest.mark.parametrize("use_custom", [False, True])
 def test_all_routes_execute_once_and_report_current(catalog, physics, mode, kind, use_custom):
-    state = configured(catalog, kind, physics, mode, use_custom)
+    state = configured(catalog, kind, "static", mode, use_custom)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     before = pickle.dumps({k:v for k,v in state.items() if is_project_key(k)})
     result = phase9().execute(state, catalog)
     assert result is state["_centralizer_result"] and result["zones"]
@@ -174,9 +178,9 @@ def test_phase9_navigation_and_help_no_automatic_solver(catalog):
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Implicit execution")):
         app.radio(key="_app_mode_key").set_value("phase9").run()
         assert not app.exception
-        assert app.radio(key="_centralizer_physics").proto.help
-        assert "hydrostatic" in app.radio(key="_centralizer_physics").proto.help
-        assert "API RP 13D" in app.radio(key="_centralizer_physics").proto.help
+        assert not any(r.label == "Physics" for r in app.radio)
+        assert not any(e.label == "Calculation sources" for e in app.expander)
+        assert app.radio(key="_centralizer_placement").options == ["Direct Check", "Optimize"]
 
 
 def test_phase9_required_readiness_deep_link_and_current_word_retention():
@@ -382,7 +386,9 @@ def test_uat22_phase9_can_draft_and_select_products_before_chart_or_fluids(catal
 @pytest.mark.parametrize("physics", ["static","dynamic"])
 @pytest.mark.parametrize("edit", ["volume","density","survey","hardware","zone","mode","selected_custom"])
 def test_consumed_source_edits_stale_without_execution(catalog, physics, edit):
-    state = configured(catalog, physics=physics, use_custom=True)
+    state = configured(catalog, use_custom=True)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     phase9().execute(state, catalog)
     if edit == "volume": state["fluids_config"]["params"]["Tail"]["volume"] += 1.
     elif edit == "density": state["mud_density"] = "85"
@@ -423,34 +429,41 @@ def test_dynamic_consumed_sources_stale(catalog, edit):
         state["fluids_config"]["params"]["Spacer Ahead"] = dict(state["fluids_config"]["params"]["Spacer"])
         state["lab_qc_params"]["Spacer Ahead"] = {"rheology": {"bhct_down": {
             "selected": True, "readings": auxiliary()["Spacer Ahead"], "gel_10_sec": "", "gel_10_min": ""}}}
-    phase9().execute(state, catalog)
+    assert_operational_dynamic_rejected(state, catalog)
+    before = standalone_dynamic(state, catalog, prepare=True)
     if edit == "pv": state["plastic_viscosity"] = "20"
     elif edit == "yp": state["yield_point"] = "11"
     elif edit == "q": state["fluids_config"]["params"]["Displacement Fluid"]["pump_rate"] = "5"
     elif edit == "lab": state["lab_qc_params"]["Tail"]["rheology"]["bhct_down"]["readings"]["300"] += 1.
     elif edit == "aux": state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] += 1.
     elif edit == "inside_only": state["fluids_config"]["params"]["Displacement Fluid"]["volume"] = 1.
-    else: state["fluids_config"]["active"].append("Spacer Behind")
-    assert not phase9().result_is_current(state, catalog)
+    else:
+        state["fluids_config"]["active"].append("Spacer Behind")
+        with pytest.raises(ValueError, match="MissingRheology.*Spacer Behind"):
+            standalone_dynamic(state, catalog, prepare=True)
+        return
+    assert standalone_dynamic(state, catalog, prepare=True) != before
 
 
 def test_dynamic_unconsumed_caches_gels_and_inactive_readings_do_not_stale(catalog):
     state = configured(catalog, physics="dynamic")
-    phase9().execute(state, catalog)
+    assert_operational_dynamic_rejected(state, catalog)
+    before = standalone_dynamic(state, catalog, prepare=True)
     state.update(effective_pv=123., effective_yp=123., procedure_text="irrelevant")
     state["fluids_config"]["params"]["Displacement Fluid"].update(min_rate=123., density="999")
     state["lab_qc_params"]["Tail"]["rheology"]["bhct_down"]["gel_10_sec"] = "99"
     state["centralizer_config"]["aux_rheology"]["Pre Flush"]["300"] = 99.
-    assert phase9().result_is_current(state, catalog)
+    assert standalone_dynamic(state, catalog, prepare=True) == before
 
 
 @pytest.mark.parametrize("physics", ["static","dynamic"])
 @pytest.mark.parametrize("mode", ["direct","optimize"])
 def test_low_target_result_is_success_not_export_requirement(catalog, physics, mode):
-    state = configured(catalog, physics=physics, mode=mode)
-    function = "solve_static" if physics == "static" else "solve_dynamic"
+    state = configured(catalog, mode=mode)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     result = {"zones":[{"meets_target":False}], "profile":{}}
-    with patch.object(adapter, function, return_value=result) as call:
+    with patch.object(adapter, "solve_static", return_value=result) as call:
         assert phase9().execute(state,catalog) is result
         assert call.call_count == 1 and call.call_args.kwargs["mode"] == mode
     assert tools.compute_phase_status(state)["phase9"]["level"] == "ok"
@@ -623,7 +636,7 @@ def test_auxiliary_widgets_are_single_phase7_inputs_in_both_modes_and_persist(ca
                                          for name in state["fluids_config"]["active"]]
     state["fluids_config"]["params"]["Spacer Ahead"] = dict(state["fluids_config"]["params"]["Spacer"])
     app = ui_app(state)
-    app.radio(key="_centralizer_physics").set_value("dynamic").run()
+    assert not any(r.label == "Physics" for r in app.radio)
     readings = [widget for widget in app.number_input if (widget.key or "").startswith("_centralizer_aux_")]
     assert not readings
     app.radio(key="_app_mode_key").set_value("phase7").run()
@@ -633,7 +646,7 @@ def test_auxiliary_widgets_are_single_phase7_inputs_in_both_modes_and_persist(ca
     assert not app.exception
     assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     app.radio(key="_app_mode_key").set_value("phase9").run()
-    app.radio(key="_centralizer_physics").set_value("static").run()
+    assert not any(r.label == "Physics" for r in app.radio)
     assert not any((widget.key or "").startswith("_centralizer_aux_") for widget in app.number_input)
     assert app.session_state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     assert app.session_state["centralizer_config"]["aux_rheology"]["Spacer Ahead"]["300"] == 168.
@@ -719,7 +732,10 @@ def test_saved_spring_custom_product_executes_through_frozen_engine(catalog,phys
     state = configured(catalog,physics=physics,mode=mode,use_custom=True)
     state["centralizer_config"]["custom_products"][0].update(kind="spring",bows=6,
         min_od_in=10.,max_od_in=12.25,restoring_force_lbf=1000.,starting_force_lbf=100.,running_force_lbf=50.)
-    assert phase9().execute(state,catalog)["zones"][0]["product_kind"] == "spring"
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+    result = standalone_dynamic(state, catalog) if physics == "dynamic" else phase9().execute(state, catalog)
+    assert result["zones"][0]["product_kind"] == "spring"
 
 
 def test_retired_zone_callback_cannot_overwrite_a_surviving_zone(catalog):
@@ -767,7 +783,7 @@ def test_execute_button_runs_solver_once_and_rerun_never_reexecutes(catalog):
 
 @pytest.mark.parametrize("field,value",[("top_md",-1.),("bottom_md",-1.),("target_standoff_pct",101.),("aux",-1.)])
 def test_restored_finite_out_of_widget_bounds_draft_remains_editable(catalog,field,value):
-    state = configured(catalog,physics="dynamic" if field=="aux" else "static")
+    state = configured(catalog)
     state["hardware_table"] = state["hardware_table"].assign(**{"Collapse (psi)":None,"Burst (psi)":None})
     if field=="aux":
         state["fluids_config"]["active"].append("Spacer Ahead")
@@ -800,16 +816,22 @@ def test_uat22b_direct_without_target_uses_real_solver_and_never_compares(catalo
 
     state = configured(catalog, physics=physics, mode='direct')
     config = state['centralizer_config']
-    with_target = phase9().execute(state, catalog)
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state, catalog)
+    solve = standalone_dynamic if physics == 'dynamic' else phase9().execute
+    with_target = solve(state, catalog)
     config['zones'][0]['target_standoff_pct'] = None
     assert not phase9().result_is_current(state, catalog)
-    result = phase9().execute(state, catalog)
+    result = solve(state, catalog)
     row = result['zones'][0]
     assert row['target'] is None and row['meets_target'] is None
     assert row['min_stdf'] == with_target['zones'][0]['min_stdf']
     for name in ('centralizer_md', 'tension_force', 'normal_force', 'stdf_at', 'between_stdf'):
         assert result['profile'][name] == with_target['profile'][name]
-    assert report.prepare_report(state)['warning'] is False
+    if physics == 'static':
+        assert report.prepare_report(state)['warning'] is False
+    else:
+        assert report.prepare_report(state)['current'] is False
 
 
 def test_uat22b_auto_open_hole_seed_permits_sparser_design(catalog):
@@ -845,7 +867,10 @@ def test_uat22b_placed_mds_counts_spacing_and_minimum_are_engine_results(catalog
         if mode == 'direct':
             zone['target_standoff_pct'] = None
     before = pickle.dumps(config)
-    result = phase9().execute(state, catalog)
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state, catalog)
+    solve = standalone_dynamic if physics == 'dynamic' else phase9().execute
+    result = solve(state, catalog)
     profile = result['profile']
     rows = result['zones']
     joint = adapter.to_engine_geometry(state)['casing']['joint_length']
@@ -868,8 +893,10 @@ def test_uat22b_placed_mds_counts_spacing_and_minimum_are_engine_results(catalog
 
 @pytest.mark.parametrize('physics', ['static', 'dynamic'])
 def test_uat22b_auto_draft_needs_user_target_and_failed_execute_is_stale(catalog, physics):
-    state = configured(catalog, physics=physics, mode='optimize')
+    state = configured(catalog, mode='optimize')
     funcs = adapter.centralizer_engine
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     phase9().execute(state, catalog)
     config = state['centralizer_config']
     product = config['zones'][0]['product_nr']
@@ -937,7 +964,7 @@ def test_uat22b_short_unassessed_zone_does_not_report_engine_sentinel(catalog):
 @pytest.mark.parametrize('physics', ['static', 'dynamic'])
 @pytest.mark.parametrize('mode', ['direct', 'optimize'])
 def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, physics, mode):
-    state = configured(catalog, kind, physics, mode, use_custom=physics == 'dynamic')
+    state = configured(catalog, kind, "static", mode, use_custom=physics == 'dynamic')
     zones = state['centralizer_config']['zones']
     zone = zones[0]
     zones[:] = [{**zone, 'top_md': top, 'bottom_md': bottom}
@@ -945,6 +972,8 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
     if mode == 'direct':
         for zone in zones:
             zone['target_standoff_pct'] = None
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     app = ui_app(state)
     assert not any(item.label == 'Installation MD' for item in app.expander)
     app.button(key='_centralizer_execute').click().run()

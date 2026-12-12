@@ -226,7 +226,11 @@ def test_real_centralizer_changes_are_significant_after_default_only_mount(contr
     CASE.phase(app, 'phase9')
     assert not dirty(app)
     if control == 'physics':
-        app.radio(key='_centralizer_physics').set_value('dynamic').run()
+        from centralizer_fixtures import assert_operational_dynamic_rejected
+        assert not any(r.label == 'Physics' for r in app.radio)
+        assert_operational_dynamic_rejected(app.session_state.to_dict())
+        assert not dirty(app)
+        return
     elif control == 'placement':
         app.radio(key='_centralizer_placement').set_value('direct').run()
     elif control == 'zone':

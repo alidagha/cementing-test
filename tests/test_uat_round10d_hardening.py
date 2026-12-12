@@ -90,12 +90,16 @@ def test_valid_source_edits_retire_download_without_implicit_simulation(built_st
         with patch.object(phase7.st, "session_state", state):
             phase7._commit_rheology("Main", "bhct_down", "readings", key, rpm=300)
     else:
-        # A legacy Phase IX edit cannot replace the measured Phase VII source.
+        # A legacy auxiliary value in a valid saved Static config has no Lab authority.
+        import json
+        from project_io import decode_project
         assert phase9.result_is_current(state)
         canonical = deepcopy(state["lab_qc_params"]["Spacer Behind"])
-        state["_edit"] = 169.
-        with patch.object(phase9.st, "session_state", state):
-            phase9._commit("aux", "_edit", fluid="Spacer Behind", rpm=300)
+        config = deepcopy(state["centralizer_config"])
+        config["aux_rheology"].setdefault("Spacer Behind", {})["300"] = 169.
+        source = json.dumps({"job_type": state["job_type"], "centralizer_config": config}).encode()
+        decoded = decode_project(source, audit.namespace["deserialize_item"])
+        state["centralizer_config"] = decoded["centralizer_config"]
         assert state["centralizer_config"]["aux_rheology"]["Spacer Behind"]["300"] == 169.
         assert state["lab_qc_params"]["Spacer Behind"] == canonical
         assert pumping.source_signature(state) == old

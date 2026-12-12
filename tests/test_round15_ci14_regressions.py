@@ -131,7 +131,7 @@ def test_scalar_tieback_reference_has_verified_sources_repeatable_json_and_real_
     pd.testing.assert_frame_equal(restored["hardware_table"], table, check_dtype=False)
     assert ps.prepare_calculations(restored) == []
     assert not phase9.result_is_current(restored)
-    execute_centralizer(restored, physics="dynamic")
+    execute_centralizer(restored)
     restored_specs = sync(restored)
     for key in specs:
         assert restored_specs[key]["signature"] == specs[key]["signature"]
@@ -166,9 +166,11 @@ def test_original_two_id_tieback_stays_truthful_and_cannot_reuse_scalar_result(p
     import project_state as ps
     import phase_10_procedure as report
     import engineering_tools as tools
-    from centralizer_fixtures import execute_centralizer
+    from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer
     state = projects('TIE BACK LNR 7"', active=False)
-    execute_centralizer(state, physics=physics)
+    execute_centralizer(state)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state)
     assert phase9.result_is_current(state)
     # Restore the exact original receiving liner, with explicit surface Top
     # retained only to remove the old source's independent Top ambiguity.

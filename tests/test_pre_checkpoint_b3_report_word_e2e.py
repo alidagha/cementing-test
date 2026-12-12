@@ -437,7 +437,7 @@ def rebuild(app):
     CASE.phase(app, "phase10")  # Run the real rebuild against Streamlit's proxy.
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
     if not phase9.result_is_current(app.session_state):
-        execute_centralizer(app.session_state, physics="dynamic")
+        execute_centralizer(app.session_state)
     return build(app)
 
 
@@ -567,6 +567,7 @@ def test_source_edit_navigation_gate_and_new_actual_docx(projects, change):
     old_signature = app.session_state["_compiled_doc_signature"]
     old_bytes = app.session_state["_compiled_doc_bytes"]
     state = app.session_state
+    old_pumping_source = pumping.source_signature(state) if change == "Diesel rheology" else None
     if change == "hardware":
         state["hardware_table"].loc[state["hardware_table"]["Description"] == "Casing", "ID (in)"] = 8.4
     elif change in ("volume", "rate", "density"):
@@ -583,12 +584,13 @@ def test_source_edit_navigation_gate_and_new_actual_docx(projects, change):
     CASE.phase(app, "phase1")
     CASE.phase(app, "phase10")
     no_document(state)
-    if change in ("hardware", "volume", "density", "Diesel rheology"):
-        assert not phase9.result_is_current(state)
+    stale_centralizer = change in ("hardware", "volume", "density")
+    assert phase9.result_is_current(state) == (not stale_centralizer)
+    if stale_centralizer or change == "Diesel rheology":
         # Only the independent Main lab review (density) still blocks here.
         assert next(b for b in app.button if b.label == "Build Word Document").disabled == (change == "density")
-    else:
-        assert phase9.result_is_current(state)
+    if change == "Diesel rheology":
+        assert pumping.source_signature(state) != old_pumping_source
     if change == "density":
         review_main(app, sync=True)
     data = rebuild(app)

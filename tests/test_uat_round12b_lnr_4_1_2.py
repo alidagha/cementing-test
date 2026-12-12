@@ -256,10 +256,15 @@ def test_real_centralizer_runs_existing_modes_with_explicit_catalog_identity(phy
     config = phase9.new_config()
     config.update(physics_mode=physics, placement_mode=mode, zones=zones(catalog, state))
     state['centralizer_config'] = config
-    result = phase9.execute(state, catalog)
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state, catalog)
+        result = standalone_dynamic(state, catalog)
+    else:
+        result = phase9.execute(state, catalog)
     assert result['profile']['centralizer_md']
     assert all(math.isfinite(value) for value in result['profile']['tension_force'])
-    assert phase9.result_is_current(state, catalog)
+    assert phase9.result_is_current(state, catalog) == (physics == "static")
     if physics == 'dynamic' and diesel:
         assert result['diagnostics']['rheology']['Diesel']['source'] == 'lab_bhct_down'
     assert result['zones'][0]['product_nr'] == config['zones'][0]['product_nr']
@@ -335,7 +340,7 @@ def word_project():
     for name, params in state['fluids_config']['params'].items():
         params['volume'] = 20. if name == 'Diesel' else 4.
     assert ps.prepare_calculations(state) == []
-    assert execute_centralizer(state, physics='dynamic') is not None
+    assert execute_centralizer(state) is not None
     return state
 
 
@@ -351,7 +356,7 @@ def test_real_word_context_and_protected_template_preserve_fractional_identity(w
     if not diesel:
         state['fluids_config']['active'].remove('Diesel')
         assert ps.prepare_calculations(state) == []
-        execute_centralizer(state, physics='dynamic')
+        execute_centralizer(state)
     ctx = word_context(state)
     assert ctx['job_type'] == JOB
     assert '4 1/2 in Liner' in ctx['procedure_text']
@@ -382,7 +387,7 @@ def test_exact_job_save_restore_and_full_build_use_existing_consumers(word_proje
         state['fluids_config']['active'].remove('Diesel')
         state['mud_type'] = 'WBM'
         assert ps.prepare_calculations(state) == []
-        execute_centralizer(state, physics='dynamic')
+        execute_centralizer(state)
     state['schematic_config'] = {'version': 1}
     raw = save_project(SimpleNamespace(session_state=state))
     app = restore_project(raw)
@@ -394,7 +399,7 @@ def test_exact_job_save_restore_and_full_build_use_existing_consumers(word_proje
         assert ps.fingerprint(restored[key]) == ps.fingerprint(state[key]), key
     assert '_centralizer_result' not in restored
     assert not any('liner_variant' in key for key in restored)
-    assert execute_centralizer(app.session_state, physics='dynamic') is not None
+    assert execute_centralizer(app.session_state) is not None
     data = build(app)
     doc = Document(BytesIO(data))
     paragraphs = '\n'.join(p.text for p in doc.paragraphs)
