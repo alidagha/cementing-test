@@ -342,7 +342,7 @@ def test_pure_deterministic_projection_no_solver_io_session_cache_or_input_mutat
 def test_frozen_artifacts_and_catalog_unchanged():
     root = Path(__file__).resolve().parents[1]
     for name, sha in {
-        "centralizer_optimizer_engine.py": "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9",
+        "centralizer_optimizer_engine.py": "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797",
         "cement_charts_engine.py": "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d4",
         "ds_cent_products.json": "837010c1a67a7a9252317f4b2e9b8f08b29f39f431cc8e45cfcc5eb6c94a1329",
     }.items():

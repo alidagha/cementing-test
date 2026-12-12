@@ -2588,6 +2588,14 @@ def snap_to_joint_collars(md: float, joint: float,
 # ===========================================================================
 # 9. STANDOFF PROFILE   (BeamDisplacementStandoff walk @0x6920)
 # ===========================================================================
+def _assign_product(products: Dict[float, CentralizerProduct], md: float,
+                    product: CentralizerProduct) -> None:
+    key = round(md, 6)
+    if key in products and products[key] != product:
+        raise ValueError(f"Conflicting Centralizer products at canonical MD {key:.6f} m.")
+    products[key] = product
+
+
 def compute_standoff_profile(well_data: dict,
                              centralizer_mds: Optional[List[float]] = None,
                              products: Optional[Dict[float, CentralizerProduct]] = None,
@@ -2611,10 +2619,13 @@ def compute_standoff_profile(well_data: dict,
     target = float(st.get("target_standoff_percent", 0.7) or 0.7)
     include_hydro = bool(st.get("include_hydrostatic", False))
 
+    canonical_products: Dict[float, CentralizerProduct] = {}
+    for md, product in (products or {}).items():
+        _assign_product(canonical_products, md, product)
+
     if centralizer_mds is None:
         zones = well_data.get("zones") or []
         centralizer_mds = []
-        products = products or {}
         job_type = well_data.get("job_type", "casing")
         # [R4] v1.2.4 optional actual make-up collar depths (wellbore
         # input; absent -> the nominal shoe-anchored lattice)
@@ -2644,7 +2655,7 @@ def compute_standoff_profile(well_data: dict,
             for m in placed["mds"]:
                 centralizer_mds.append(m)
                 if prod is not None:
-                    products[m] = prod
+                    _assign_product(canonical_products, m, prod)
     centralizer_mds = sorted(set(round(m, 6) for m in centralizer_mds),
                              reverse=True)          # shoe-first, like .cfw
     if not centralizer_mds:
@@ -2726,7 +2737,7 @@ def compute_standoff_profile(well_data: dict,
                           OptimizationSettings().normal_force_model)).lower()
     for i, md in enumerate(centralizer_mds):
         t_at[i] = tm.tension_at(md)
-        prod_at[i] = (products or {}).get(md)
+        prod_at[i] = canonical_products.get(md)
         if nf_model == "beam3d":
             # disassembled vector model (cores 0xa410/0xb334/0xb805)
             md_up = centralizer_mds[i + 1] if i + 1 < n else top_end
@@ -2998,9 +3009,12 @@ def optimize_placement(well_data: dict) -> dict:
             probe = copy.deepcopy(wd)
             probe["zones"] = [{"top_md": zt, "bottom_md": zb,
                                "density": "1/1", "target_standoff": target}]
+            probe_products = products_map.copy()
+            if prod is not None:
+                for md in md_list:
+                    _assign_product(probe_products, md, prod)
             res = compute_standoff_profile(
-                probe, centralizer_mds=full,
-                products={m: prod for m in md_list if prod})
+                probe, centralizer_mds=full, products=probe_products)
             worst = 1.0
             for zm in res["zones_min"]:
                 worst = min(worst, zm["min_stdf"])
@@ -3024,7 +3038,7 @@ def optimize_placement(well_data: dict) -> dict:
                                                  OptimizationSettings().shoe_buffer_m) or 0.0),
                                              collar_mds=wm.wb.get(
                                                  "collar_mds") or None)
-            mds = placed["mds"]
+            mds = [round(md, 6) for md in placed["mds"]]
             worst = _zone_worst(mds) if mds else 0.0
             if worst >= target - 1e-9 or not mds:
                 break
@@ -3034,20 +3048,24 @@ def optimize_placement(well_data: dict) -> dict:
         z_out.update({"centralizer_md": mds, "count": len(mds),
                       "spacing_m": spacing,
                       "density_computed": _density_from_spacing(jpc),
-                      "min_stdf": worst, "meets_target": worst >= target - 1e-9,
                       "adjusted_top": placed["adjusted_top"]})
         out_by_idx[zi] = z_out
         placed_cts.extend(mds)
         if prod is not None:
             for m in mds:
-                products_map[m] = prod
+                _assign_product(products_map, m, prod)
 
     profile = compute_standoff_profile(
         wd, centralizer_mds=sorted(set(round(m, 6) for m in placed_cts),
                                    reverse=True),
         products=products_map)
-    profile["zones"] = [out_by_idx[i] for i in range(len(zones))
-                        if i in out_by_idx]
+    for index, minimum in enumerate(profile["zones_min"]):
+        row = out_by_idx[index]
+        target = float(row.get("target_standoff", target_default) or target_default)
+        # Keep the native empty-window sentinel numeric for standalone exports.
+        row.update(min_stdf=minimum["min_stdf"], min_depth=minimum["min_depth"],
+                   meets_target=minimum["min_stdf"] != 2.0 and minimum["min_stdf"] >= target - 1e-9)
+    profile["zones"] = [out_by_idx[i] for i in range(len(zones))]
     profile["warnings"] = warns + list(profile.get("warnings") or [])
     return profile
 

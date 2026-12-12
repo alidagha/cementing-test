@@ -1499,7 +1499,7 @@ def test_protected_geometry_engines_catalog_template_and_negative_mutation():
     import hashlib
     from pathlib import Path
     expected = {
-        "centralizer_optimizer_engine.py": "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9",
+        "centralizer_optimizer_engine.py": "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797",
         "cement_charts_engine.py": "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d4",
         "fluids_charts_module_v1_4_2.py": "ceaaff1311b241c8793fc65b0004a8ca28bef463d93db0957d9b650522bdc5ea",
         "ds_cent_products.json": "837010c1a67a7a9252317f4b2e9b8f08b29f39f431cc8e45cfcc5eb6c94a1329",
@@ -1998,7 +1998,7 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
         if physics == 'static' else centralizer_adapter.build_dynamic_payload(state,state['centralizer_config']['zones'],centralizer_adapter.load_official_catalog())['payload'])
     frozen = engine.compute_standoff_profile(payload) if mode == 'direct' else engine.optimize_placement(payload)
     assert result['profile'] == frozen
-    assert hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest() == 'b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9'
+    assert hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest() == '6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797'
     if 'TIE BACK' in job:
         assert all(s['description'] != 'Open Hole Size' for s in geometry['enclosing_string']
                    if s['bottom_md'] > 200.)

@@ -613,6 +613,8 @@ def test_uat22_integration_unsampled_zone_cannot_supply_numeric_word_row(catalog
     assert result['zones'][1]['target'] > 0.
     assert result['zones'][1]['count'] == 0 and result['zones'][1]['achieved_min_stdf'] is None
     assert result['profile']['zones_min'][1]['min_stdf'] == 2.0  # Native empty-window sentinel.
+    assert result['zones'][1]['min_stdf'] is result['zones'][1]['min_depth'] is None
+    assert result['zones'][1]['meets_target'] is False
     original = deepcopy(result)
     with patch.object(bridge()._companion(), 'build_view', side_effect=AssertionError('Unsampled zone reached Word')), \
          pytest.raises(ValueError, match='Word requires an evaluated minimum standoff for Zone 2'):

@@ -14,7 +14,7 @@ import centralizer_optimizer_engine as engine
 from test_uat_round9c_fluid_snapshot import fluid_state
 
 
-ENGINE_SHA = "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9"
+ENGINE_SHA = "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797"
 LADDER = ("1/4", "1/3", "1/2", "2/3", "3/4", "1/1", "4/3", "3/2", "2/1", "3/1", "4/1")
 
 
@@ -75,7 +75,9 @@ def test_real_static_execution_and_exact_engine_diagnostics(catalog, kind, mode)
         raw = official["zones"][0]
         for field in ("density_computed", "count", "min_stdf", "meets_target"):
             assert row[field] == raw[field]
-        assert row["min_depth"] is None  # The optimizer probe does not return its depth.
+        assert row["min_stdf"] == official["zones_min"][0]["min_stdf"]
+        assert row["min_depth"] == raw["min_depth"] == official["zones_min"][0]["min_depth"]
+        assert row["meets_target"] == (row["min_stdf"] >= row["target"] - 1e-9)
         assert Fraction(row["density_computed"]) >= Fraction(row["density_design"])
 
 
@@ -403,3 +405,124 @@ def test_adapter_contains_no_optimizer_physics_or_dynamic_state():
         references = {node.attr if isinstance(node, ast.Attribute) else node.id for node in ast.walk(function)
                       if isinstance(node, (ast.Attribute, ast.Name))}
         assert not references & forbidden_names
+
+
+def cent_b1_original_engine(source):
+    """Verify both fixed versions and the exact boundary of the approved edit."""
+    import subprocess
+
+    assert hashlib.sha256(source).hexdigest() == ENGINE_SHA
+    original = subprocess.check_output(
+        ['git', 'show', '6e0fed85e983ea9d166ee973414f64c9bb3b9f93'])
+    assert hashlib.sha256(original).hexdigest() == (
+        'b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9')
+
+    def protected_bytes(data):
+        lines = data.splitlines(keepends=True)
+        for node in reversed(ast.parse(data).body):
+            if isinstance(node, ast.FunctionDef) and node.name in {
+                '_assign_product', 'compute_standoff_profile', 'optimize_placement',
+            }:
+                end = node.end_lineno
+                if node.name == '_assign_product':
+                    assert lines[end:end + 2] == [b'\n', b'\n']
+                    end += 2
+                del lines[node.lineno - 1:end]
+        return b''.join(lines)
+
+    assert protected_bytes(source) == protected_bytes(original)
+    return original
+
+
+def test_cent_b1_engine_identity_rejects_mutated_or_reverted_bytes():
+    source = Path(engine.__file__).read_bytes()
+    original = cent_b1_original_engine(source)
+    for altered in (original, source.replace(b'key = round(md, 6)', b'key = round(md, 5)', 1),
+                    source + b'\n# unrelated change\n'):
+        assert altered != source
+        with pytest.raises(AssertionError):
+            cent_b1_original_engine(altered)
+
+
+def cent_b1_fixture(force, targets):
+    well = engine.create_mock_project('casing')
+    template = well['products'][0]
+    well['products'] = [
+        dict(template, name=name, code=str(code), restoring_force=restoring, rated_hole=.31115)
+        for code, (name, restoring) in enumerate((('A', 6000), ('B', force)), 1)
+    ]
+    for zone, product, target in zip(well['zones'], well['products'], targets, strict=True):
+        zone.update(product_name=product['name'], target_standoff=target)
+    well['settings']['include_hydrostatic'] = True
+    return well
+
+
+@pytest.mark.parametrize('force,targets,final_minimum', [
+    (1000, (.55, .58), .4095546539261724),
+    (2000, (.60, .60), .5005233392963238),
+])
+def test_cent_b1_optimization_keeps_product_identity_and_reports_final_target(
+        monkeypatch, force, targets, final_minimum):
+    well = cent_b1_fixture(force, targets)
+    products = {p['name']: engine.CentralizerProduct(**p) for p in well['products']}
+    compute = engine.compute_standoff_profile
+    probes = []
+    def observe(payload, centralizer_mds=None, products=None):
+        probes.append((payload, centralizer_mds, products))
+        return compute(payload, centralizer_mds, products)
+
+    monkeypatch.setattr(engine, 'compute_standoff_profile', observe)
+    result = engine.optimize_placement(well)
+    deepest = {md: products['B'] for md in result['zones'][1]['centralizer_md']}
+    shallow_probes = [(mds, mapping) for payload, mds, mapping in probes
+                      if len(payload['zones']) == 1 and payload['zones'][0]['top_md'] == 8]
+    assert shallow_probes
+    for mds, mapping in shallow_probes:
+        assert set(mapping) == set(mds)
+        assert mapping == {md: deepest.get(md, products['A']) for md in mds}
+    assigned = {md: products[z['product_name']] for z in result['zones'] for md in z['centralizer_md']}
+    assert set(assigned) == set(result['centralizer_md'])
+    assert all(md == round(md, 6) for md in assigned)
+    assert probes[-1][2] == assigned
+    assert result['stdf_at'] == compute(well, list(assigned), assigned)['stdf_at']
+    projected = adapter._normalized_solver_result(well, result, 'optimize')
+    for native, final, row in zip(result['zones'], result['zones_min'], projected['zones'], strict=True):
+        assert native['min_stdf'] == final['min_stdf'] == row['min_stdf']
+        assert native['min_depth'] == final['min_depth'] == row['min_depth']
+        assert native['meets_target'] is row['meets_target']
+    assert [r['meets_target'] for r in projected['zones']] == [True, False]
+    assert projected['zones'][1]['min_stdf'] == pytest.approx(final_minimum)
+    assert projected['zones'][1]['min_depth'] == 900.174
+
+
+@pytest.mark.parametrize('kind', ['spring', 'rigid'])
+def test_cent_b1_fractional_md_preserves_product_in_direct_and_explicit_profiles(kind):
+    well = cent_b1_fixture(1000, (.55, .58))
+    well['zones'] = well['zones'][:1]
+    well['products'][0].update(kind=kind, max_od=.28)
+    product = engine.CentralizerProduct(**well['products'][0])
+    generated = engine.compute_standoff_profile(well)
+    canonical = generated['centralizer_md']
+    raw = [md + .0000002 for md in canonical]
+    aliases = dict.fromkeys(raw, product)
+    expected = engine.compute_standoff_profile(well, canonical, dict.fromkeys(canonical, product))
+    assert generated == expected == engine.compute_standoff_profile(well, raw, aliases)
+    assert set(aliases) == set(raw)
+    assert generated['stdf_at'] != engine.compute_standoff_profile(well, raw)['stdf_at']
+    other = engine.CentralizerProduct(**well['products'][1])
+    with pytest.raises(ValueError, match='Conflicting Centralizer products at canonical MD'):
+        engine.compute_standoff_profile(well, raw, {**aliases, canonical[0]: other})
+
+
+def test_cent_b1_unsampled_zone_keeps_numeric_standalone_export(tmp_path):
+    well = engine.create_mock_project('casing')
+    well['zones'][0]['top_md'] = 500.
+    well['zones'].insert(0, dict(top_md=475., bottom_md=475.01, density='1/3', target_standoff=.6))
+    result = engine.optimize_placement(well)
+    empty = result['zones'][0]
+    assert empty['min_stdf'] == result['zones_min'][0]['min_stdf'] == 2.
+    assert empty['min_depth'] == result['zones_min'][0]['min_depth']
+    assert empty['meets_target'] is False
+    path = tmp_path / 'standalone.csv'
+    engine.export_centralizer_table(engine.run_full_analysis(well), str(path))
+    assert '475.0,475.01,1/3,1/1,0,0.0,2.0,False' in path.read_text()

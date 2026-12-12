@@ -18,7 +18,7 @@ from test_uat_round9d_static_solver import forbidden, zones_for
 from test_uat_round9e_dynamic_solver import auxiliary, dynamic_state, readings
 
 
-ENGINE_SHA = "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9"
+ENGINE_SHA = "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797"
 
 
 @pytest.fixture(scope="module")
