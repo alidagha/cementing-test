@@ -11183,3 +11183,177 @@ print(json.dumps({'new_imports':sorted(set(sys.modules)-before),'simulation_call
     result=subprocess.run([sys.executable,'-B','-c',script],capture_output=True,text=True,timeout=30)
     (tmp_path/'cold-off.log').write_text(result.stdout+result.stderr)
     assert result.returncode==0,result.stdout+result.stderr
+
+
+# B4 appends only: current-build paired exports missing from retained B3 evidence.
+def r4a_unified_b4_word_pair(on,off):
+    import ast,hashlib,posixpath
+    from collections import Counter
+    from io import BytesIO
+    from pathlib import Path
+    from zipfile import ZipFile
+    from docx import Document
+    from docx.oxml.ns import qn
+    from lxml import etree
+    import pumping_simulation as pumping
+    tree=ast.parse(Path(__file__).read_text())
+    prior=next(n for n in tree.body if isinstance(n,ast.FunctionDef)and n.name=='test_r4a_unified_b3_live_word')
+    comparator=next(n for n in prior.body if isinstance(n,ast.FunctionDef)and n.name=='body')
+    namespace=dict(Document=Document,BytesIO=BytesIO,deepcopy=deepcopy,pumping=pumping)
+    exec(compile(ast.Module(body=[comparator],type_ignores=[]),'B3 Word comparator','exec'),namespace)
+    assert namespace['body'](on)==namespace['body'](off)
+    docs=[Document(BytesIO(blob))for blob in (on,off)]
+    pictures=docs[0].element.body.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]')
+    assert len(pictures)==1
+    p=pictures[0]
+    while p.tag!=qn('w:p'):p=p.getparent()
+    assert not ''.join(p.itertext()).strip() and len(p.xpath('.//wp:docPr'))==1
+    rid=p.xpath('.//a:blip/@r:embed')[0]
+    assert docs[0].element.body.xpath('.//a:blip/@r:embed').count(rid)==1
+    assert not docs[1].element.body.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]')
+    assert sum(p.text==pumping.SIMULATION_OMITTED for p in docs[1].paragraphs)==1
+    pump_hash=hashlib.sha256(docs[0].part.related_parts[rid].blob).hexdigest()
+    z=[ZipFile(BytesIO(blob))for blob in (on,off)]
+    assert all(f.testzip()is None for f in z)
+    media=[Counter(hashlib.sha256(f.read(n)).hexdigest()for n in f.namelist()if n.startswith('word/media/'))for f in z]
+    assert media[0]-media[1]==Counter({pump_hash:1}) and not media[1]-media[0]
+    assert pump_hash not in media[1]
+    def relationships(f):
+        rows=[]
+        for r in etree.fromstring(f.read('word/_rels/document.xml.rels')):
+            if r.get('Type').endswith('/image'):
+                digest=hashlib.sha256(f.read(posixpath.normpath('word/'+r.get('Target')))).hexdigest()
+                if digest==pump_hash:continue
+                rows.append((r.get('Type'),r.get('TargetMode'),digest))
+            else:rows.append(tuple(sorted(r.attrib.items())))
+        return Counter(rows)
+    assert relationships(z[0])==relationships(z[1])
+    def other_parts(f):return {n:f.read(n)for n in f.namelist()if not n.startswith('word/media/')and n not in ('word/document.xml','word/_rels/document.xml.rels')}
+    assert other_parts(z[0])==other_parts(z[1])
+    return {'body_media_and_relationship_parity':True,'exact_pumping_image_delta':pump_hash,'other_package_parts_identical':True}
+
+
+R4A_UNIFIED_B4_MISSING=tuple((job,False)for job in BUG01_JOBS if job!='CSG 9 5/8"')+(
+    ('CSG 30"',True),('CSG 18 5/8"',True))
+
+
+@pytest.mark.parametrize('job,unequal',R4A_UNIFIED_B4_MISSING,ids=[job+(':80vs118'if unequal else'')for job,unequal in R4A_UNIFIED_B4_MISSING])
+def test_r4a_unified_b4_current_pairs(bug01_reviewed_report_base,job,unequal,tmp_path,monkeypatch):
+    import json,time
+    from pathlib import Path
+    from fractions import Fraction as F
+    import cfw128_er03_numeric_adapter as a
+    import pumping_simulation as pumping
+    from cfw128_integration_abi import compose_nominal_tracking
+    from app_build_identity import current_app_build_identity
+    if unequal:
+        fixture=next(c for c in R4A_UNIFIED_B1_CASES if c[0]==job)
+        owner,app=r4a_unified_b3_reviewed_app(bug01_reviewed_report_base,fixture)
+        owner.phase(app,'phase2_3')
+        app.text_input(key='_w_mud_density').set_value('80').run()
+        owner.phase(app,'phase10');owner.phase(app,'phase7')
+        keep=next((b for b in app.button if b.label=='Keep reviewed lab entries'),None)
+        if keep is not None:keep.click().run()
+        for label in ('Confirm measured lab results','Confirm measured Mud lab results'):
+            button=next(b for b in app.button if b.label==label)
+            assert not button.disabled
+            button.click().run()
+    else:owner,app=stage3_reviewed_app(bug01_reviewed_report_base,job,directional=job=='LNR 5"')
+    owner.phase(app,'phase10');owner.healthy(app)
+    assert not app.error,[e.value for e in app.error]
+    captures=[];reports=[];launches=[];renders=[]
+    run=a.run_app_prediction;render=a.render_app_prediction;project=pumping._run_prediction
+    engine=a.event_directional if app.session_state['well_geometry']['type']=='Directional'else a.event_vertical
+    solve=engine.simulate
+    def observe(source,**scope):
+        receipt=run(source,**scope);captures.append((deepcopy(source),scope,receipt));return receipt
+    def observe_solve(*args,**kwargs):launches.append(True);return solve(*args,**kwargs)
+    def observe_render(*args,**kwargs):renders.append(True);return render(*args,**kwargs)
+    def observe_report(state):
+        report=project(state);reports.append(report);return report
+    monkeypatch.setattr(a,'run_app_prediction',observe);monkeypatch.setattr(engine,'simulate',observe_solve)
+    monkeypatch.setattr(a,'render_app_prediction',observe_render);monkeypatch.setattr(pumping,'_run_prediction',observe_report)
+    started=time.monotonic();next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=150)
+    on_seconds=time.monotonic()-started;owner.healthy(app);assert not app.error,[e.value for e in app.error]
+    assert len(captures)==len(reports)==len(launches)==len(renders)==1
+    source,scope,receipt=captures[0];end=reports[0]['end_state'];composition=compose_nominal_tracking(source,expected_app_source_sha=scope['expected_app_source_sha'])
+    a.validate_app_prediction(source,receipt,**scope)
+    assert receipt.app_build_identity==current_app_build_identity()==scope['expected_app_source_sha']
+    assert receipt.method[:2]==('R4A_COMPILED_ONLY_V1','R4A_COMPILED') and not a._REFERENCE_METHOD.get()
+    assert len(reports[0]['figure'].axes)==3 and receipt.qualification==end.final_field_toc=='NOT_GRANTED'
+    assert receipt.native_observation.qout_semantics=='ANNULAR_MOUTH_PLUS_PIPE_HEAD'
+    assert composition.displacement.end_md==composition.captured_geometry.shoe_md-25.
+    for section in (*composition.geometry.injection,*composition.geometry.pumping_return):
+        capacity=math.pi/4*(section.outer_diameter_in**2-section.inner_diameter_in**2)/144/0.3048/BBL_TO_CUFT
+        assert section.nominal_capacity_bbl_per_m==capacity
+    assert receipt.app_nominal_injection_capacity_bbl==sum(v.nominal_volume_bbl for v in composition.geometry.injection)
+    assert end.float_design_md==end.shoe_md-24.4
+    assert all(getattr(receipt,k)is False for k in ('enabled','ready_to_run','hb_admissible','hydraulic_admissible','chart_admissible','scientifically_qualified'))
+    assert all(math.isfinite(v)for series in (receipt.time_min,receipt.pump_kpsi,receipt.whp_kpsi,receipt.hydrostatic_kpsi,receipt.total_pressure_kpsi,receipt.q_in_bpm,receipt.q_out_bpm)for v in series)
+    assert all(len(series)==len(receipt.time_min)>1 for series in (receipt.pump_kpsi,receipt.whp_kpsi,receipt.q_in_bpm,receipt.q_out_bpm))
+    assert all(x<=y for x,y in zip(receipt.time_min,receipt.time_min[1:]))
+    if unequal:
+        densities={p.name:p.density_ppg for p in receipt.fluids}
+        assert densities['Main']==a.vertical.pcf_to_ppg(118.) and densities['Displacement Fluid']==a.vertical.pcf_to_ppg(80.)
+        assert densities['Main']!=densities['Displacement Fluid']
+    initial,intervals,eod,tail=receipt.native_observation.payload[1:]
+    def total(tokens,name):return sum((F(v)for n,v in tokens if n==name),F())
+    assert end.pump_end_min==eod[0]==dict(receipt.events)['t_eod']
+    for name,value,ratio,reported in end.fluid_residuals:
+        start=sum((total(col,name)for col in initial[1:3]),F())
+        pumped=sum((total(row[5],name)for row in intervals if row[1]<=eod[0]),F())
+        returned=sum((total(tokens,name)for row in intervals if row[1]<=eod[0]for port,tokens in row[6]),F())
+        residual=start+pumped-returned-total(eod[1],name)-total(eod[2],name)
+        assert F(*ratio)==residual and value==float(residual)
+        if residual or reported:assert 'HOLD_NATIVE_EOD_SIGNED_FLUID_RESIDUAL'in end.case_holds
+    expected=[]
+    for index,row in enumerate(intervals):
+        if row[1]>eod[0]:continue
+        incoming=sum((F(v)for n,v in row[5]),F())-F(receipt.q_in_bpm[index])*F(row[2])
+        outgoing=sum((F(v)for port,tokens in row[6]for n,v in tokens),F())-F(receipt.q_out_bpm[index])*F(row[2])
+        if incoming or outgoing:expected.append((index,row[1],(incoming.numerator,incoming.denominator),(outgoing.numerator,outgoing.denominator)))
+    assert end.rate_residuals==tuple(expected)
+    with pytest.raises(ValueError):a.validate_app_prediction(source,receipt,**dict(scope,session_scope='foreign'))
+    on=app.session_state['_compiled_doc_bytes'];(tmp_path/'on.docx').write_bytes(on)
+    with monkeypatch.context()as off:
+        def forbidden(*args,**kwargs):pytest.fail('OFF entered simulation workflow')
+        for name in ('_prediction_enabled','_prediction_request','_prepare_prediction','_run_prediction'):off.setattr(pumping,name,forbidden)
+        app.toggle(key='_include_simulation_widget').set_value(False).run();assert '_compiled_doc_bytes'not in app.session_state
+        started=time.monotonic();next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=120)
+        off_seconds=time.monotonic()-started;owner.healthy(app);assert not app.error
+        blob=app.session_state['_compiled_doc_bytes'];(tmp_path/'off.docx').write_bytes(blob)
+    package=r4a_unified_b4_word_pair(on,blob)
+    (tmp_path/'receipt.json').write_text(json.dumps(a._primitive(receipt)))
+    (tmp_path/'observation.json').write_text(json.dumps({'job':job,'unequal':unequal,'source_build':scope['expected_app_source_sha'],'method':receipt.method,'geometry':source['well_geometry']['type'],'stages':receipt.stages,'fluids':[(p.name,p.density_ppg)for p in receipt.fluids],'native_end':a._primitive(end),'package':package,'ON_seconds':on_seconds,'OFF_seconds':off_seconds,'solver_calls':len(launches),'renderer_calls':len(renders)},indent=2))
+
+
+def test_r4a_unified_b4_special_preference_and_atomic_replacement(bug01_reviewed_report_base):
+    import project_io
+    import pumping_simulation as pumping
+    import test_audit_regressions as audit
+    owner,app=r4a_unified_b3_reviewed_app(bug01_reviewed_report_base,R4A_UNIFIED_B1_CASES[0])
+    original=deepcopy(app.session_state.to_dict())
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    owner.phase(app,'phase1');app.selectbox(key='_w_job_type').set_value('CMT PLUG').run()
+    owner.phase(app,'phase10')
+    assert pumping.include_simulation(app.session_state)is False
+    assert not [t for t in app.toggle if t.key=='_include_simulation_widget']
+    owner.phase(app,'phase1');app.selectbox(key='_w_job_type').set_value('CSG 30"').run()
+    owner.phase(app,'phase10')
+    assert app.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes'not in app.session_state
+    class FailOnce(dict):
+        armed=False
+        def __setitem__(self,key,value):
+            if self.armed and key=='last_loaded_hash':
+                self.armed=False
+                raise RuntimeError('B4 controlled replacement failure')
+            super().__setitem__(key,value)
+    incoming=audit.round_trip(original)
+    state=FailOnce(deepcopy(original));state[pumping.SIMULATION_PREFERENCE]=False
+    before=pickle.dumps(dict(state));state.armed=True
+    with pytest.raises(RuntimeError,match='B4 controlled replacement failure'):
+        project_io.replace_project_state(state,incoming,'new-project')
+    assert pickle.dumps(dict(state))==before and pumping.include_simulation(state)is False
+    project_io.replace_project_state(state,incoming,'new-project')
+    assert pumping.SIMULATION_PREFERENCE not in state and pumping.include_simulation(state)is True
