@@ -54,7 +54,6 @@ def test_valid_job_preflush_status_keeps_existing_applicability(job, measured):
     before = deepcopy(state)
     status = tools.compute_phase_status(state)
     cement_only_jobs = {
-        'CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"',
         'CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT',
     }
     if job in cement_only_jobs:

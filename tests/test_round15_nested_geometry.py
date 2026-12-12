@@ -1773,8 +1773,7 @@ def r15a_report_source():
 
 @pytest.mark.parametrize('job,size,hole',R15A_INITIAL)
 @pytest.mark.parametrize('previous',[False,True])
-def test_r15a_actual_first_casing_word_and_json(r15a_report_source,job,size,hole,previous,tmp_path,monkeypatch):
-    monkeypatch.setenv('CFW128_DESIGN_PREDICTION', '0')
+def test_r15a_actual_first_casing_word_and_json(r15a_report_source,job,size,hole,previous,tmp_path):
     import json
     from io import BytesIO
     from docx import Document
@@ -1801,6 +1800,9 @@ def test_r15a_actual_first_casing_word_and_json(r15a_report_source,job,size,hole
     for button in confirm:
         assert not button.disabled
         app.button(key=button.key).click().run()
+    case.phase(app, 'phase10')
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    assert app.toggle(key='_include_simulation_widget').value is False
     assert ps.prepare_calculations(app.session_state.to_dict())==[]
     physical=deepcopy((app.session_state['hardware_table'],app.session_state['well_geometry'],
                        app.session_state['placement_config'],app.session_state['fluids_config']))
@@ -1808,6 +1810,8 @@ def test_r15a_actual_first_casing_word_and_json(r15a_report_source,job,size,hole
     data=app.session_state['_compiled_doc_bytes'];doc=Document(BytesIO(data))
     assert doc._element.xpath('.//wp:docPr[@descr="Static Well Security and Fluid Sequence"]')
     assert not doc._element.xpath('.//wp:docPr[@descr="Pumping Simulation Charts"]')
+    assert not doc._element.xpath('.//wp:docPr[contains(@descr,"CFW128 Design/Prediction")]')
+    assert sum(p.text == 'Pumping simulation charts: Not included.' for p in doc.paragraphs) == 1
     _,image=schematic_picture(doc)
     (tmp_path/'initial-casing.docx').write_bytes(data);(tmp_path/'embedded-schematic.png').write_bytes(image)
     pd.testing.assert_frame_equal(app.session_state['hardware_table'],physical[0])
@@ -6867,12 +6871,23 @@ def test_cfw128_freefall_exact_reverse_evaluates_fixed_endpoint(stop_at_fixed_mi
 ])
 def test_cfw128_freefall_exact_does_not_extend_pumping_applicability(job, monkeypatch):
     def unexpected(_state):
-        pytest.fail('An N/A operation reached engine selection.')
+        pytest.fail('An omitted or N/A operation reached engine selection.')
 
     monkeypatch.setattr(pumping_simulation, '_prediction_enabled', unexpected)
-    report = pumping_simulation.run_pumping_simulation({'job_type': job})
+    special = job in ('CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT')
+    assert pumping_simulation.simulation_applicable(job) is not special
+    state = {'job_type': job}
+    if not special:
+        state[pumping_simulation.SIMULATION_PREFERENCE] = False
+    report = pumping_simulation.run_pumping_simulation(state)
     assert report['applicable'] is False
     assert report['figure'] is report['result'] is None
+    if special:
+        assert 'omitted' not in report
+        assert report['message'] == 'Not applicable (Plug/Squeeze).'
+    else:
+        assert report['omitted'] is True
+        assert report['message'] == 'Pumping simulation charts: Not included.'
 
 
 # Gate 4C is source admission only; these fixtures reuse real source authorities.

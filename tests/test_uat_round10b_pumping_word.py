@@ -70,7 +70,15 @@ def test_optional_simulation_supported_modes_and_forged_omissions(job):
 def test_optional_simulation_na_retains_existing_shape(job):
     state = {'job_type': job, pumping.SIMULATION_PREFERENCE: False}
     result = pumping.run_pumping_simulation(state)
-    assert result['applicable'] is False and 'omitted' not in result
+    expected = dict(applicable=False, inputs=None, warnings=[], figure=None, result=None)
+    if job in ('CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT'):
+        expected['message'] = 'Not applicable (Plug/Squeeze).'
+        signature = project_state.fingerprint({'job': job})
+    else:
+        signature = project_state.fingerprint(['PUMPING_EXPORT_OMITTED_V1', {'job_type': job}])
+        expected.update(omitted=True, message=OMITTED, source_signature=signature)
+    assert result == expected
+    assert pumping.source_signature(state) == signature
     pumping.validate_pumping_report(state, result)
 
 
