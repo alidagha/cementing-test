@@ -1293,6 +1293,7 @@ UAT23_B3_CHANGES = {'engineering_tools.py': ('d0aa28f47855307f84f59a0f87407c2252
                    b"dation_message'] = str(exc)\n")])}
 
 def before_uat23_b3(source, filename, *, require_current=False):
+    source = before_r4a_b3_capability(source, filename)
     source = before_pr59_recovery(source, filename)
     source = before_uat23_mud_gel_recovery(source, filename)
     if filename not in UAT23_B3_CHANGES:
@@ -1538,6 +1539,7 @@ PR59_FINAL_PROJECT_STATE_SHA256 = '7f58133fb212ff14c5b8d236cc089406c2080eddd089e
 PR59_FINAL_TYPE_CHANGE = (b'    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))', b'    if not isinstance(config.get("type"), str):\n        raise ValueError("Pre Flush: review the fluid type in Phase VI.")\n    kind = {"Chemical Wash": "Water + Chemical Wash",\n            "Combined / Custom": "Combined (Water + NaCl + Wash)"}.get(config.get("type"), config.get("type"))')
 
 def before_pr59_final_recovery(source, filename, *, require_current=False):
+    source = before_r4a_b2_lab_policy(source, filename)
     if filename != 'project_state.py':
         return source
     before, after = PR59_FINAL_TYPE_CHANGE
@@ -1547,3 +1549,31 @@ def before_pr59_final_recovery(source, filename, *, require_current=False):
     original = source.replace(after, before, 1)
     assert sha256(original).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256, filename
     return original
+
+
+R4A_B2_LAB_PARENT = '442f7ae0c73f9fe715f244346b3237c4fbc2aa0e'
+R4A_B2_LAB_PARENT_SHA256 = 'd49b6d493d5149a28dcd525a11c12826b27397637ea2f9300c1d4e0d697e37c1'
+R4A_B2_LAB_DELTA = (b'    from centralizer_adapter import centralizer_applicable\n\n    return job in materials_db.JOB_TYPES and not centralizer_applicable(job)', b'    from cement_chart_model import chart_job_kind\n\n    return job in materials_db.JOB_TYPES and chart_job_kind(job) is None')
+
+def before_r4a_b2_lab_policy(source, filename, *, require_current=False):
+    if filename != 'project_state.py':return source
+    before, after = R4A_B2_LAB_DELTA
+    if not require_current and after not in source:return source
+    assert source.count(after) == 1
+    original = source.replace(after, before, 1)
+    assert sha256(original).hexdigest() == R4A_B2_LAB_PARENT_SHA256
+    return original
+
+
+R4A_B3_PARENT = "e8bb0cbac32b0a44ea90d00818c98ee5b3f4379d"
+R4A_B3_CHANGES = {'pumping_simulation.py': ('711598885c592b83dd1733375a24481178e91ca82179eed8ac1ca3aa2171a486', [(b'def _omitted_simulation(state):', b'def simulation_applicable(job):\n    """Pumping capability is independent of Centralizer applicability."""\n    return chart_model.chart_job_kind(job) is not None\n\n\ndef _omitted_simulation(state):'), (b"    applicable = (chart_model.chart_job_kind(state.get('job_type')) is not None\n                  and centralizer_applicable(state.get('job_type')))", b"    applicable = simulation_applicable(state.get('job_type'))"), (b'    if kind is None or not centralizer_applicable(state.get("job_type")):\n        message = (SHALLOW_CASING_NOT_APPLICABLE if state.get("job_type") in SHALLOW_CASING_JOBS\n                   else "Not applicable (Plug/Squeeze).")', b'    if not simulation_applicable(state.get("job_type")):\n        message = "Not applicable (Plug/Squeeze)."'), (b'    if chart_model.chart_job_kind(job) is None or not centralizer_applicable(job):', b'    if not simulation_applicable(job):')]), 'phase_10_procedure.py': ('dd9ac47dfac460020dcb92e22d986b0ec64345e944801749d16498a4fb851295', [(b"    if (pumping_simulation.chart_model.chart_job_kind(state.get('job_type')) is None\n            or not centralizer_applicable(state.get('job_type'))):", b"    if not pumping_simulation.simulation_applicable(state.get('job_type')):"), (b"    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get('job_type')) is not None\n            and centralizer_applicable(st.session_state.get('job_type'))):", b"    if pumping_simulation.simulation_applicable(st.session_state.get('job_type')):")])}
+
+def before_r4a_b3_capability(source, filename, *, require_current=False):
+    if filename not in R4A_B3_CHANGES:return source
+    pin,pairs=R4A_B3_CHANGES[filename]
+    if not require_current and not any(after in source for before,after in pairs):return source
+    for before,after in reversed(pairs):
+        assert source.count(after)==1,filename
+        source=source.replace(after,before,1)
+    assert sha256(source).hexdigest()==pin,filename
+    return source

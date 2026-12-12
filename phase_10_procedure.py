@@ -2096,8 +2096,7 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
 
 
 def _export_simulation_stage(state):
-    if (pumping_simulation.chart_model.chart_job_kind(state.get('job_type')) is None
-            or not centralizer_applicable(state.get('job_type'))):
+    if not pumping_simulation.simulation_applicable(state.get('job_type')):
         return 'Simulation not applicable'
     if not pumping_simulation.include_simulation(state):
         return 'Simulation omitted'
@@ -2143,8 +2142,7 @@ def render():
             and not pumping_simulation.include_simulation(st.session_state)):
         st.warning('CFW128 simulation unavailable: '+unavailable[1]+
                    '. Simulation disabled; build Word without simulation charts.')
-    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get('job_type')) is not None
-            and centralizer_applicable(st.session_state.get('job_type'))):
+    if pumping_simulation.simulation_applicable(st.session_state.get('job_type')):
         from cfw128_method_context import _REFERENCE_METHOD
         if pumping_simulation.include_simulation(st.session_state) and not _REFERENCE_METHOD.get():
             from cfw128_r4a_integration import qualify_runtime

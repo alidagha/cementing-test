@@ -38,6 +38,11 @@ def include_simulation(state):
     return selected
 
 
+def simulation_applicable(job):
+    """Pumping capability is independent of Centralizer applicability."""
+    return chart_model.chart_job_kind(job) is not None
+
+
 def _omitted_simulation(state):
     return {'applicable': False, 'omitted': True, 'message': SIMULATION_OMITTED,
             'inputs': None, 'warnings': [], 'source_signature': fingerprint([
@@ -121,8 +126,7 @@ def _prediction_description(assessment):
 
 def validate_pumping_report(state, report):
     """Verify result lineage before the current Phase X transaction publishes."""
-    applicable = (chart_model.chart_job_kind(state.get('job_type')) is not None
-                  and centralizer_applicable(state.get('job_type')))
+    applicable = simulation_applicable(state.get('job_type'))
     if applicable and not include_simulation(state):
         if report != {**_omitted_simulation(state), 'figure': None, 'result': None}:
             raise ValueError('Omitted simulation differs from the current export selection/source.')
@@ -226,9 +230,8 @@ def prepare_pumping_simulation(state):
     nor altered. Report-only placement overrides never enter this projection.
     """
     kind = chart_model.chart_job_kind(state.get("job_type"))
-    if kind is None or not centralizer_applicable(state.get("job_type")):
-        message = (SHALLOW_CASING_NOT_APPLICABLE if state.get("job_type") in SHALLOW_CASING_JOBS
-                   else "Not applicable (Plug/Squeeze).")
+    if not simulation_applicable(state.get("job_type")):
+        message = "Not applicable (Plug/Squeeze)."
         return {"applicable": False, "message": message, "inputs": None, "warnings": []}
     if not include_simulation(state):
         return _omitted_simulation(state)
@@ -322,7 +325,7 @@ def prepare_pumping_simulation(state):
 def source_signature(state):
     """Fingerprint canonical consumed inputs, never a simulation or its output."""
     job = state.get("job_type")
-    if chart_model.chart_job_kind(job) is None or not centralizer_applicable(job):
+    if not simulation_applicable(job):
         return fingerprint({"job": job})
     if not include_simulation(state):
         return _omitted_simulation(state)['source_signature']
