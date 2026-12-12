@@ -166,14 +166,18 @@ def test_target_pumping_is_na_before_simulation_inputs(job):
     state = {'job_type': job, 'hardware_table': None, 'plastic_viscosity': 'bad',
              'yield_point': None, 'lab_qc_params': None, 'centralizer_config': None}
     before = pickle.dumps(state)
-    with patch.object(pumping.fcm, 'build_three_charts', side_effect=AssertionError('N/A solver')):
-        result = pumping.run_pumping_simulation(state)
-    assert result['applicable'] is False
+    with pytest.raises(ValueError,match='Mud'):
+        pumping.prepare_pumping_simulation(state)
+    state[pumping.SIMULATION_PREFERENCE]=False
+    with patch.object(pumping,'_prediction_enabled',side_effect=AssertionError('OFF simulation')):
+        result=pumping.run_pumping_simulation(state)
+        pumping.validate_pumping_report(state,result)
+    assert result['applicable'] is False and result['omitted'] is True
     assert result['inputs'] is result['result'] is result['figure'] is None
-    assert pumping.source_signature(state) == fingerprint({'job': job})
-    assert pumping.source_signature({'job_type': job}) == pumping.source_signature(state)
-    assert chart.chart_job_kind(job) == 'casing'
-    assert pickle.dumps(state) == before
+    assert result['source_signature']==pumping.source_signature(state)
+    assert chart.chart_job_kind(job)=='casing'
+    state.pop(pumping.SIMULATION_PREFERENCE)
+    assert pickle.dumps(state)==before
 
 
 @pytest.mark.parametrize('job', TARGETS)
@@ -202,6 +206,7 @@ def test_target_actual_ui_build_json_and_preserved_static_outputs(job, applicabl
     state.pop('centralizer_config', None)
     state = audit.round_trip(state)
     assert not any(key in state for key in PRIVATE)
+    state[pumping.SIMULATION_PREFERENCE]=False
     geometry_before = fingerprint(chart.resolve_chart_geometry(state))
     with patch.object(pumping.fcm, 'build_three_charts', side_effect=AssertionError('N/A Pumping')), \
          patch.object(adapter, 'solve_static', side_effect=AssertionError('N/A Static')), \
@@ -221,7 +226,7 @@ def test_target_actual_ui_build_json_and_preserved_static_outputs(job, applicabl
     drawings = doc.element.body.xpath('.//wp:docPr/@descr')
     assert drawings.count('Static Well Security and Fluid Sequence') == 1
     assert 'Pumping Simulation Charts' not in drawings and 'Pipe Standoff' not in drawings
-    assert text.count('Pumping simulation charts: Not applicable.') == 1
+    assert text.count(pumping.SIMULATION_OMITTED) == 1
     assert text.count(NA) == 1 and text.count(IX) == text.count(X) == 1
     assert not [table for table in doc.tables if table._tbl in region]
     assert BODY not in text
@@ -315,7 +320,7 @@ def test_target_valid_measured_inputs_still_do_not_enter_simulation(job, applica
     state.update(audit.valid_export_chart_fixture(job), job_type=job)
     assert chart.resolve_chart_geometry(state)['kind'] == 'casing'
     before = pickle.dumps(state)
-    assert pumping.prepare_pumping_simulation(state)['applicable'] is False
+    assert pumping.prepare_pumping_simulation(state)['applicable'] is True
     assert pickle.dumps(state) == before
 
 
@@ -359,7 +364,8 @@ def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch
         app.session_state[pumping.SIMULATION_PREFERENCE]=value
         case.phase(app,'phase7')
         assert tools.compute_phase_status(app.session_state)['phase7']['level']=='ok'
-        assert prepare_calculations(app.session_state.to_dict())==[]
+        if not value:assert prepare_calculations(app.session_state.to_dict())==[]
+    app.session_state[pumping.SIMULATION_PREFERENCE]=False
     state=app.session_state.to_dict()
     (tmp_path/'project.json').write_bytes(save_project(app))
     for prepared in (False,True):
@@ -369,7 +375,7 @@ def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch
     case.export(app)
     data=app.session_state['_compiled_doc_bytes'];(tmp_path/'shallow.docx').write_bytes(data)
     doc=Document(BytesIO(data));text='\n'.join(p.text for p in doc.paragraphs)
-    assert text.count('Pumping simulation charts: Not applicable.')==1
+    assert text.count(pumping.SIMULATION_OMITTED)==1
     assert text.count(NA)==1
     assert any('Schematic'in x for x in doc.element.body.xpath('.//wp:docPr/@descr'))
     case.phase(app,'phase7')
@@ -380,7 +386,9 @@ def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch
     assert prepare_calculations(app.session_state.to_dict())
     for b in list(app.button):
         if b.label=='Confirm measured lab results' and not b.disabled:app.button(key=b.key).click().run()
-    restored=case.app(audit.round_trip(app.session_state.to_dict()));case.export(restored)
+    restored=case.app(audit.round_trip(app.session_state.to_dict()))
+    restored.session_state[pumping.SIMULATION_PREFERENCE]=False
+    case.export(restored)
     assert restored.session_state['lab_qc_params']['Spacer']['rheology']['bhct_down']['readings']['300']=='170'
 
 
@@ -389,6 +397,7 @@ def test_r4a_b2_shallow_scavenger_review_is_mandatory_and_not_placement():
     from project_state import prepare_calculations
     case=audit.AuditRegressions()
     state=attach_scavenger(audit.round_trip(case.configured_app('CSG 24"').session_state.to_dict()))
+    state[pumping.SIMULATION_PREFERENCE]=False
     assert prepare_calculations(state)==[]
     with patch.object(report.st,'session_state',deepcopy(state)):ctx=report.build_master_context()
     assert ctx['has_scavenger'] and [r['name']for r in ctx['slurries']]==['Main']

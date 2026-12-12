@@ -10527,7 +10527,7 @@ def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
     from pathlib import Path
     import cfw128_method_context as scope
     import cfw128_r4a_integration as r
-    from tests.hpna03c_compatibility import original_source, CHANGES
+    from tests.hpna03c_compatibility import original_source, CHANGES, before_r4a_b3_capability
     runtime=r.qualify_runtime()
     import cfw128_er03_numeric_adapter as adapter
     for obsolete in ('0', 'invalid'):
@@ -10541,8 +10541,10 @@ def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
         raw=Path(name).read_bytes()
         original=subprocess.check_output(['git','show','c35efe793dd2194b077e4c444a9ce75669b9491c:'+name])
         assert original_source(raw,name)==original
+        raw=before_r4a_b3_capability(raw,name)  # Test the original HPNA fragments on exact B2 bytes.
         for before,after in CHANGES[name][1]:
             for changed in (raw.replace(after,b'',1),raw+after,raw.replace(after,after+b' ',1)):
+                assert changed!=raw
                 with pytest.raises(AssertionError): original_source(changed,name)
     with scope.method_context(r.RunContext('r4a')):
         with pytest.raises(RuntimeError):
@@ -10958,3 +10960,226 @@ def test_r4a_unified_b1_cheap_source_negatives(bug01_reviewed_report_base,tmp_pa
         'annular_clearance': 'SOURCE_NOT_READY: APP_GEOMETRY_INVALID',
         'shoe24': 'SOURCE_NOT_READY: APP_GEOMETRY_INVALID',
         'shoe25': 'Active Shoe must exceed 25 m; measured Top must be valid.'}
+
+
+@pytest.mark.parametrize('case',R4A_UNIFIED_B1_CASES,ids=[v[0]for v in R4A_UNIFIED_B1_CASES])
+def test_r4a_unified_b3_live_word(bug01_reviewed_report_base,case,tmp_path,monkeypatch):
+    import json
+    import cfw128_er03_numeric_adapter as a
+    import pumping_simulation as pumping
+    import test_audit_regressions as audit
+    from io import BytesIO
+    from docx import Document
+    from zipfile import ZipFile
+    owner,app=r4a_unified_b3_reviewed_app(bug01_reviewed_report_base,case)
+    assert app.toggle(key='_include_simulation_widget').value is True
+    assert not app.error,[e.value for e in app.error]
+    requests=[];run=a.run_app_prediction
+    def capture(source,**scope):
+        receipt=run(source,**scope);requests.append((deepcopy(source),scope));return receipt
+    monkeypatch.setattr(a,'run_app_prediction',capture)
+    captures=[];real=pumping._run_prediction
+    def observe(state):
+        report=real(state);captures.append(report);return report
+    monkeypatch.setattr(pumping,'_run_prediction',observe)
+    next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=120)
+    owner.healthy(app);assert not app.error,[e.value for e in app.error]
+    assert len(captures)==1
+    report=captures[0];receipt=report['result'];end=report['end_state']
+    assert receipt.method[0:2]==('R4A_COMPILED_ONLY_V1','R4A_COMPILED')
+    assert len(report['figure'].axes)==3
+    assert end.terminal_status=='HOLD_TERMINAL_25M_NOT_PROVED'
+    assert pumping._post_pull_conditions().full_dp_mud_recovery is True
+    on=app.session_state['_compiled_doc_bytes'];(tmp_path/'on.docx').write_bytes(on)
+    assert ZipFile(BytesIO(on)).testzip() is None
+    assert any('CFW128 Design/Prediction' in x for x in Document(BytesIO(on)).element.body.xpath('.//wp:docPr/@descr'))
+    # The current seal/session validates; a foreign session never does.
+    assert len(requests)==1
+    current,scope=requests[0]
+    a.validate_app_prediction(current,receipt,**scope)
+    with pytest.raises(ValueError):a.validate_app_prediction(current,receipt,**dict(scope,session_scope='foreign'))
+    with monkeypatch.context() as off:
+        def forbidden(*args,**kwargs):pytest.fail('OFF entered simulation')
+        for name in ('_prediction_enabled','_prediction_request','_prepare_prediction','_run_prediction'):
+            off.setattr(pumping,name,forbidden)
+        app.toggle(key='_include_simulation_widget').set_value(False).run()
+        assert '_compiled_doc_bytes' not in app.session_state
+        next(b for b in app.button if b.label=='Build Word Document').click().run(timeout=120)
+        owner.healthy(app);assert not app.error
+        blob=app.session_state['_compiled_doc_bytes'];(tmp_path/'off.docx').write_bytes(blob)
+        doc=Document(BytesIO(blob))
+        assert sum(p.text==pumping.SIMULATION_OMITTED for p in doc.paragraphs)==1
+        assert not any('CFW128 Design/Prediction' in x for x in doc.element.body.xpath('.//wp:docPr/@descr'))
+    def body(blob):
+            import hashlib, re
+            from lxml import etree
+            from docx.oxml.ns import qn
+            d = Document(BytesIO(blob))
+            result = []
+            for p in d._element.body:
+                pictures = list(p.iter(qn('wp:docPr')))
+                text = ''.join(n.text or '' for n in p.iter(qn('w:t')))
+                if any('CFW128 Design/Prediction' in n.get('descr','') for n in pictures) or text == pumping.SIMULATION_OMITTED:
+                    continue
+                node = deepcopy(p)
+                for n in node.iter():
+                    if qn('r:embed') in n.attrib:
+                        rid = n.get(qn('r:embed'))
+                        n.set(qn('r:embed'), hashlib.sha256(d.part.related_parts[rid].blob).hexdigest())
+                    if n.tag in (qn('wp:docPr'), qn('pic:cNvPr')):
+                        n.set('id', 'image-bookkeeping')
+                        if re.fullmatch(r'Picture \d+', n.get('name', '')):
+                            n.set('name', 'Picture bookkeeping')
+                result.append(etree.tostring(node, method='c14n'))
+            return result
+    assert body(on)==body(blob)
+    (tmp_path/'receipt.json').write_text(json.dumps({'job':case[0],'method':receipt.method,'terminal':end.terminal_status,
+        'holds':end.holds,'conditions':str(pumping._post_pull_conditions())},default=str,indent=2))
+    from test_uat_round10c_integration import save_project
+    (tmp_path/'project.json').write_bytes(save_project(app))
+
+
+def test_r4a_unified_b3_fixed_inverse_and_capability():
+    from pathlib import Path
+    from hashlib import sha256
+    import subprocess
+    import pumping_simulation as pumping
+    import materials_db
+    from tests.hpna03c_compatibility import R4A_B3_PARENT,R4A_B3_CHANGES,before_r4a_b3_capability
+    for job in materials_db.JOB_TYPES:
+        assert pumping.simulation_applicable(job) is (job not in ('CMT PLUG','CMT SQUEEZE',materials_db.CT_JOB))
+    with pytest.raises(ValueError):pumping.simulation_applicable('unknown')
+    for filename,(pin,pairs) in R4A_B3_CHANGES.items():
+        source=Path(filename).read_bytes();parent=subprocess.check_output(['git','show',R4A_B3_PARENT+':'+filename])
+        assert sha256(parent).hexdigest()==pin
+        assert before_r4a_b3_capability(source,filename,require_current=True)==parent
+        for before,after in pairs:
+            for bad in (source.replace(after,before,1),source+after,source.replace(after,b'',1)+after,
+                        source.replace(after,after+b' ',1),source+b'\n# unapproved\n'):
+                with pytest.raises(AssertionError):before_r4a_b3_capability(bad,filename,require_current=True)
+
+
+def r4a_unified_b3_reviewed_app(base,case):
+    import test_audit_regressions as audit
+    source=r4a_unified_b1_source(base,case)
+    owner=audit.AuditRegressions();app=owner.app(source)
+    owner.phase(app,'phase10')
+    owner.phase(app,'phase7')
+    keep=next((x for x in app.button if x.label=='Keep reviewed lab entries'),None)
+    if keep is not None:keep.click().run()
+    for label in ('Confirm measured lab results','Confirm measured Mud lab results'):
+        button=next((x for x in app.button if x.label==label),None)
+        if button is not None:
+            assert not button.disabled
+            button.click().run()
+        else:
+            assert label=='Confirm measured Mud lab results'
+            assert any('Measured Mud BHCT Ramp-Down readings reviewed' in x.value for x in app.success)
+    owner.phase(app,'phase10')
+    return owner,app
+
+
+def test_r4a_unified_b3_missing_mud_off_and_runtime(bug01_reviewed_report_base,monkeypatch,tmp_path):
+    import pumping_simulation as pumping
+    import cfw128_r4a_integration as r
+    import cfw128_er03_numeric_adapter as a
+    from cfw128_method_context import RuntimeUnavailable,MethodIntegrityError
+    from io import BytesIO
+    from docx import Document
+    owner,app=r4a_unified_b3_reviewed_app(bug01_reviewed_report_base,R4A_UNIFIED_B1_CASES[0])
+    assert not app.error
+    source=deepcopy(app.session_state.to_dict())
+    # Genuine existing record becomes incomplete: no invented measurement or forged review.
+    source['lab_qc_params'].pop('Displacement Fluid')
+    missing=owner.app(audit_round_trip_b3(source))
+    owner.phase(missing,'phase10')
+    assert missing.error
+    assert next(b for b in missing.button if b.label=='Build Word Document').disabled
+    missing.toggle(key='_include_simulation_widget').set_value(False).run()
+    assert not missing.error,[e.value for e in missing.error]
+    next(b for b in missing.button if b.label=='Build Word Document').click().run(timeout=120)
+    assert missing.session_state['_compiled_doc_bytes']
+    assert sum(p.text==pumping.SIMULATION_OMITTED for p in Document(BytesIO(missing.session_state['_compiled_doc_bytes'])).paragraphs)==1
+    # A deliberately selected but incomplete measured row remains independently invalid in BOTH modes.
+    from project_state import prepare_calculations
+    for selected in (False,True):
+        invalid=deepcopy(app.session_state.to_dict())
+        invalid[pumping.SIMULATION_PREFERENCE]=selected
+        invalid['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['gel_10_min']=''
+        assert any('Displacement Fluid: Phase VII' in x for x in prepare_calculations(invalid))
+    # Early unavailability alone may auto-OFF; rebuilding is always explicit.
+    clean=audit_round_trip_b3(app.session_state.to_dict())
+    early=owner.app(clean)
+    def unavailable(*args,**kwargs):raise RuntimeUnavailable('B3 synthetic unavailable')
+    with monkeypatch.context() as m:
+        m.setattr(r,'qualify_runtime',unavailable)
+        owner.phase(early,'phase10')
+    assert early.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in early.session_state
+    assert any('B3 synthetic unavailable' in x.value for x in early.warning)
+    next(b for b in early.button if b.label=='Build Word Document').click().run(timeout=120)
+    assert early.session_state['_compiled_doc_bytes']
+    # Late failure cannot publish stale bytes or retry implicitly.
+    late=owner.app(clean);owner.phase(late,'phase10')
+    with monkeypatch.context() as m:
+        m.setattr(a,'run_app_prediction',unavailable)
+        next(b for b in late.button if b.label=='Build Word Document').click().run(timeout=120)
+    assert late.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in late.session_state
+    # Integrity failure is never auto-OFF or a fallback.
+    broken=owner.app(clean);owner.phase(broken,'phase10')
+    def integrity(*args,**kwargs):raise MethodIntegrityError('B3 integrity sentinel')
+    with monkeypatch.context() as m:
+        m.setattr(a,'run_app_prediction',integrity)
+        next(b for b in broken.button if b.label=='Build Word Document').click().run(timeout=120)
+    assert broken.toggle(key='_include_simulation_widget').value is True
+    assert '_compiled_doc_bytes' not in broken.session_state
+    assert any('B3 integrity sentinel' in x.value for x in broken.error)
+
+
+def audit_round_trip_b3(source):
+    import test_audit_regressions as audit
+    return audit.round_trip(source)
+
+
+def test_r4a_unified_b3_off_cold_and_warm_no_work(monkeypatch,tmp_path):
+    import subprocess,sys,json
+    import cfw128_er03_numeric_adapter as a
+    import cfw128_preflight as preflight
+    import cfw128_r4a_integration as r
+    import cfw128_hb03t_frozen as hb
+    import cfw128_c2e8_post_pull_review as end
+    import pumping_simulation as pumping
+    def forbidden(*args,**kwargs):pytest.fail('OFF crossed a simulation boundary')
+    for module,names in ((pumping,('_prediction_enabled','_prediction_request','_prepare_prediction','_run_prediction')),
+                         (a,('app_prediction_signature','prepare_app_prediction','run_app_prediction','render_app_prediction','capture_design_inputs')),
+                         (preflight,('preflight_project',)),(r,('runtime','qualify_runtime')),
+                         (hb,('fit_full_hb',)),(end,('assess_native_end_state',)),
+                         (a.event_vertical,('simulate',)),(a.event_directional,('simulate',)),
+                         (pumping.fcm,('build_three_charts',))):
+        for name in names:monkeypatch.setattr(module,name,forbidden)
+    for job,*_ in R4A_UNIFIED_B1_CASES:
+        state={'job_type':job,pumping.SIMULATION_PREFERENCE:False}
+        report=pumping.run_pumping_simulation(state)
+        pumping.validate_pumping_report(state,report)
+        assert report['omitted'] and report['message']==pumping.SIMULATION_OMITTED
+        assert pumping.source_signature(state)==report['source_signature']
+    script='''
+import sys,builtins,json
+import pumping_simulation as p
+before=set(sys.modules)
+original=builtins.__import__
+def guarded(name,*args,**kwargs):
+    assert not name.startswith(('cfw128_','numba','llvmlite')),name
+    return original(name,*args,**kwargs)
+builtins.__import__=guarded
+for job in ('CSG 30"','CSG 24"','CSG 20"','CSG 18 5/8"'):
+    state={'job_type':job,p.SIMULATION_PREFERENCE:False}
+    report=p.run_pumping_simulation(state);p.validate_pumping_report(state,report)
+    assert report['omitted'] and p.source_signature(state)==report['source_signature']
+assert not any(n.startswith(('cfw128_','numba','llvmlite')) for n in set(sys.modules)-before)
+print(json.dumps({'new_imports':sorted(set(sys.modules)-before),'simulation_calls':0,'jobs':4}))
+'''
+    result=subprocess.run([sys.executable,'-B','-c',script],capture_output=True,text=True,timeout=30)
+    (tmp_path/'cold-off.log').write_text(result.stdout+result.stderr)
+    assert result.returncode==0,result.stdout+result.stderr
