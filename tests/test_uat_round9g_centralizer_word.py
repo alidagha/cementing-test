@@ -22,7 +22,7 @@ import phase_10_procedure as report
 import well_report
 import test_audit_regressions as audit
 from test_uat_round9f_phase9 import configured
-from centralizer_fixtures import execute_centralizer
+from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer
 from test_audit_regressions import legacy_word_fixture
 
 pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
@@ -112,7 +112,9 @@ def test_direct_context_cannot_bypass_current_result(word_state, catalog, condit
 @pytest.mark.parametrize("custom", [False, True])
 def test_companion_view_owns_report_without_solver_rerun(catalog, physics, mode, custom):
     import cement_charts_engine as companion
-    state = configured(catalog, physics=physics, mode=mode, use_custom=custom)
+    state = configured(catalog, mode=mode, use_custom=custom)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     phase9.execute(state, catalog)
     before = deepcopy(state)
     with patch.object(adapter, "solve_static", side_effect=AssertionError("report ran Static")), \
@@ -247,7 +249,12 @@ def test_all_four_modes_actual_word_without_execution_during_export(word_state,p
         engineering_tools.validate_lab_rheology(qc,'Main')
         qc['reviewed']=True
         qc['review_signature']=engineering_tools.lab_review_signature(qc,state['lab_grid_dfs']['Main'])
-    execute_centralizer(state,physics=physics,mode=mode,custom=physics=='dynamic')
+    execute_centralizer(state,mode=mode,custom=physics=='dynamic')
+    if physics == 'dynamic':
+        invalid = deepcopy(state)
+        invalid['centralizer_config']['physics_mode'] = 'dynamic'
+        prepared = context(invalid)['centralizer_report']
+        assert prepared['current'] is False and prepared['view'] is None
     with patch.object(adapter,'solve_static',side_effect=AssertionError('export executed Static')), \
          patch.object(adapter,'solve_dynamic',side_effect=AssertionError('export executed Dynamic')), \
          patch.object(adapter.centralizer_engine,'compute_standoff_profile',side_effect=AssertionError('export ran physics')), \
@@ -604,15 +611,25 @@ def test_uat22b_direct_without_target_exports_the_same_actual_placement(word_sta
 @pytest.mark.parametrize('physics', ['static', 'dynamic'])
 @pytest.mark.parametrize('mode', ['direct', 'optimize'])
 def test_uat22_integration_unsampled_zone_cannot_supply_numeric_word_row(catalog, mode, physics):
-    state = configured(catalog, physics=physics, mode=mode)
+    state = configured(catalog, mode=mode)
     zone = state['centralizer_config']['zones'][0]
     state['centralizer_config']['zones'] = [{**zone, 'top_md': top, 'bottom_md': bottom}
                                            for top, bottom in ((0., 475.), (475., 475.01), (700., 1000.))]
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state, catalog)
+        config = state['centralizer_config']
+        dynamic = adapter.solve_dynamic(state, config['zones'], catalog, mode=mode,
+                                        aux_rheology=config['aux_rheology'])
+        assert dynamic['profile']['zones_min'][1]['min_stdf'] == 2.0
+        assert dynamic['zones'][1]['achieved_min_stdf'] is None
+        assert dynamic['zones'][1]['meets_target'] is False
     result = phase9.execute(state, catalog)
     assert phase9.result_is_current(state, catalog)
     assert result['zones'][1]['target'] > 0.
     assert result['zones'][1]['count'] == 0 and result['zones'][1]['achieved_min_stdf'] is None
     assert result['profile']['zones_min'][1]['min_stdf'] == 2.0  # Native empty-window sentinel.
+    assert result['zones'][1]['min_stdf'] is result['zones'][1]['min_depth'] is None
+    assert result['zones'][1]['meets_target'] is False
     original = deepcopy(result)
     with patch.object(bridge()._companion(), 'build_view', side_effect=AssertionError('Unsampled zone reached Word')), \
          pytest.raises(ValueError, match='Word requires an evaluated minimum standoff for Zone 2'):
@@ -646,3 +663,44 @@ def test_arial_internal_save_faces_and_concurrent_schematic_isolation(catalog, t
         assert pipe.result().startswith(b'\x89PNG')
         assert Path(well.result()).read_bytes().startswith(b'\x89PNG')
     assert len(captures) == 2 and dict(rcParams) == before
+
+
+def test_cent_b2_static_word_equivalence(word_state, tmp_path):
+    import json
+    from project_state import prepare_calculations
+    state = deepcopy(word_state)
+    assert prepare_calculations(state) == []
+    result = execute_centralizer(state)
+    captures = (state['_centralizer_signature'], result)
+    baseline_result_sha = "150f907c2939926682509c69058eeae8a3b39987158cc323f26a9ed2c5eed512"
+    serialized = json.dumps(captures, sort_keys=True).encode()
+    assert hashlib.sha256(serialized).hexdigest() == baseline_result_sha
+    (tmp_path/'static.json').write_bytes(serialized)
+    (tmp_path/'static.docx').write_bytes(render(context(state)))
+
+
+def test_cent_b2_operational_dynamic_admission(catalog):
+    import json
+    from project_io import decode_project
+    from test_uat_round9f_phase9 import ui_app
+
+    state = configured(catalog)
+    assert_operational_dynamic_rejected(state, catalog)
+    for mode in ('dynamic', 'unknown'):
+        config = {**state['centralizer_config'], 'physics_mode': mode}
+        raw = json.dumps({'job_type': state['job_type'], 'centralizer_config': config}).encode()
+        with pytest.raises(ValueError, match="physics_mode 'static'"):
+            decode_project(raw, audit.namespace['deserialize_item'])
+    app = ui_app(state)
+    assert not any(r.label == 'Physics' for r in app.radio)
+    assert not any(e.label == 'Calculation sources' for e in app.expander)
+    with patch.object(adapter, 'solve_dynamic', side_effect=AssertionError('Dynamic dispatched')), \
+         patch.object(adapter, 'build_dynamic_payload', side_effect=AssertionError('Dynamic prepared')), \
+         patch.object(adapter, 'solve_static', wraps=adapter.solve_static) as called:
+        for mode in ('direct', 'optimize'):
+            app.radio(key='_centralizer_placement').set_value(mode).run()
+            app.button(key='_centralizer_execute').click().run()
+            assert not app.exception and not app.error
+            assert app.session_state['_centralizer_result']['mode'] == mode
+            assert phase9.result_is_current(app.session_state.to_dict(), catalog)
+        assert [call.kwargs['mode'] for call in called.call_args_list] == ['direct', 'optimize']

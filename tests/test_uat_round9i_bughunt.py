@@ -11,6 +11,8 @@ from docx import Document
 from docx.oxml.ns import qn
 import pytest
 
+from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
+
 import centralizer_adapter as adapter
 import centralizer_report as bridge
 import engineering_tools as tools
@@ -43,7 +45,7 @@ def saved_bytes(state):
 
 @pytest.mark.parametrize("use_custom", [False, True])
 def test_repeated_restore_execute_failure_repair_cannot_resurrect_success(catalog, use_custom):
-    state = configured(catalog, physics="dynamic", use_custom=use_custom)
+    state = configured(catalog, use_custom=use_custom)
     # H07 keeps the same failure/repair cycle on its actual Phase-VII source.
     state["fluids_config"]["active"] = ["Spacer Ahead" if name == "Spacer" else name
                                          for name in state["fluids_config"]["active"]]
@@ -71,8 +73,14 @@ def test_repeated_restore_execute_failure_repair_cannot_resurrect_success(catalo
         phase9.execute(state, catalog)
         measured = state["lab_qc_params"].pop("Spacer Ahead")
         with pytest.raises(ValueError, match="MissingRheology"):
-            phase9.execute(state, catalog)
+            standalone_dynamic(state, catalog)
         state["lab_qc_params"]["Spacer Ahead"] = measured
+        zone = state["centralizer_config"]["zones"][0]
+        product = zone["product_nr"], zone["custom_product_id"]
+        zone.update(product_nr=None, custom_product_id=None)
+        with pytest.raises(ValueError, match="select exactly one Official or Custom"):
+            phase9.execute(state, catalog)
+        zone["product_nr"], zone["custom_product_id"] = product
         assert not phase9.result_is_current(state, catalog)  # Repair alone is not Execute.
         assert "_centralizer_result" not in state and "_centralizer_signature" not in state
         phase9.execute(state, catalog)
@@ -134,22 +142,25 @@ def test_middle_delete_then_first_edit_and_failed_execute_survive_navigation(cat
 
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_mode_and_active_auxiliary_transition_cycle_consumes_only_current_sources(catalog, physics):
-    state = configured(catalog, physics=physics)
+    state = configured(catalog)
     phase9.execute(state, catalog)
     original = state["_centralizer_signature"]
     state["fluids_config"]["active"].append("Spacer Behind")
-    assert phase9.result_is_current(state, catalog) == (physics == "static")
+    assert phase9.result_is_current(state, catalog)
     if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
         state["lab_qc_params"].pop("Spacer Behind", None)
         with pytest.raises(ValueError, match="MissingRheology.*Spacer Behind"):
-            phase9.execute(state, catalog)
+            standalone_dynamic(state, catalog)
         state["lab_qc_params"]["Spacer Behind"] = {"rheology": audit.valid_export_rheology_fixture()}
-        assert not phase9.result_is_current(state, catalog)
-        phase9.execute(state, catalog)
+        assert standalone_dynamic(state, catalog)["diagnostics"]["rheology"]["Spacer Behind"]
     state["fluids_config"]["active"].remove("Spacer Behind")
-    phase9.execute(state, catalog)
     assert state["_centralizer_signature"] == original
-    state["centralizer_config"]["physics_mode"] = "dynamic" if physics == "static" else "static"
+    state["centralizer_config"]["physics_mode"] = "dynamic"
+    assert not phase9.result_is_current(state, catalog)
+    with pytest.raises(ValueError, match="physics_mode 'static'"):
+        phase9.execute(state, catalog)
+    state["centralizer_config"]["physics_mode"] = "static"
     assert not phase9.result_is_current(state, catalog)
     phase9.execute(state, catalog)
     state["centralizer_config"]["aux_rheology"]["Pre Flush"]["300"] += 1.

@@ -529,7 +529,7 @@ def solve_static(state, zones, products, *, mode, override=None, custom_products
 
 
 def _normalized_solver_result(payload, profile, mode, *, zone_sources=None):
-    """Project engine placement, final-profile minimum and design assessment separately."""
+    """Project placement and the final whole-string target assessment."""
     products_by_name = {product["name"]: product for product in payload["products"]}
     normalized = []
     for index, zone in enumerate(payload["zones"]):
@@ -548,18 +548,19 @@ def _normalized_solver_result(payload, profile, mode, *, zone_sources=None):
         if mode == "direct":
             placement = _direct_zone_placement(payload, index)
             row.update(density_computed=zone["density"],
-                       min_stdf=final_minimum["min_stdf"] if target is not None else achieved,
-                       min_depth=final_minimum["min_depth"] if target is not None or achieved is not None else None,
-                       count=placement["count"],
-                       meets_target=final_minimum["min_stdf"] >= target if target is not None else None)
+                       meets_target=(achieved is not None and achieved >= target
+                                     if target is not None else None),
+                       count=placement["count"])
             mds, spacing = placement["mds"], placement["spacing_m"]
         else:
             optimized = profile["zones"][index]
             row.update({field: optimized[field] for field in
-                        ("density_computed", "count", "min_stdf", "meets_target")}, min_depth=None)
+                        ("density_computed", "count", "meets_target")})
             mds, spacing = optimized["centralizer_md"], optimized["spacing_m"]
         # Match the exact MD precision of the frozen final whole-string profile.
-        row.update(centralizer_md=[round(md, 6) for md in mds], spacing_m=spacing, achieved_min_stdf=achieved)
+        row.update(centralizer_md=[round(md, 6) for md in mds], spacing_m=spacing,
+                   min_stdf=achieved, min_depth=final_minimum["min_depth"] if achieved is not None else None,
+                   achieved_min_stdf=achieved)
         normalized.append(row)
     return {"mode": mode, "zones": normalized, "profile": profile}
 

@@ -45,7 +45,7 @@ def projects():
             state['fluids_config']['params']['Diesel'] = deepcopy(DIESEL)
             state['lab_qc_params']['Diesel'] = {'rheology': audit.valid_export_rheology_fixture()}
             assert ps.prepare_calculations(state) == expected_issues
-            execute_centralizer(state, physics='dynamic')
+            execute_centralizer(state)
             cache[key] = state
         state = deepcopy(cache[key])
         state['mud_type'] = mud
@@ -54,7 +54,7 @@ def projects():
         ps.reconcile_fluid_applicability(state)
         assert ps.prepare_calculations(state) == expected_issues
         if not phase9.result_is_current(state):
-            execute_centralizer(state, physics='dynamic')
+            execute_centralizer(state)
         return state
     return get
 
@@ -322,7 +322,7 @@ def test_real_build_and_active_obm_save_restore_keep_diesel_and_current_consumer
     assert saved['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']
     assert saved['lab_qc_params']['Diesel'] == state['lab_qc_params']['Diesel']
     assert '_centralizer_result' not in saved
-    execute_centralizer(restored.session_state, physics='dynamic')
+    execute_centralizer(restored.session_state)
     data = build(restored)
     current = restored.session_state.to_dict()
     assert phase9.result_is_current(current)
@@ -354,7 +354,7 @@ def test_real_inactive_wbm_restore_obm_selection_and_export_do_not_reactivate_di
     assert not app.checkbox(key='chk_fluid_Diesel').value
     assert app.session_state['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']
     assert app.session_state['lab_qc_params']['Diesel'] == state['lab_qc_params']['Diesel']
-    execute_centralizer(app.session_state, physics='dynamic')
+    execute_centralizer(app.session_state)
     data = build(app)
     assert_diesel_word_scope(Document(BytesIO(data)), False)
 

@@ -27,7 +27,7 @@ import pumping_simulation as pumping
 import well_schematic_adapter as schematic
 import test_audit_regressions as audit
 from test_audit_regressions import legacy_word_fixture
-from centralizer_fixtures import execute_centralizer
+from centralizer_fixtures import execute_centralizer, standalone_dynamic
 from test_uat_round8a_chart_model import balanced_state
 from test_uat_round9e_dynamic_solver import readings
 from test_uat_round10a_pumping_simulation import program_state
@@ -511,7 +511,10 @@ def test_diesel_independent_numerical_sources_and_centralizer_currentness(projec
         assert state["fluid_data"]["Diesel"]["duration_min"] == 2 * initial["fluid_data"]["Diesel"]["duration_min"]
     if change == "rate":
         assert state["fluid_data"]["Diesel"]["duration_min"] == .5 * initial["fluid_data"]["Diesel"]["duration_min"]
-    assert phase9.result_is_current(state) == (change in ("rate", "surface", "gel"))
+    assert phase9.result_is_current(state) == (change in ("rate", "reading", "surface", "gel"))
+    if change == "reading":
+        catalog = centralizer.load_official_catalog()
+        assert standalone_dynamic(state, catalog, prepare=True) != standalone_dynamic(initial, catalog, prepare=True)
     assert state["fluids_config"]["params"]["Pre Flush"] == initial["fluids_config"]["params"]["Pre Flush"]
 
 
@@ -558,7 +561,7 @@ def test_small_consumed_geometry_change_stales_real_centralizer_and_shared_word_
     frame.loc[frame.Description == description, "ID (in)"] -= .001
     assert not phase9.result_is_current(state)
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert phase9.result_is_current(state)
     finite(state["_centralizer_result"]["profile"])
     assert_shared_geometry(state, context(state))

@@ -219,7 +219,7 @@ def test_malformed_saved_report_history_cannot_crash_restore_action(project, his
     except ValueError:
         return
     app = publish(raw)
-    execute_centralizer(app.session_state, physics="dynamic")
+    execute_centralizer(app.session_state)
     CASE.phase(app, "phase10")
     app.button(key="_restore_procedure_text").click().run()
     CASE.healthy(app)
@@ -230,7 +230,7 @@ def test_valid_saved_report_history_restores_the_actual_previous_revision(projec
     prior = 'Previous owner revision & <متن> "review"'
     state["report_text_state"]["procedure_text"]["history"] = [prior]
     app = publish(saved(state))
-    execute_centralizer(app.session_state, physics="dynamic")
+    execute_centralizer(app.session_state)
     CASE.phase(app, "phase10")
     app.button(key="_restore_procedure_text").click().run()
     CASE.healthy(app)
@@ -582,7 +582,7 @@ def test_stale_persisted_derived_data_cannot_outrank_sources_or_resurrect_word(p
     assert eng.compute_phase_status(app.session_state)["phase7"]["level"] != "ok"
     blocked(app)
     review_main(app, sync=True)
-    execute_centralizer(app.session_state, physics="dynamic")
+    execute_centralizer(app.session_state)
     document = Document(BytesIO(build(app)))
     train = [row.cells[0].text for row in sequence_table(document).rows[1:]]
     assert train.count("Main") == train.count("Diesel") == 1

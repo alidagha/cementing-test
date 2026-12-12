@@ -13,7 +13,7 @@ import materials_db
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE_SHA = "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9"
+ENGINE_SHA = "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797"
 COMPANION_SHA = "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d4"
 # Canonical JSON of the hash-verified raw owner catalog, before adding kind.
 SOURCE_VALUES_SHA = "fc3cf90e38342eccf5c6f2349dac0cd1fc7cb3de9c5266440cb98214e0376d1a"

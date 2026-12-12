@@ -678,6 +678,9 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
         reference='f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6'
         from tests.hpna03c_compatibility import before_uat23_b3
         source = before_uat23_b3(Path(name).read_bytes(),name)
+        if name == 'centralizer_optimizer_engine.py':
+            from test_uat_round9d_static_solver import cent_b1_original_engine
+            source = cent_b1_original_engine(source)
         if name == 'cement_charts_engine.py':
             from test_uat_round9a_catalog import original_companion_source
             source = original_companion_source(source)

@@ -23,7 +23,7 @@ import project_state as ps
 import engineering_tools as eng
 import phase_5_cement as phase5
 import phase_10_procedure as report
-from centralizer_fixtures import execute_centralizer
+from centralizer_fixtures import standalone_dynamic, execute_centralizer
 from test_uat_round10c_integration import save_project, restore_project
 from test_uat_round12a5_diesel_word_e2e import projects as diesel_projects, word, sequence_table
 from test_uat_round12b_lnr_4_1_2 import word_project as fractional_project
@@ -120,7 +120,7 @@ def projects():
                 CASE.phase(app, "phase7")
                 next(b for b in app.button if b.key.startswith("_sync_btn_main_")).click().run()
                 next(b for b in app.button if b.key.startswith("_confirm_lab_btn_main_")).click().run()
-            execute_centralizer(app.session_state, physics="dynamic")
+            execute_centralizer(app.session_state)
             CASE.export(app)
             state = app.session_state.to_dict()
             assert ps.prepare_calculations(state) == []
@@ -226,7 +226,7 @@ def test_valid_hardware_edit_after_execution_reaches_every_consumer(projects, fi
     assert "_compiled_doc_bytes" not in state
     advisory = assert_advisory_context(state)
     assert_shared_geometry(state, advisory)
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert_shared_geometry(state, context(state))
 
 
@@ -241,7 +241,7 @@ def test_basic_formation_new_geometry_rebuilds_domain_and_shared_placement(proje
     domain = chart.current_open_hole_domain(state)
     assert domain["top_md"] == 1600.0 != old["top_md"]
     assert state["_cement_chart_model"]["formation_pressure"]["domain"] == domain
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert_shared_geometry(state, context(state))
 
 
@@ -280,7 +280,7 @@ def test_liner_actual_id_and_hanger_depth_after_execution_drive_shared_geometry(
     assert prepared.pipe_sections[-1].id_in == id_in
     assert prepared.pipe_sections[-1].z_top == 1050.0
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert_shared_geometry(state, context(state))
     assert db.DEFAULT_HOLE_SIZES[LNR] == '6"'
     assert 'TIE BACK LNR 4 1/2"' in db.JOB_TYPES
@@ -297,7 +297,7 @@ MATRIX = [
     ("pipe Joint", (False, True, False, False, False), True),
     ("Main volume", (True, True, True, False, False), True),
     ("Diesel density", (True, True, True, False, False), True),
-    ("Diesel bhct_down", (False, True, True, False, False), True),
+    ("Diesel bhct_down", (False, False, True, False, False), True),
     ("Diesel Surface", (False, False, False, False, False), False),
     ("Diesel gel", (False, False, True, False, False), True),
     ("report placement", (False, False, False, False, False), True),
@@ -344,7 +344,12 @@ def test_source_to_consumer_relevance_matrix_after_execution(projects, change, e
     state = projects()
     before = signatures(state)
     old_document = report.document_signature(context(state), report.TEMPLATE_PATH)
+    if change == "Diesel bhct_down":
+        catalog = centralizer.load_official_catalog()
+        dynamic_before = standalone_dynamic(state, catalog, prepare=True)
     mutate(state, change)
+    if change == "Diesel bhct_down":
+        assert standalone_dynamic(state, catalog, prepare=True) != dynamic_before
     after = signatures(state)
     assert tuple(a != b for a, b in zip(after, before)) == expected
     assert phase9.result_is_current(state) == (not expected[1])
@@ -356,7 +361,7 @@ def test_source_to_consumer_relevance_matrix_after_execution(projects, change, e
     if expected[1]:
         advisory = assert_advisory_context(state)
         assert report.document_signature(advisory, report.TEMPLATE_PATH) != old_document
-        execute_centralizer(state, physics="dynamic")
+        execute_centralizer(state)
     ctx = context(state)
     assert (report.document_signature(ctx, report.TEMPLATE_PATH) != old_document) == word_changes
     if change == "report placement":
@@ -380,7 +385,7 @@ def test_capacity_excess_and_report_metadata_remain_distinct_after_calculation(p
     assert chart.resolve_cement_placement(state) != old
     assert not phase9.result_is_current(state)
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     ctx = context(state)
     assert ctx["slurries"][0]["top"] == "2100.0 m"
     assert ctx["slurries"][0]["bottom"] == "2900.0 m MD"
@@ -414,7 +419,7 @@ def test_advanced_formation_domain_changes_preserve_sources_and_block_extrapolat
         state["formation_pressure_config"]["profile"][0].update(pore_psi=2200., frac_psi=6500.)
         ps.reconcile_formation_profile(state)
         assert ps.prepare_calculations(state) == []
-        execute_centralizer(state, physics="dynamic")
+        execute_centralizer(state)
         assert context(state)["cement_chart_report"]["model"]["formation_pressure"]["domain"]["top_md"] == previous_shoe
 
 
@@ -424,7 +429,7 @@ def annular_diesel(projects):
     capacity = centralizer.build_fluid_snapshot(state)["capacity_bbl"]["inside"]
     state["fluids_config"]["params"]["Displacement Fluid"]["volume"] = capacity
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     snapshot = centralizer.build_fluid_snapshot(state)
     assert {"Diesel", "Pre Flush"} <= {row["fluid"] for row in snapshot["annulus_intervals"]}
     assert {"Diesel", "Pre Flush"} <= {row["fluid"] for row in state["_cement_chart_model"]["annular_intervals"]}
@@ -436,6 +441,8 @@ def annular_diesel(projects):
                                     "Pre Flush volume", "Pre Flush density", "inactive Diesel", "WBM"])
 def test_annular_diesel_preflush_changes_remain_independent_across_consumers(annular_diesel, change):
     state = deepcopy(annular_diesel)
+    catalog = centralizer.load_official_catalog()
+    dynamic_before = standalone_dynamic(state, catalog, prepare=True) if change == "Diesel rheology" else None
     original_static = chart.build_chart_model(state)
     original_lab = deepcopy(state["lab_qc_params"]["Diesel"])
     original_diesel = deepcopy(state["fluids_config"]["params"]["Diesel"])
@@ -453,19 +460,21 @@ def test_annular_diesel_preflush_changes_remain_independent_across_consumers(ann
         state["mud_type"] = state["well_data"]["mud_type"] = "WBM"
         ps.restore_canonical_fields(state)
     active = "Diesel" in state["fluids_config"]["active"]
-    assert not phase9.result_is_current(state)
+    assert phase9.result_is_current(state) == (change == "Diesel rheology")
     prepared = pumping.prepare_pumping_simulation(state)["inputs"]
     assert ("Diesel" in prepared["rheology"]) == active
     assert list(prepared["fluid_data"]) == [name for name in db.HYDRAULIC_EXECUTION_ORDER if name in state["fluids_config"]["active"]]
     assert ps.prepare_calculations(state) == []
     current = chart.build_chart_model(state)
     if change == "Diesel rheology":
+        assert standalone_dynamic(state, catalog, prepare=True) != dynamic_before
         assert current == original_static
         assert state["fluids_config"]["params"]["Diesel"] == original_diesel
     else:
         assert state["lab_qc_params"]["Diesel"] == original_lab
-    execute_centralizer(state, physics="dynamic")
-    assert ("Diesel" in state["_centralizer_result"]["diagnostics"]["rheology"]) == active
+    execute_centralizer(state)
+    dynamic = standalone_dynamic(state, catalog)
+    assert ("Diesel" in dynamic["diagnostics"]["rheology"]) == active
     if active:
         snapshot = centralizer.build_fluid_snapshot(state)
         intervals = snapshot["annulus_intervals"]
@@ -493,7 +502,7 @@ def test_fully_returned_diesel_has_no_ghost_annulus_but_retains_active_sequence(
     assert snapshot["per_fluid"]["Diesel"]["returned_bbl"] == state["fluids_config"]["params"]["Diesel"]["volume"]
     assert all(row["fluid"] != "Diesel" for row in snapshot["annulus_intervals"])
     assert "Diesel" in pumping.prepare_pumping_simulation(state)["inputs"]["rheology"]
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert [row["name"] for row in context(state)["fluids_train"]].count("Diesel") == 1
 
 
@@ -521,7 +530,7 @@ def test_sodium_multi_edit_checkpoint_changes_only_formulation_consumers(project
     assert ps.prepare_calculations(state) == []
     assert (chart.build_chart_model(state), phase9.source_signature(state), pumping.source_signature(state),
             schematic.prepare_schematic(state), chart.formation_source(state)) == physical
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     ctx = context(state)
     assert ctx["slurries"][0]["additives"][0]["Name"] == "Sodium Silicate"
     assert ctx["slurries"][0]["additives"][0]["(lbs or gal)/sk"] == "0.75 gal/sk"
@@ -553,7 +562,7 @@ def test_save_after_source_change_before_rebuild_then_different_consumer_first(p
     assert sources(restored) == expected
     assert prepared["inputs"]["geometry"].track_depth_m == drawing["casings"][drawing["current_job"]["target_index"]]["shoe_md"]
     assert_shared_geometry(restored, assert_advisory_context(restored))
-    execute_centralizer(restored, physics="dynamic")
+    execute_centralizer(restored)
     assert_shared_geometry(restored, context(restored))
 
 
@@ -568,7 +577,7 @@ def test_real_engines_render_after_multiple_source_edits_in_unusual_order(projec
     drawing = schematic.prepare_schematic(state)
     schematic_engine.render_well_schematic(drawing, str(tmp_path / "updated-liner.png"), dpi=72)
     assert sources(state) == expected
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert phase9.result_is_current(state)
     assert ps.prepare_calculations(state) == []
     ctx = context(state)
@@ -603,7 +612,7 @@ def test_explicit_new_tieback_host_is_shared_without_rewriting_source_history(pr
     assert centralizer.to_engine_geometry(state)["wellbore"]["prev_casing_id"] == pytest.approx(10.75 * .0254)
     assert not phase9.result_is_current(state)
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert_shared_geometry(state, context(state))
     assert state["hardware_table"].iloc[:len(frame)].to_dict("records") == frame.to_dict("records")
 
@@ -648,7 +657,7 @@ def test_archived_sodium_slurry_does_not_leak_into_active_engineering_or_word(pr
     assert "Main" not in pumping.prepare_pumping_simulation(state)["inputs"]["fluid_data"]
     assert "Main" not in centralizer.build_fluid_snapshot(state)["per_fluid"]
     assert schematic.prepare_schematic(state) == schematic.prepare_schematic(projects())
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     ctx = context(state)
     doc = word(ctx)
     assert "Sodium Silicate" not in "\n".join(node.text or "" for node in doc.element.iter()
@@ -683,5 +692,5 @@ def test_conflicting_tieback_lap_blocks_drawing_and_word_without_rewriting_physi
     assert ps.prepare_calculations(restored) == []
     assert chart.build_chart_model(restored) == original[0]
     assert pump_geometry(restored) == original[3]
-    execute_centralizer(restored, physics="dynamic")
+    execute_centralizer(restored)
     assert_shared_geometry(restored, context(restored))

@@ -22,7 +22,7 @@ import phase_10_procedure as report
 from project_io import replace_project_state
 from project_state import fingerprint, is_project_key
 import test_audit_regressions as audit
-from centralizer_fixtures import execute_centralizer
+from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer, standalone_dynamic
 from test_uat_round9e_dynamic_solver import readings
 from test_uat_round9f_phase9 import configured
 from test_uat_round9g_centralizer_word import ix_region
@@ -89,6 +89,8 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
         product.update(kind="spring", bows=6, min_od_in=product["pipe_size_in"],
                        max_od_in=geometry["wellbore"]["hole_size"] / adapter.INCH_TO_M,
                        restoring_force_lbf=50., starting_force_lbf=10., running_force_lbf=10.)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     before = canonical(state)
     route = "solve_static" if physics == "static" else "solve_dynamic"
     other = "solve_dynamic" if physics == "static" else "solve_static"
@@ -97,14 +99,12 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
          patch.object(engine, "compute_standoff_profile", wraps=engine.compute_standoff_profile) as direct, \
          patch.object(engine, "optimize_placement", wraps=engine.optimize_placement) as optimize, \
          patch.object(engine, "run_full_analysis", side_effect=AssertionError("Wrong solver API")):
-        result = phase9.execute(state, catalog)
+        solve = standalone_dynamic if physics == "dynamic" else phase9.execute
+        result = solve(state, catalog)
         assert call.call_count == 1 and call.call_args.kwargs["mode"] == mode
         assert (optimize.call_count == 1) if mode == "optimize" else (optimize.call_count == 0)
         assert direct.call_count >= 1
     assert canonical(state) == before
-    assert result is state["_centralizer_result"]
-    assert phase9.result_is_current(state, catalog)
-    assert tools.compute_phase_status(state)["phase9"]["level"] == "ok"
     for name in ("centralizer_md", "stdf_at", "between_stdf", "tension_force", "normal_force"):
         assert result["profile"][name]
         assert all(math.isfinite(value) for value in result["profile"][name])
@@ -115,6 +115,13 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
         assert actual["product_name"] == adapter.resolve_zone_product(
             source, catalog, state["centralizer_config"]["custom_products"])["name"]
         assert type(actual["meets_target"]) is bool and math.isfinite(actual["min_stdf"])
+    if physics == "dynamic":
+        assert "_centralizer_result" not in state
+        state["centralizer_config"]["physics_mode"] = "static"
+        result = phase9.execute(state, catalog)
+    assert result is state["_centralizer_result"]
+    assert phase9.result_is_current(state, catalog)
+    assert tools.compute_phase_status(state)["phase9"]["level"] == "ok"
     with patch.object(adapter, "solve_static", side_effect=AssertionError("Report solved again")), \
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Report solved again")):
         prepared = bridge.prepare_report(state)
@@ -132,7 +139,9 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 @pytest.mark.parametrize("use_custom", [False, True])
 def test_real_project_restore_requires_execute_before_report(catalog, physics, use_custom):
-    state = configured(catalog, physics=physics, use_custom=use_custom)
+    state = configured(catalog, use_custom=use_custom)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
     state["hardware_table"] = state["hardware_table"].assign(**{"Collapse (psi)": None, "Burst (psi)": None})
     phase9.execute(state, catalog)
     saved = audit.round_trip(state)
@@ -152,12 +161,15 @@ def test_real_project_restore_requires_execute_before_report(catalog, physics, u
 
 @pytest.mark.parametrize("edit", ["geometry", "fluid", "product", "zone", "mud", "lab", "aux", "pump"])
 def test_consumed_source_edit_blocks_report_without_implicit_reexecution(catalog, edit):
-    state = configured(catalog, physics="dynamic", use_custom=True)
+    state = configured(catalog, use_custom=True)
     if edit == "aux":
         state["fluids_config"]["active"].append("Spacer Ahead")
         state["fluids_config"]["params"]["Spacer Ahead"] = dict(state["fluids_config"]["params"]["Spacer"])
         state["lab_qc_params"]["Spacer Ahead"] = {"rheology": audit.valid_export_rheology_fixture()}
     phase9.execute(state, catalog)
+    hydraulic = edit in {"mud", "lab", "aux", "pump"}
+    if hydraulic:
+        before = standalone_dynamic(state, catalog, prepare=True)
     if edit == "geometry": state["well_geometry"]["td_m"] = 1300.
     elif edit == "fluid": state["fluids_config"]["params"]["Tail"]["volume"] += 1.
     elif edit == "product": state["centralizer_config"]["custom_products"][0]["description"] = "Selected edited"
@@ -166,7 +178,12 @@ def test_consumed_source_edit_blocks_report_without_implicit_reexecution(catalog
     elif edit == "lab": state["lab_qc_params"]["Tail"]["rheology"]["bhct_down"]["readings"]["300"] += 1.
     elif edit == "aux": state["lab_qc_params"]["Spacer Ahead"]["rheology"]["bhct_down"]["readings"]["300"] = "169"
     else: state["fluids_config"]["params"]["Displacement Fluid"]["pump_rate"] = "5-7"
-    with patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Implicit re-execution")):
+    if hydraulic:
+        assert standalone_dynamic(state, catalog, prepare=True) != before
+        assert phase9.result_is_current(state, catalog)
+        return
+    with patch.object(adapter, "solve_static", side_effect=AssertionError("Implicit re-execution")), \
+         patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Implicit re-execution")):
         assert not phase9.result_is_current(state, catalog)
         assert tools.compute_phase_status(state)["phase9"]["level"] == "warning"
         prepared = bridge.prepare_report(state)
@@ -177,11 +194,16 @@ def test_consumed_source_edit_blocks_report_without_implicit_reexecution(catalog
 
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_report_only_changes_do_not_stale_engineering(catalog, physics):
-    state = configured(catalog, physics=physics)
+    state = configured(catalog)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        dynamic = standalone_dynamic(state, catalog, prepare=True)
     phase9.execute(state, catalog)
     before = bridge.prepare_report(state)
     state["procedure_text"] = "Reviewed report-only text"
     state["cement_params"] = {"Tail": {"top_depth": 999., "report_bottom_depth": 1.}}
+    if physics == "dynamic":
+        assert standalone_dynamic(state, catalog, prepare=True) == dynamic
     assert phase9.result_is_current(state, catalog)
     assert bridge.prepare_report(state) == before
 
@@ -194,7 +216,8 @@ def test_all_active_dynamic_sources_and_excluded_spacer_behind(catalog):
     state["lab_qc_params"]["Scavenger"] = {"rheology": {"bhct_down": {"selected": True, "readings": readings()}}}
     for name in ("Pre Flush", "Spacer Ahead", "Spacer Behind"):
         state["lab_qc_params"][name] = {"rheology": audit.valid_export_rheology_fixture()}
-    result = phase9.execute(state, catalog)
+    assert_operational_dynamic_rejected(state, catalog)
+    result = standalone_dynamic(state, catalog)
     diagnostics = result["diagnostics"]
     assert diagnostics["pump_rate_bpm"] == tools.require_positive_pump_rate("4-6")
     assert diagnostics["rheology"]["Displacement Fluid"]["source"] == "phase_ii_mud"
@@ -207,9 +230,11 @@ def test_all_active_dynamic_sources_and_excluded_spacer_behind(catalog):
     assert all(row["name"] != "Spacer Behind" for row in diagnostics["stages_rheology"])
     measured = state["lab_qc_params"].pop("Spacer Behind")
     with pytest.raises(ValueError, match="MissingRheology.*Spacer Behind"):
-        phase9.execute(state, catalog)
+        standalone_dynamic(state, catalog)
     assert not phase9.result_is_current(state, catalog)
     state["lab_qc_params"]["Spacer Behind"] = measured
+    assert standalone_dynamic(state, catalog) == result
+    state["centralizer_config"]["physics_mode"] = "static"
     phase9.execute(state, catalog)
     assert bridge.prepare_report(state)["applicable"]
 
@@ -280,7 +305,7 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
         assert not app.exception and not app.error
     state = app.session_state.to_dict()
     if zones:
-        execute_centralizer(state, zones=zones, physics=physics, mode=mode, custom=custom,
+        execute_centralizer(state, zones=zones, mode=mode, custom=custom,
                             target=100. if miss else 70.)
         if miss:
             state["centralizer_config"]["custom_products"][0].update(kind="spring", bows=6,
@@ -295,6 +320,8 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
             phase9.execute(state)
             assert len({row["product_name"] for row in state["_centralizer_result"]["zones"]}) == 2
         assert phase9.result_is_current(state)
+        if physics == "dynamic":
+            assert_operational_dynamic_rejected(state)
     for key, value in state.items():
         app.session_state[key] = value
     with patch.object(adapter, "solve_static", side_effect=AssertionError("Word executed Static")), \

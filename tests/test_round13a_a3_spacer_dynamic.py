@@ -16,6 +16,7 @@ from test_uat_round10a_pumping_simulation import program_state
 from test_uat_round9d_static_solver import zones_for
 from test_uat_round10c_integration import save_project, restore_project
 import rheology
+from centralizer_fixtures import assert_operational_dynamic_rejected
 
 
 def confirm(state):
@@ -35,7 +36,7 @@ def project(kind="casing"):
     state.setdefault("well_data", {}).update(bhct=150., bhst=200.)
     state["lab_qc_params"]["Spacer"] = {"rheology": audit.valid_export_rheology_fixture()}
     config = p9.new_config()
-    config.update(physics_mode="dynamic", placement_mode="direct", zones=zones_for(ca.load_official_catalog(), kind),
+    config.update(placement_mode="direct", zones=zones_for(ca.load_official_catalog(), kind),
                   aux_rheology=state["centralizer_config"]["aux_rheology"])
     if kind == "tieback":
         config["zones"][0]["bottom_md"] = 400.
@@ -69,10 +70,17 @@ def test_unreviewed_phase7_cannot_fall_back_to_valid_auxiliary(consumer):
 @pytest.mark.parametrize("signature", [p9.source_signature, pumping.source_signature])
 def test_consumed_phase7_changes_signature(signature):
     state = project()
+    if signature is p9.source_signature:
+        assert_operational_dynamic_rejected(state)
+        hydraulic = centralizer(state)
     before = signature(state)
     state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["readings"]["300"] = "169"
     confirm(state)
-    assert signature(state) != before
+    if signature is p9.source_signature:
+        assert signature(state) == before
+        assert centralizer(state) != hydraulic
+    else:
+        assert signature(state) != before
 
 
 def test_phase9_has_no_spacer_editor_but_keeps_preflush():
@@ -181,6 +189,8 @@ def test_legacy_auxiliary_is_loadable_ignored_and_cannot_invalidate_current_resu
 
 def test_signatures_are_pure_static_independent_and_only_consume_reviewed_hydraulic_sources():
     state = project()
+    assert_operational_dynamic_rejected(state)
+    hydraulic = centralizer(state)
     p9.execute(state)
     original = p9.source_signature(state)
     pump_original = pumping.source_signature(state)
@@ -192,17 +202,19 @@ def test_signatures_are_pure_static_independent_and_only_consume_reviewed_hydrau
     # is not used by hydraulics. Once admitted, unused data must not force a solve.
     state["lab_qc_params"]["Spacer"]["rheology"]["surface_down"]["readings"]["300"] = "169"
     state["lab_qc_params"]["Spacer"]["reviewed"] = False
-    assert not p9.result_is_current(state)
+    assert p9.result_is_current(state)
+    with pytest.raises(ValueError, match="Spacer"):
+        centralizer(state)
     confirm(state)
+    assert centralizer(state) == hydraulic
     assert p9.source_signature(state) == original
     assert pumping.source_signature(state) == pump_original
     assert p9.result_is_current(state)
     state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["readings"]["300"] = "170"
     confirm(state)
-    assert not p9.result_is_current(state)
+    assert p9.result_is_current(state)
+    assert centralizer(state) != hydraulic
     assert pumping.source_signature(state) != pump_original
-    state["centralizer_config"]["physics_mode"] = "static"
-    p9.execute(state)
     state["lab_qc_params"]["Spacer"] = {}
     assert p9.result_is_current(state)
     assert centralizer_static_signature(state) == p9.source_signature(state)
@@ -224,7 +236,9 @@ def test_phase7_edit_navigation_restore_and_explicit_review_drive_phase9_current
     case.phase(app, "phase7")
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_spacer_bhct_down_300_') and w.label == '300 RPM').set_value("169")
     case.phase(app, "phase9")
-    assert not p9.result_is_current(app.session_state)
+    assert p9.result_is_current(app.session_state)
+    with pytest.raises(ValueError, match="Spacer"):
+        centralizer(app.session_state)
     assert app.session_state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     restored = restore_project(save_project(app))
     case.phase(restored, "phase9")

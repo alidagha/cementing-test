@@ -1,5 +1,9 @@
 """Explicit current Phase-IX prerequisite for tests of unrelated Word behavior."""
+from contextlib import ExitStack
 from copy import deepcopy
+from unittest.mock import patch
+
+import pytest
 import centralizer_adapter as adapter
 import phase_9_centralizer as phase9
 from cement_chart_model import resolve_chart_geometry
@@ -56,3 +60,30 @@ def _copy_execution(calculated, state):
             state[key] = calculated[key]
         elif key in state:
             del state[key]
+
+
+def assert_operational_dynamic_rejected(state, catalog=None):
+    """Check admission with the actual configuration and without altering the caller's fixture."""
+    rejected = deepcopy(state)
+    rejected["centralizer_config"]["physics_mode"] = "dynamic"
+    rejected["_centralizer_result"] = {"zones": []}
+    rejected["_centralizer_signature"] = "prior-success"
+    with ExitStack() as sentinels:
+        for name in ("solve_static", "solve_dynamic", "build_dynamic_payload", "require_dynamic_geometry"):
+            sentinels.enter_context(patch.object(adapter, name, side_effect=AssertionError(name)))
+        assert not phase9.result_is_current(rejected, catalog)
+        with pytest.raises(ValueError, match="physics_mode 'static'"):
+            phase9.source_signature(rejected, catalog)
+        with pytest.raises(ValueError, match="physics_mode 'static'"):
+            phase9.execute(rejected, catalog)
+    assert "_centralizer_result" not in rejected
+    assert "_centralizer_signature" not in rejected
+    assert rejected["centralizer_config"]["physics_mode"] == "dynamic"
+
+
+def standalone_dynamic(state, catalog, *, prepare=False):
+    """Use the retained adapter directly, without writing operational receipts."""
+    config = state["centralizer_config"]
+    operation = adapter.build_dynamic_payload if prepare else adapter.solve_dynamic
+    return operation(state, config["zones"], catalog, mode=config["placement_mode"],
+                     aux_rheology=config["aux_rheology"], custom_products=config["custom_products"])

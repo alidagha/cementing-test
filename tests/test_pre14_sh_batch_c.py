@@ -87,6 +87,8 @@ def test_invalid_current_source_is_never_replaced_by_legacy(consumer, defect):
 @pytest.mark.parametrize('signature', [p9.source_signature, pumping.source_signature])
 def test_signatures_track_only_consumed_current_data_and_preserve_legacy_migration(signature):
     state = project()
+    if signature is p9.source_signature:
+        hydraulic = centralizer(state)
     old = signature(state)
     current(state)
     assert signature(state) == old
@@ -97,7 +99,11 @@ def test_signatures_track_only_consumed_current_data_and_preserve_legacy_migrati
     qc['rheology']['surface_down']['readings']['300'] = 170
     assert signature(state) == old
     qc['rheology']['bhct_down']['readings']['300'] = '169'
-    assert signature(state) != old
+    if signature is p9.source_signature:
+        assert signature(state) == old
+        assert centralizer(state) != hydraulic
+    else:
+        assert signature(state) != old
 
 
 def select_and_fill(app, dataset, readings):
@@ -161,15 +167,26 @@ def test_nonapplicable_jobs_acquire_no_preflush_hydraulic_blocker(job):
 
 @pytest.mark.parametrize('physics', ['static', 'dynamic'])
 def test_current_and_legacy_control_same_solver_without_mutating_measurements(physics):
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
     state = project()
-    state['centralizer_config']['physics_mode'] = physics
-    legacy = p9.execute(state)
-    current(state)
-    assert p9.result_is_current(state)
-    measured = p9.execute(state)
-    assert measured['profile'] == legacy['profile']
-    state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings']['300'] = '169'
-    assert p9.result_is_current(state) is (physics == 'static')
+    state['centralizer_config']['physics_mode'] = 'static'
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state)
+        catalog = ca.load_official_catalog()
+        legacy = standalone_dynamic(state, catalog)
+        current(state)
+        assert standalone_dynamic(state, catalog)['profile'] == legacy['profile']
+        before = centralizer(state)
+        state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings']['300'] = '169'
+        assert centralizer(state) != before
+    else:
+        legacy = p9.execute(state)
+        current(state)
+        assert p9.result_is_current(state)
+        measured = p9.execute(state)
+        assert measured['profile'] == legacy['profile']
+        state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings']['300'] = '169'
+        assert p9.result_is_current(state)
 
 
 def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_path):

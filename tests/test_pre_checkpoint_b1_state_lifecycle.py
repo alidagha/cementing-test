@@ -19,7 +19,7 @@ import pumping_simulation as pumping
 import cement_chart_model as chart
 import well_schematic_adapter as schematic
 import standalone_spacer as standalone
-from centralizer_fixtures import ensure_current_centralizer, execute_centralizer
+from centralizer_fixtures import standalone_dynamic, ensure_current_centralizer, execute_centralizer
 from test_uat_round10c_integration import save_project, restore_project
 from test_uat_round12c_sodium_silicate import project as sodium_project
 from test_uat_round12a5_diesel_word_e2e import projects as diesel_projects, word, assert_diesel_word_scope
@@ -267,8 +267,9 @@ def test_obm_wbm_roundtrip_navigation_and_explicit_diesel_reactivation(operation
     assert app.session_state["lab_qc_params"]["Diesel"] == lab
     state = app.session_state.to_dict()
     assert ps.prepare_calculations(state) == []
-    execute_centralizer(state, physics="dynamic")
-    assert "Diesel" in state["_centralizer_result"]["diagnostics"]["rheology"]
+    execute_centralizer(state)
+    import centralizer_adapter as adapter
+    assert "Diesel" in standalone_dynamic(state, adapter.load_official_catalog())["diagnostics"]["rheology"]
     assert "Diesel" in pumping.prepare_pumping_simulation(state)["inputs"]["rheology"]
     assert_diesel_word_scope(word(context(state)), True)
 
@@ -457,7 +458,7 @@ def test_fractional_liner_active_diesel_checkpoint_rebuilds_from_sources():
     assert ps.prepare_calculations(state) == []
     assert state["job_type"] == 'LNR 4 1/2"'
     assert state["hardware_table"].to_dict("records") == original
-    execute_centralizer(state, physics="dynamic")
+    execute_centralizer(state)
     assert phase9.result_is_current(state)
     ctx = context(state)
     assert "running 4 1/2 in Liner" in ctx["procedure_text"]

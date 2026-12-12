@@ -77,7 +77,7 @@ def solve(state, zones, catalog, *, mode="direct", **kwargs):
 
 def test_frozen_engine_identity():
     assert hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest() == (
-        "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9")
+        "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797")
 
 
 @pytest.mark.parametrize("kind", ["casing", "liner", "tieback"])

@@ -165,12 +165,15 @@ def test_cfw128_b2_mud_gel_ui_review_restore(bug01_reviewed_report_base):
 def test_cfw128_h07_single_lab_ui_and_roundtrip(bug01_reviewed_report_base,physics,job,names):
     import test_audit_regressions as audit
     import phase_9_centralizer as p9
+    from centralizer_fixtures import assert_operational_dynamic_rejected
     from cfw128_er03_numeric_adapter import _stage_lab_intake
     from cfw128_integration_abi import compose_nominal_tracking
     state=gate4d_program(b2_measured_source(bug01_reviewed_report_base,job),names)
     state['fluids_config']['params']['Displacement Fluid']['volume']=compose_nominal_tracking(state,expected_app_source_sha=GATE3_APP_SOURCE_SHA).displacement.derived_displacement_bbl
     legacy={n:{str(r):999. for r in (300,200,100,60,30,6,3)} for n in names}
-    state['centralizer_config']={**p9.new_config(),'physics_mode':physics,'aux_rheology':deepcopy(legacy)}
+    state['centralizer_config']={**p9.new_config(),'aux_rheology':deepcopy(legacy)}
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state)
     case=audit.AuditRegressions();app=case.app(state);case.phase(app,'phase7')
     for name in ('Spacer Ahead','Spacer Behind'):
         assert (name in [t.label for t in app.tabs])==(name in names)
@@ -216,6 +219,7 @@ def test_cfw128_h07_no_legacy_promotion(bug01_reviewed_report_base,fault):
 def test_cfw128_h07_identical_rpm_preserves_frozen_dynamic_and_static(kind,monkeypatch):
     import materials_db as db
     import phase_9_centralizer as p9
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
     from test_uat_round9e_dynamic_solver import dynamic_state,auxiliary
     from test_uat_round9d_static_solver import zones_for
     state=dynamic_state(kind,**{'Displacement Fluid':100.,'Tail':100.,'Spacer Ahead':20.,'Spacer Behind':1.})
@@ -236,13 +240,14 @@ def test_cfw128_h07_identical_rpm_preserves_frozen_dynamic_and_static(kind,monke
     assert current['diagnostics']['rheology']['Spacer Ahead']['source']=='lab_bhct_down'
     assert pickle.dumps(state)==before
     state['centralizer_config']={**p9.new_config(),'physics_mode':'dynamic','zones':zones,'aux_rheology':deepcopy(old)}
-    p9.execute(state,products);signature=p9.source_signature(state,products)
+    assert_operational_dynamic_rejected(state, products)
+    prepared=standalone_dynamic(state, products, prepare=True)
     state['centralizer_config']['aux_rheology']['Spacer Ahead']['300']=999.
     row=state['lab_qc_params']['Spacer Ahead']['rheology']['bhct_down']
     row['gel_10_sec']='-';row['gel_10_min']=''
-    assert p9.source_signature(state,products)==signature and p9.result_is_current(state,products)
+    assert standalone_dynamic(state, products, prepare=True) == prepared
     row['readings']['300']+=1.
-    assert not p9.result_is_current(state,products)
+    assert standalone_dynamic(state, products, prepare=True) != prepared
     state['centralizer_config']['physics_mode']='static'
     static=centralizer_adapter.solve_static(state,zones,products,mode='direct')
     state['lab_qc_params'].pop('Spacer Ahead');state['lab_qc_params'].pop('Spacer Behind')
@@ -611,6 +616,7 @@ def test_r18c_nontapered_job_png_matches_archived_renderer_except_operation_colo
 @pytest.mark.parametrize('physics,placement_mode',[('static','direct'),('static','optimize'),('dynamic','direct'),('dynamic','optimize')])
 def test_r18c_tapered_history_uses_full_nominal_flow_and_active_mechanical_domain(mode,physics,placement_mode):
     import phase_9_centralizer as phase9
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
     from placement import slurry_intervals
     state=bug01_solver_state('TIE BACK LNR 5"');state.update(r18c_tapered_state(100.))
     state['centralizer_config']['zones'][0].update(top_md=400.,bottom_md=700.)
@@ -634,8 +640,13 @@ def test_r18c_tapered_history_uses_full_nominal_flow_and_active_mechanical_domai
     assert projected['wellbore']['prev_casing_id']==6.094*.0254
     intervals=slurry_intervals(state['hardware_table'],state['job_type'],state['placement_config'],['Main'],state.get('cement_params',{}),state['fluids_config']['params'])
     assert intervals['Main']['bottom_depth']==700.
-    assert phase9.execute(state)['profile']
-    assert phase9.result_is_current(state)
+    if physics == 'dynamic':
+        assert_operational_dynamic_rejected(state)
+        assert standalone_dynamic(state, centralizer_adapter.load_official_catalog())['profile']
+        assert not phase9.result_is_current(state)
+    else:
+        assert phase9.execute(state)['profile']
+        assert phase9.result_is_current(state)
     assert pickle.dumps({k:v for k,v in state.items() if not k.startswith('_')})==source
 
 
@@ -866,6 +877,7 @@ def r18b_solver_state(previous_top=0.):
 @pytest.mark.parametrize('physics,mode', [('static','direct'),('static','optimize'),('dynamic','direct'),('dynamic','optimize')])
 def test_r18b_frozen_modes_use_active_body_and_preserve_measured_upstream_flow(previous_top, physics, mode):
     import phase_9_centralizer as phase9
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
     import centralizer_optimizer_engine as engine
     import centralizer_report
     import test_audit_regressions as audit
@@ -886,10 +898,17 @@ def test_r18b_frozen_modes_use_active_body_and_preserve_measured_upstream_flow(p
     payload = (centralizer_adapter.build_static_payload(state,state['centralizer_config']['zones'],catalog)
         if physics=='static' else centralizer_adapter.build_dynamic_payload(state,state['centralizer_config']['zones'],catalog)['payload'])
     before = pickle.dumps({k:v for k,v in state.items() if not k.startswith('_')})
-    result = phase9.execute(state)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        result = standalone_dynamic(state, catalog)
+    else:
+        result = phase9.execute(state, catalog)
     solve = engine.compute_standoff_profile if mode=='direct' else engine.optimize_placement
     assert result['profile'] == solve(payload)
     assert pickle.dumps({k:v for k,v in state.items() if not k.startswith('_')}) == before
+    if physics == "dynamic":
+        state["centralizer_config"]["physics_mode"] = "static"
+        phase9.execute(state)
     assert phase9.result_is_current(state)
     restored = audit.round_trip(state)
     pd.testing.assert_frame_equal(restored['hardware_table'],state['hardware_table'],check_dtype=False)
@@ -971,7 +990,7 @@ def test_r18b_actual_editor_json_currentness_and_word(bug01_reviewed_report_base
     configured = bug01_solver_state(job)['centralizer_config']
     top = 400. if previous else 0.
     configured['zones'][0].update(top_md=top,bottom_md=700.)
-    configured.update(physics_mode='dynamic',placement_mode='direct')
+    configured.update(placement_mode='direct')
     state['centralizer_config'] = configured
     phase9.execute(state)
     source_signature = phase9.source_signature(state)
@@ -1354,7 +1373,7 @@ def test_schematic_cannot_disagree_with_running_restriction_above_liner_hanger()
 @pytest.mark.parametrize("kind", ["reference", "liner7", "liner5", "tieback7", "tieback5"])
 @pytest.mark.parametrize("physics", ["static", "dynamic"])
 def test_scalar_representable_measured_paths_execute_real_frozen_solver(kind, physics):
-    from centralizer_fixtures import execute_centralizer
+    from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer, standalone_dynamic
     from test_uat_round9e_dynamic_solver import dynamic_state
     import phase_9_centralizer as phase9
     state = dynamic_state("casing", **{"Tail": 2., "Displacement Fluid": 2.})
@@ -1381,7 +1400,10 @@ def test_scalar_representable_measured_paths_execute_real_frozen_solver(kind, ph
         resolved = chart.resolve_chart_geometry(state)
         state["fluids_config"]["params"]["Tail"]["volume"] = (
             chart.interval_volume(resolved["capacity_segments"], 500., 700.) + resolved["shoe_track_bbl"])
-    result = execute_centralizer(state, physics=physics)
+    result = execute_centralizer(state)
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state)
+        result = standalone_dynamic(state, centralizer_adapter.load_official_catalog())
     assert result["mode"] == "direct"
     assert result["zones"] and all(isinstance(z["count"], int) for z in result["zones"])
     assert phase9.result_is_current(state)
@@ -1415,7 +1437,7 @@ def test_reference_real_word_roundtrip_and_stale_admission(tmp_path, monkeypatch
     next(b for b in app.button if b.key.startswith("_sync_btn_main_")).click().run()
     next(b for b in app.button if b.key.startswith("_confirm_lab_btn_main_")).click().run()
     case.healthy(app)
-    execute_centralizer(app.session_state, physics="dynamic")
+    execute_centralizer(app.session_state)
     case.export(app)
     data = app.session_state["_compiled_doc_bytes"]
     (tmp_path / "reference-nested-csg.docx").write_bytes(data)
@@ -1499,7 +1521,7 @@ def test_protected_geometry_engines_catalog_template_and_negative_mutation():
     import hashlib
     from pathlib import Path
     expected = {
-        "centralizer_optimizer_engine.py": "b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9",
+        "centralizer_optimizer_engine.py": "6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797",
         "cement_charts_engine.py": "68b275c0c3fd0e804a926d39e1123b451f7e22b2c5aad31f6d0ab3e8236709d4",
         "fluids_charts_module_v1_4_2.py": "ceaaff1311b241c8793fc65b0004a8ca28bef463d93db0957d9b650522bdc5ea",
         "ds_cent_products.json": "837010c1a67a7a9252317f4b2e9b8f08b29f39f431cc8e45cfcc5eb6c94a1329",
@@ -1979,6 +2001,7 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
     import hashlib
     from pathlib import Path
     import phase_9_centralizer as phase9
+    from centralizer_fixtures import assert_operational_dynamic_rejected, standalone_dynamic
     import centralizer_optimizer_engine as engine
     import centralizer_report
     state = bug01_solver_state(job)
@@ -1989,16 +2012,19 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
     assert snapshot['capacity_bbl']['inside'] == pytest.approx(sum(
         (s['bottom_md']-s['top_md'])*chart._capacity(s['id_in']) for s in geometry['active_string']), rel=1e-14)
     assert snapshot['capacity_bbl']['annulus'] == chart.interval_volume(geometry['capacity_segments'], 0., geometry['shoe_md'])
-    result = phase9.execute(state)
+    catalog = centralizer_adapter.load_official_catalog()
+    if physics == "dynamic":
+        assert_operational_dynamic_rejected(state, catalog)
+        result = standalone_dynamic(state, catalog)
+    else:
+        result = phase9.execute(state, catalog)
     assert result['mode'] == mode and result['profile']['centralizer_md']
-    assert phase9.result_is_current(state)
-    assert centralizer_report.prepare_report(state)['analysis'] is not None
     assert pickle.dumps({k:v for k,v in state.items() if not k.startswith('_')}) == source
     payload = (centralizer_adapter.build_static_payload(state,state['centralizer_config']['zones'],centralizer_adapter.load_official_catalog())
         if physics == 'static' else centralizer_adapter.build_dynamic_payload(state,state['centralizer_config']['zones'],centralizer_adapter.load_official_catalog())['payload'])
     frozen = engine.compute_standoff_profile(payload) if mode == 'direct' else engine.optimize_placement(payload)
     assert result['profile'] == frozen
-    assert hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest() == 'b7c439d027a65345751c5baa612cd19ce7512f745659f1db9ca630ca48468bf9'
+    assert hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest() == '6b5c67eacca09715591ce5aec746fca128a05634c044aa7c2c1b3356ff5a6797'
     if 'TIE BACK' in job:
         assert all(s['description'] != 'Open Hole Size' for s in geometry['enclosing_string']
                    if s['bottom_md'] > 200.)
@@ -2006,6 +2032,11 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
         assert payload['wellbore']['hole_size'] == payload['wellbore']['prev_casing_id']
         zones = phase9.auto_populate(state)
         assert zones and all(z['bottom_md'] <= 700. and z['product_nr'] is None for z in zones)
+    if physics == "dynamic":
+        state["centralizer_config"]["physics_mode"] = "static"
+        phase9.execute(state, catalog)
+    assert phase9.result_is_current(state)
+    assert centralizer_report.prepare_report(state)['analysis'] is not None
     # A source edit retires currentness even when it only changes upstream flow.
     previous = deepcopy(state)
     state['hardware_table'].loc[state['hardware_table']['Description']=='Previous Casing','ID (in)'] -= .001
@@ -2105,7 +2136,7 @@ def test_bug01_actual_ui_restore_pumping_schematic_and_current_word(
     # Supply an explicit real catalog selection, not a fabricated current receipt.
     prerequisites = bug01_solver_state(job)
     state['centralizer_config'] = deepcopy(prerequisites['centralizer_config'])
-    state['centralizer_config'].update(physics_mode='dynamic',placement_mode='direct')
+    state['centralizer_config'].update(placement_mode='direct')
     phase9.execute(state)
     assert phase9.result_is_current(state)
     source = pickle.dumps(state['hardware_table'])

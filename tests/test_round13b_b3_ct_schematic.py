@@ -702,9 +702,39 @@ def before_optional_simulation(source, filename, *, require_current=False):
     return source
 
 
+def before_cent_b2(source):
+    """Project only the reviewed Static-only Phase IX source to its fixed B1 authority."""
+    assert hashlib.sha256(source).hexdigest() == "52604d0385f8b7fd3048786228fd63aa964cdacd0a7be2df06f08205206c0176"
+    reference = subprocess.check_output([
+        'git', 'show', '1e08b666434fc2dca8763a321e665510733856af:phase_9_centralizer.py'
+    ])
+    assert hashlib.sha256(reference).hexdigest() == "4d1ea47d90478424c63819eba8d32e3bf269a43bd25c43c09d1d5adab6e2677a"
+    return reference
+
+
 def optional_current_source(filename):
     """Live-source entry: a missing/reverted feature is never historical input."""
-    return before_optional_simulation(Path(filename).read_bytes(), filename, require_current=True)
+    source = Path(filename).read_bytes()
+    if filename == 'phase_9_centralizer.py':
+        source = before_cent_b2(source)
+    return before_optional_simulation(source, filename, require_current=True)
+
+
+def test_cent_b2_projection_preserves_b10_pin_and_rejects_mutations():
+    filename = 'phase_9_centralizer.py'
+    source = Path(filename).read_bytes()
+    historical = before_cent_b2(source)
+    assert_b10_exact(historical, filename)
+    selector = b'    st.radio("Placement", ["direct", "optimize"],'
+    assert source.count(selector) == 1
+    for bad in (historical, source + b'\n# unapproved\n',
+                source.replace(selector, b'', 1),
+                source.replace(selector, selector + selector, 1),
+                selector + source.replace(selector, b'', 1),
+                source.replace(b'physics_mode"] != "static"', b'physics_mode"] != "dynamic"', 1)):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            before_cent_b2(bad)
 
 
 def test_optional_phase_x_projection_fixed_parent_and_historical_inputs():

@@ -15,13 +15,6 @@ AUX_FLUIDS = ("Pre Flush", "Spacer", "Spacer Ahead", "Spacer Behind")
 
 
 DENSITIES = tuple(f"{p}/{q}" for p, q in adapter.centralizer_engine._DENSITY_LADDER)
-PHYSICS_HELP = (
-    "Static Parity: Uses the final displacement fluid columns with hydrostatic/buoyancy effects. "
-    "Circulation-induced annular friction and axial drag are not applied.\n\n"
-    "Dynamic Circulating: Adds pump-rate- and Bingham-rheology-dependent annular friction and axial drag "
-    "(API RP 13D) to the hydrostatic state. Requires a valid displacement pump rate and complete rheology "
-    "for every active fluid."
-)
 ZONE_FIELDS = {"top_md", "bottom_md", "density", "target_standoff_pct", "product_nr", "custom_product_id"}
 
 
@@ -36,8 +29,8 @@ def validate_config(config):
         raise ValueError("centralizer_config requires only the current version-1 input fields.")
     if type(config["version"]) is not int or config["version"] != 1:
         raise ValueError("centralizer_config.version must be 1.")
-    if config["placement_mode"] not in ("direct", "optimize") or config["physics_mode"] not in ("static", "dynamic"):
-        raise ValueError("Centralizer placement/physics modes are invalid.")
+    if config["placement_mode"] not in ("direct", "optimize") or config["physics_mode"] != "static":
+        raise ValueError("Centralizer requires Direct Check or Optimize and physics_mode 'static'.")
     if not isinstance(config["zones"], list):
         raise ValueError("Centralizer zones must be a list of draft records.")
     for zone in config["zones"]:
@@ -159,21 +152,6 @@ def source_signature(state, products=None):
             "fluids": {name: {"volume": source.get("volume"),
                                **({"density": source.get("density")} if name != "Displacement Fluid" else {})}
                        for name, source in sources.items() if name != "Spacer Behind"}}
-    if config["physics_mode"] == "dynamic":
-        adapter.require_dynamic_geometry(state)
-        body["dynamic"] = {
-            "active": sorted(active), "pump_rate": sources.get("Displacement Fluid", {}).get("pump_rate"),
-            "mud": {field: state.get(field, state.get("well_data", {}).get(field))
-                    for field in ("plastic_viscosity", "yield_point")},
-            "lab": {name: (adapter.spacer_bhct_down(state)["source"] if name == "Spacer" else
-                           {key: state.get("lab_qc_params", {}).get(name, {}).get("rheology", {}).get("bhct_down", {}).get(key)
-                            for key in ("selected", "readings")})
-                    for name in active if name == "Spacer" or (name in materials_db.PHASE7_LAB_FLUIDS and name != "Pre Flush")},
-            "aux": {name: ({key: rheology._numeric(value) for key, value in adapter.preflush_readings(state).items()}
-                           if isinstance(adapter.preflush_readings(state), dict) else adapter.preflush_readings(state))
-                    if name == "Pre Flush" else config["aux_rheology"].get(name)
-                    for name in active if name == "Pre Flush"},
-        }
     return fingerprint(body)
 
 
@@ -199,10 +177,7 @@ def execute(state, products=None):
         products = adapter.load_official_catalog() if products is None else products
         signature = source_signature(state, products)
         args = dict(mode=config["placement_mode"], custom_products=config["custom_products"])
-        if config["physics_mode"] == "dynamic":
-            result = adapter.solve_dynamic(state, config["zones"], products, aux_rheology=config["aux_rheology"], **args)
-        else:
-            result = adapter.solve_static(state, config["zones"], products, **args)
+        result = adapter.solve_static(state, config["zones"], products, **args)
         state["_centralizer_result"] = result
         state["_centralizer_signature"] = signature
         return result
@@ -211,7 +186,7 @@ def execute(state, products=None):
         raise ValueError(str(exc)) from None
 
 
-def _commit(field, key, index=None, fluid=None, rpm=None, epoch=None):
+def _commit(field, key, index=None, *, epoch=None):
     """Commit shadow values before navigation unmounts the widget."""
     if key not in st.session_state:
         return
@@ -219,9 +194,7 @@ def _commit(field, key, index=None, fluid=None, rpm=None, epoch=None):
         return  # Add/delete/Auto-Populate retired this zone's widget generation.
     config = st.session_state["centralizer_config"]
     value = st.session_state[key]
-    if fluid is not None:
-        config["aux_rheology"].setdefault(fluid, {})[str(rpm)] = value
-    elif index is not None and index < len(config["zones"]):
+    if index is not None and index < len(config["zones"]):
         if field == "product":
             zone = config["zones"][index]
             zone.update(product_nr=None, custom_product_id=None)
@@ -399,13 +372,12 @@ def render():
     except (ValueError, OSError) as exc:
         st.error(str(exc))
         return
-    for field, label, options, labels, key in (
-        ("placement_mode", "Placement", ["direct", "optimize"], {"direct":"Direct Check", "optimize":"Optimize"}, "_centralizer_placement"),
-        ("physics_mode", "Physics", ["static", "dynamic"], {"static":"Static Parity", "dynamic":"Dynamic Circulating"}, "_centralizer_physics")):
-        st.session_state[key] = config[field]
-        st.radio(label, options, format_func=labels.get, key=key, horizontal=True,
-                 help=PHYSICS_HELP if field == "physics_mode" else "Direct evaluates the entered density. Optimize uses the certified engine density ladder.",
-                 on_change=_commit, args=(field, key))
+    key = "_centralizer_placement"
+    st.session_state[key] = config["placement_mode"]
+    st.radio("Placement", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
+             key=key, horizontal=True,
+             help="Direct evaluates the entered density. Optimize uses the certified engine density ladder.",
+             on_change=_commit, args=("placement_mode", key))
     _render_custom_manager(config)
     geometry_ready = False
     try:
@@ -417,11 +389,6 @@ def render():
         candidates = []
         st.warning(f"Complete current geometry in Phase II/III: {exc}")
     _render_zones(config, candidates, geometry_ready)
-    if config["physics_mode"] == "dynamic":
-        st.markdown("Dynamic inputs: Mud PV/YP — Phase II & III; Displacement pump rate — Phase IV; rheology and applicable Gel — Phase VII.")
-        with st.expander("Calculation sources", expanded=False):
-            st.markdown("Mud PV/YP: Phase II & III. Cement/Scavenger/Diesel/Spacer/Pre Flush: Phase VII BHCT — Ramp-Down. Pump rate: Phase IV Displacement Fluid.")
-            st.markdown("Selected Spacer Ahead/Behind RPM and Gel are entered once in Phase VII Lab Report.")
     if st.button("Execute centralizer", type="primary", key="_centralizer_execute"):
         try:
             with st.spinner("Calculating centralizer placement…"):
