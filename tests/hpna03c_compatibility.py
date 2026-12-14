@@ -1556,6 +1556,7 @@ R4A_B2_LAB_PARENT_SHA256 = 'd49b6d493d5149a28dcd525a11c12826b27397637ea2f9300c1d
 R4A_B2_LAB_DELTA = (b'    from centralizer_adapter import centralizer_applicable\n\n    return job in materials_db.JOB_TYPES and not centralizer_applicable(job)', b'    from cement_chart_model import chart_job_kind\n\n    return job in materials_db.JOB_TYPES and chart_job_kind(job) is None')
 
 def before_r4a_b2_lab_policy(source, filename, *, require_current=False):
+    source = before_err_b1(source, filename)
     if filename != 'project_state.py':return source
     before, after = R4A_B2_LAB_DELTA
     if not require_current and after not in source:return source
@@ -1569,6 +1570,7 @@ R4A_B3_PARENT = "e8bb0cbac32b0a44ea90d00818c98ee5b3f4379d"
 R4A_B3_CHANGES = {'pumping_simulation.py': ('711598885c592b83dd1733375a24481178e91ca82179eed8ac1ca3aa2171a486', [(b'def _omitted_simulation(state):', b'def simulation_applicable(job):\n    """Pumping capability is independent of Centralizer applicability."""\n    return chart_model.chart_job_kind(job) is not None\n\n\ndef _omitted_simulation(state):'), (b"    applicable = (chart_model.chart_job_kind(state.get('job_type')) is not None\n                  and centralizer_applicable(state.get('job_type')))", b"    applicable = simulation_applicable(state.get('job_type'))"), (b'    if kind is None or not centralizer_applicable(state.get("job_type")):\n        message = (SHALLOW_CASING_NOT_APPLICABLE if state.get("job_type") in SHALLOW_CASING_JOBS\n                   else "Not applicable (Plug/Squeeze).")', b'    if not simulation_applicable(state.get("job_type")):\n        message = "Not applicable (Plug/Squeeze)."'), (b'    if chart_model.chart_job_kind(job) is None or not centralizer_applicable(job):', b'    if not simulation_applicable(job):')]), 'phase_10_procedure.py': ('dd9ac47dfac460020dcb92e22d986b0ec64345e944801749d16498a4fb851295', [(b"    if (pumping_simulation.chart_model.chart_job_kind(state.get('job_type')) is None\n            or not centralizer_applicable(state.get('job_type'))):", b"    if not pumping_simulation.simulation_applicable(state.get('job_type')):"), (b"    if (pumping_simulation.chart_model.chart_job_kind(st.session_state.get('job_type')) is not None\n            and centralizer_applicable(st.session_state.get('job_type'))):", b"    if pumping_simulation.simulation_applicable(st.session_state.get('job_type')):")])}
 
 def before_r4a_b3_capability(source, filename, *, require_current=False):
+    source = before_err_b1(source, filename)
     if filename not in R4A_B3_CHANGES:return source
     pin,pairs=R4A_B3_CHANGES[filename]
     if not require_current and not any(after in source for before,after in pairs):return source
@@ -1577,3 +1579,26 @@ def before_r4a_b3_capability(source, filename, *, require_current=False):
         source=source.replace(after,before,1)
     assert sha256(source).hexdigest()==pin,filename
     return source
+
+
+# ERR-B1 diagnostics are compared separately; older feature pins keep their original bytes.
+ERR_B1_BASE = 'a6afac054bdca138b5420e1651ea6067cc1cad73'
+ERR_B1_SOURCE_PINS = {
+    'phase_10_procedure.py': ('e4e9277120a88a2e11ad694ca50c2a1372e901facc6cc5f6511138bc8fbbf16e', 'c54154afa2e38e71a267525d13abcd808c8aa173583111580783784e7ba49a6a'),
+    'phase_2_3_well_data.py': ('ee18c15dda44d4ba30266c6b608b46a04293fe319113831d0e71d2e6e0869790', '9fa9f9ac71772d10f59a145c6e4eef7c98edf244c83c1a6a1525a0cd923d2f4f'),
+    'project_state.py': ('16364ab95cd23a6db8cec5428a6a6be84dae8aa27d4bb4ecb612c8abf26b319d', 'fda43bf82837e2fe225e5b79fe8c327fb45cec17a4c1a27c77eb96f02ec26e5c'),
+    'pumping_simulation.py': ('1864b59463d8a117227ab3b5540a4dc75263a3c0f33199093c7fc9b676602888', 'f76aeef459de65c44b053677c098860e04c46a0f6e16c594e7e58d1b62390464'),
+}
+
+
+def before_err_b1(source, filename, *, require_current=False):
+    if filename not in ERR_B1_SOURCE_PINS:
+        return source
+    current_pin, reference_pin = ERR_B1_SOURCE_PINS[filename]
+    if not require_current and sha256(source).hexdigest() != current_pin:
+        return source
+    assert sha256(source).hexdigest() == current_pin, filename
+    from subprocess import check_output
+    reference = check_output(['git', 'show', ERR_B1_BASE + ':' + filename])
+    assert sha256(reference).hexdigest() == reference_pin, filename
+    return reference

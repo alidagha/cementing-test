@@ -75,13 +75,82 @@ def _prediction_request(state):
     return {key: state[key] for key in _PREDICTION_SOURCE_KEYS if key in state}, scope
 
 
+class PredictionInputHold(ValueError):
+    """Carry the rejected source receipt without changing the technical exception contract."""
+
+    def __init__(self, preflight):
+        super().__init__('CFW128 Design/Prediction input HOLD: ' + repr(preflight.issues))
+        self.issues = preflight.issues
+        self.composition_evaluated = preflight.composition_identity is not None
+
+
+class PumpingPreflightIssue(str):
+    """A prepare_calculations issue with source evidence for the Phase X display."""
+
+    def __new__(cls, hold):
+        issue = super().__new__(cls, f'Pumping Simulation: {hold}')
+        issue.hold = hold
+        return issue
+
+    def operator_messages(self):
+        messages = []
+        for subject, code, detail in self.hold.issues:
+            if code == 'EFFECTIVE_STAGE_NOT_EVALUATED' and not self.hold.composition_evaluated:
+                continue
+            if subject == 'geometry' and code in {
+                'TRAJECTORY_INVALID', 'APP_GEOMETRY_INVALID', 'PLACEMENT_INCOMPLETE', 'HARDWARE_MISSING',
+                'HARDWARE_DRAFT_PENDING', 'HARDWARE_INCOMPLETE', 'NONCANONICAL_HARDWARE',
+                'TARGET_NOT_SELECTED', 'HOST_NOT_SELECTED',
+            }:
+                if code == 'TRAJECTORY_INVALID' and detail.startswith('Well trajectory ends at '):
+                    message = detail.splitlines()[0]
+                else:
+                    message = f'{detail} Review the actual well trajectory and committed Hardware/placement.'
+                messages.append(('phase2_3', f'Pumping Simulation — Phase II & III: {message}'))
+            elif code in {'MATERIAL_SOURCE_MISSING', 'RATE_SOURCE_INVALID', 'FLUID_SELECTION_MISSING_OR_INVALID',
+                          'NONCANONICAL_FLUID_IDENTITY', 'ACTIVE_FLUIDS_INVALID', 'FLUID_NOT_ELIGIBLE'}:
+                action = ('Review the selected fluid and its current material source.' if code == 'MATERIAL_SOURCE_MISSING'
+                          else 'Review the current fluid selection and inputs.')
+                messages.append(('phase4', f'Pumping Simulation — Phase IV, {subject}: {detail} {action}'))
+            elif code in {'LAB_SOURCE_MISSING', 'MUD_SOURCE_MISSING', 'RHEOLOGY_SOURCE_MISSING',
+                          'BHCT_DOWN_NOT_SELECTED', 'RPM_MISSING', 'DIAL_MISSING', 'DIAL_INVALID', 'DIAL_NONFINITE',
+                          'DIAL_NEGATIVE', 'DIAL_FRACTIONAL', 'DIAL_BOOLEAN', 'DIAL_TYPE', 'DIAL_SYNTAX',
+                          'LAB_NOT_REVIEWED', 'FORMULATION_SIGNATURE_MISMATCH',
+                          'REVIEW_SIGNATURE_MISMATCH', 'SPACER_SOURCE_OR_REVIEW_INVALID'}:
+                action = ('Review the Lab data against the current formulation and confirm the actual measurements.'
+                          if code in {'LAB_NOT_REVIEWED', 'FORMULATION_SIGNATURE_MISMATCH', 'REVIEW_SIGNATURE_MISMATCH',
+                                      'SPACER_SOURCE_OR_REVIEW_INVALID'}
+                          else 'Enter and review the actual BHCT Ramp-Down measurements.')
+                messages.append(('phase7', f'Pumping Simulation — Phase VII, {subject}: {detail} {action}'))
+            elif code == 'EFFECTIVE_STAGE_NOT_EVALUATED':
+                messages.append((None, f'Pumping Simulation could not validate the effective stage for {subject}. '
+                                       'See the technical details.'))
+            else:
+                messages.append((None, f'Pumping Simulation could not validate {subject} ({code}). '
+                                       'See the technical details.'))
+        return tuple(dict.fromkeys(messages)) or ((None, 'Pumping Simulation input validation is incomplete. '
+                                                        'See the technical details.'),)
+
+
+def trajectory_coverage_advisory(state):
+    """Use only the read-only geometry snapshot for eligible live ON projects."""
+    job = state.get('job_type')
+    if job not in materials_db.JOB_TYPES or not simulation_applicable(job) or not include_simulation(state):
+        return None
+    if not _prediction_enabled(state):
+        return None
+    from cfw128_preflight import snapshot_trajectory_coverage_advisory
+    source, scope = _prediction_request(state)
+    return snapshot_trajectory_coverage_advisory(source, expected_app_source_sha=scope['expected_app_source_sha'])
+
+
 def _prepare_prediction(state):
     from cfw128_preflight import preflight_project
     from cfw128_er03_numeric_adapter import prepare_app_prediction
     source, scope = _prediction_request(state)
     preflight = preflight_project(source, expected_app_source_sha=scope['expected_app_source_sha'])
     if not preflight.inputs_complete:
-        raise ValueError('CFW128 Design/Prediction input HOLD: ' + repr(preflight.issues))
+        raise PredictionInputHold(preflight)
     prepare_app_prediction(source, **scope)
     return {'applicable': True, 'inputs': None, 'warnings': [], 'prediction': True}
 

@@ -714,7 +714,8 @@ def before_cent_b2(source):
 
 def optional_current_source(filename):
     """Live-source entry: a missing/reverted feature is never historical input."""
-    source = Path(filename).read_bytes()
+    from tests.hpna03c_compatibility import before_err_b1
+    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
     if filename == 'phase_9_centralizer.py':
         source = before_cent_b2(source)
     return before_optional_simulation(source, filename, require_current=True)
@@ -1676,7 +1677,9 @@ def test_b10_rejects_independent_protected_mutations(filename,old,new):
 
 
 def test_directional_display_exact_inverse_preserves_fixed_main():
-    source = Path('phase_2_3_well_data.py').read_bytes()
+    from tests.hpna03c_compatibility import before_err_b1
+    filename = 'phase_2_3_well_data.py'
+    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
     assert_directional_display_exact(source)
     fixed = subprocess.check_output(['git', 'show', '6ac6e08901a7e1854119d7574969f8a3df1ff9dd:phase_2_3_well_data.py'])
     assert before_directional_display(source, 'phase_2_3_well_data.py') == fixed
@@ -1688,7 +1691,9 @@ def test_directional_display_exact_inverse_preserves_fixed_main():
 @pytest.mark.parametrize('index', range(3))
 @pytest.mark.parametrize('fault', ['missing', 'reverted', 'duplicate', 'changed', 'relocated', 'extra'])
 def test_directional_display_inverse_rejects_mutation(index, fault):
-    source = Path('phase_2_3_well_data.py').read_bytes()
+    from tests.hpna03c_compatibility import before_err_b1
+    filename = 'phase_2_3_well_data.py'
+    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
     before, after = DIRECTIONAL_DISPLAY_PAIRS[index]
     bad = {'missing': source.replace(after, b'', 1), 'reverted': source.replace(after, before, 1),
            'duplicate': source.replace(after, after + after, 1),
@@ -1701,8 +1706,23 @@ def test_directional_display_inverse_rejects_mutation(index, fault):
 
 
 def test_directional_display_inverse_rejects_engineering_edit():
-    source = Path('phase_2_3_well_data.py').read_bytes()
+    from tests.hpna03c_compatibility import before_err_b1
+    filename = 'phase_2_3_well_data.py'
+    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
     bad = source.replace(b'refresh_well_derived(st.session_state)', b'refresh_well_derived({})', 1)
     assert bad != source
     with pytest.raises(AssertionError):
         assert_directional_display_exact(bad)
+
+
+def test_err_b1_historical_projection_keeps_fixed_references_and_rejects_mutation():
+    from tests.hpna03c_compatibility import ERR_B1_BASE, ERR_B1_SOURCE_PINS, before_err_b1
+
+    for filename in ERR_B1_SOURCE_PINS:
+        source = Path(filename).read_bytes()
+        original = subprocess.check_output(['git', 'show', ERR_B1_BASE + ':' + filename])
+        assert before_err_b1(source, filename, require_current=True) == original
+        for bad in (original, source[1:], source + b'\n# unauthorized\n',
+                    bytes([source[0] ^ 1]) + source[1:]):
+            with pytest.raises(AssertionError):
+                before_err_b1(bad, filename, require_current=True)

@@ -942,7 +942,8 @@ def refresh_lab_payloads(state):
 def prepare_calculations(state):
     from phase_5_cement import refresh_cement_calculations
     from cement_chart_model import chart_readiness, formation_source
-    from pumping_simulation import prepare_pumping_simulation, source_signature as pumping_source_signature
+    from pumping_simulation import (PredictionInputHold, PumpingPreflightIssue, prepare_pumping_simulation,
+                                    source_signature as pumping_source_signature)
     from well_schematic_adapter import prepare_schematic, source_signature as schematic_source_signature
     try:
         well_issues = refresh_well_derived(state)
@@ -988,6 +989,8 @@ def prepare_calculations(state):
             if state.get("_pumping_simulation_source") != pumping_source:
                 invalidate_document(state)
             state["_pumping_simulation_source"] = pumping_source
+        except PredictionInputHold as exc:
+            issues.append(PumpingPreflightIssue(exc))
         except (ValueError, TypeError, KeyError, ZeroDivisionError, OverflowError) as exc:
             issues.append(f"Pumping Simulation: {exc}")
         try:

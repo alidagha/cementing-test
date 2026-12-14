@@ -85,6 +85,12 @@ class SourcePreflight:
             raise ValueError('Stale or mixed preflight source.')
 
 
+def snapshot_trajectory_coverage_advisory(state, *, expected_app_source_sha):
+    """Report only a proved depth shortfall from the simulation geometry authority."""
+    geometry = snapshot_geometry(state, app_source_sha=expected_app_source_sha)
+    return geometry.trajectory_coverage_advisory
+
+
 def preflight_project(state: dict, *, expected_app_source_sha: str) -> SourcePreflight:
     """Consolidate existing validators without fitting or running numerics.
 

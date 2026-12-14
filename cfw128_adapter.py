@@ -101,6 +101,11 @@ class GeometrySnapshot:
     hb_admissible: Literal[False] = field(default=False, init=False)
     hydraulic_admissible: Literal[False] = field(default=False, init=False)
 
+    @property
+    def trajectory_coverage_advisory(self):
+        if self.reason_codes == ('TRAJECTORY_INVALID',) and self.detail.startswith(TRAJECTORY_COVERAGE_PREFIX):
+            return self.detail.splitlines()[0]
+
 
 def _sections(sections, indices):
     if len(indices) < len(sections):
@@ -155,6 +160,9 @@ def _positional_source(value):
     if isinstance(value, (tuple, list)):
         return (type(value).__name__, tuple(_positional_source(v) for v in value))
     return (type(value).__module__ + '.' + type(value).__qualname__, repr(value))
+
+
+TRAJECTORY_COVERAGE_PREFIX = 'Well trajectory ends at '
 
 
 def snapshot_geometry(state: Mapping, *, app_source_sha: str,
@@ -273,6 +281,7 @@ def snapshot_geometry(state: Mapping, *, app_source_sha: str,
         outer = tuple(outer)
     except (ValueError, TypeError) as exc:
         return invalid('APP_GEOMETRY_INVALID', str(exc))
+    coverage_detail = None
     try:
         tvd_at_md(geometry, query_md)  # Validate each request before set de-duplication (including bool/zero).
         boundaries = {0.,resolved['shoe_md'],*knots,*query_md,
@@ -280,9 +289,17 @@ def snapshot_geometry(state: Mapping, *, app_source_sha: str,
         if receiver is not None:
             boundaries.update(v for s in receiver.sections for v in (s.top_md,s.bottom_md))
         md = sorted(boundaries)
+        if md[-1] > knots[-1]:
+            role = ('the receiving Liner' if receiver is not None and md[-1] == receiver.shoe_md
+                    else 'the resolved simulation geometry')
+            action = ('Review or complete the measured Directional Survey through the required MD.'
+                      if geometry.get('type') == 'Directional'
+                      else 'Review the measured TD/MD and Hardware depths. Enter the actual complete trajectory.')
+            coverage_detail = (f'{TRAJECTORY_COVERAGE_PREFIX}{knots[-1]:g} m MD, but {role} extends to '
+                               f'{md[-1]:g} m MD. {action}')
         trajectory = tuple(TVDPoint(float(m),float(t)) for m,t in zip(md,tvd_at_md(geometry,md)))
     except (ValueError, TypeError) as exc:
-        return invalid('TRAJECTORY_INVALID', str(exc))
+        return invalid('TRAJECTORY_INVALID', f'{coverage_detail}\n{exc}' if coverage_detail else str(exc))
     body = tuple(s for s in active if s.description != 'Drill Pipes')
     top = body[0].top_md
     reasons = []
