@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import date
 from io import BytesIO
+from pathlib import Path
 import hashlib
 import json
 import unittest
@@ -25,6 +26,12 @@ TEXT_LABELS = {"request_description": "Request Description",
                "revision_description": "Revision Description", "revision_no": "Revision no."}
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
+# Word regenerated these identifiers in the approved alignment revision.
+CURRENT_COVER_BLANK = '6C45A674'
+CURRENT_COVER_JOB = '7D35E3FD'
+CURRENT_REQUEST_DESCRIPTION = '0597F2EF'
+CURRENT_REVISION_DESCRIPTION = '1604650C'
+CURRENT_REVISION_NUMBER = '40B90BBF'
 
 
 class Round2Phase1UAT(unittest.TestCase):
@@ -362,17 +369,27 @@ class Round2Phase1UAT(unittest.TestCase):
                 doc = Document(BytesIO(restored.session_state['_compiled_doc_bytes']))
                 paragraphs = {p.get(W14 + 'paraId'): ''.join(t.text or '' for t in p.iter(W + 't'))
                               for p in doc.element.iter(W + 'p')}
-                self.assertEqual(paragraphs['47C1ADEC'], '')
-                self.assertEqual(paragraphs['70FBB566'], 'Operator request')
-                self.assertEqual(paragraphs['2F3C4677'], 'Operator revision')
-                self.assertEqual(paragraphs['355F3FFE'], job)
-                self.assertEqual(paragraphs['40EF166E'], '7')
+                self.assertEqual(paragraphs[CURRENT_COVER_BLANK], '')
+                self.assertEqual(paragraphs[CURRENT_REQUEST_DESCRIPTION], 'Operator request')
+                self.assertEqual(paragraphs[CURRENT_REVISION_DESCRIPTION], 'Operator revision')
+                self.assertEqual(paragraphs[CURRENT_COVER_JOB], job)
+                self.assertEqual(paragraphs[CURRENT_REVISION_NUMBER], '7')
                 text = '\n'.join(paragraphs.values())
                 self.assertNotIn('Document Name and Version:', text)
                 self.assertIn('Cementing Program', text)
 
     def test_template_change_preserves_all_structure_and_other_zip_parts(self):
-        with ZipFile(audit.ROOT / 'master_template.docx') as z:
+        from test_round13b_post_b4_word_quality import before_template_alignment
+
+        current = (audit.ROOT / 'master_template.docx').read_bytes()
+        historical = before_template_alignment(current)
+        with ZipFile(BytesIO(current)) as template:
+            paragraphs = {p.get(W14 + 'paraId'): ''.join(t.text or '' for t in p.iter(W + 't'))
+                          for p in ET.fromstring(template.read('word/document.xml')).iter(W + 'p')}
+            self.assertEqual(paragraphs[CURRENT_COVER_BLANK], '')
+            self.assertEqual(paragraphs[CURRENT_COVER_JOB], '{{ job_type }}')
+            self.assertEqual(paragraphs[CURRENT_REVISION_NUMBER], '{{ revision_no }}')
+        with ZipFile(BytesIO(historical)) as z:
             root = ET.fromstring(z.read('word/document.xml'))
             # Round 6's three-table insertion is checked separately. Pin the
             # remaining structure to the approved A4 Spacer field/NOTE/lab layout.
@@ -404,7 +421,6 @@ class Round2Phase1UAT(unittest.TestCase):
             self.assertEqual(paragraphs['40EF166E'], '{{ revision_no }}')
 
     def test_template_integrity_rejects_structure_parts_and_protected_text(self):
-        from pathlib import Path
         from tempfile import TemporaryDirectory
         with ZipFile(audit.ROOT / 'master_template.docx') as archive:
             parts = [(info, archive.read(info.filename)) for info in archive.infolist()]
@@ -419,7 +435,7 @@ class Round2Phase1UAT(unittest.TestCase):
                                 next(root.iter(W + 'tblW')).set(W + 'w', '1')
                             else:
                                 paragraph = next(p for p in root.iter(W + 'p')
-                                                 if p.get(W14 + 'paraId') == '355F3FFE')
+                                                 if p.get(W14 + 'paraId') == CURRENT_COVER_JOB)
                                 next(paragraph.iter(W + 't')).text = 'Unapproved job placeholder'
                             data = ET.tostring(root)
                         elif info.filename == 'word/styles.xml' and change == 'styles_part':

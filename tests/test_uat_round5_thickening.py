@@ -117,13 +117,19 @@ def test_free_water_docx_is_byte_identical_and_cell_retains_entered_precision():
     current = Document(BytesIO(app.session_state['_compiled_doc_bytes']))
     with patch.object(report.st, 'session_state', deepcopy(app.session_state.to_dict())):
         context = report.build_master_context()
-    baseline_template = BytesIO(subprocess.check_output(['git', 'show', 'ecb0a6e:master_template.docx']))
-    baseline = report.DocxTemplate(baseline_template)
+    from test_round13b_post_b4_word_quality import before_template_alignment
+
+    approved = Path(report.TEMPLATE_PATH).read_bytes()
+    historical = before_template_alignment(approved)
+    original = subprocess.check_output(['git', 'show', 'ecb0a6e:master_template.docx'])
+    flc = lambda doc: next(t for t in doc.tables if t.rows[0].cells[0].text == 'Free Water Test')
+    assert flc(Document(BytesIO(historical)))._tbl.xml == flc(Document(BytesIO(original)))._tbl.xml
+
+    baseline = report.DocxTemplate(BytesIO(approved))
     baseline.render(report._word_quantity_context(context))
     buf = BytesIO()
     baseline.save(buf)
     previous = Document(BytesIO(buf.getvalue()))
-    flc = lambda doc: next(t for t in doc.tables if t.rows[0].cells[0].text == 'Free Water Test')
     assert flc(current)._tbl.xml == flc(previous)._tbl.xml
     assert flc(current).rows[2].cells[1].text == '1.5 ml in 250 ml @ 2hr'
     assert flc(current).rows[3].cells[1].text == '2.5 ml in 250 ml @ 2hr'
@@ -320,7 +326,9 @@ def test_multislurry_archive_reactivation_flc_and_word():
 def test_only_authorized_thickening_cell_text_changed_in_template():
     original = BytesIO(subprocess.check_output(['git', 'show', 'ecb0a6e:master_template.docx']))
     completed = BytesIO(subprocess.check_output(['git', 'show', 'a713cef:master_template.docx']))
-    with zipfile.ZipFile(completed) as closed, zipfile.ZipFile('master_template.docx') as current:
+    from test_round13b_post_b4_word_quality import before_template_alignment
+    historical = before_template_alignment(Path('master_template.docx').read_bytes())
+    with zipfile.ZipFile(completed) as closed, zipfile.ZipFile(BytesIO(historical)) as current:
         get_table = lambda x: next(m.group() for m in re.finditer(rb'<w:tbl>.*?</w:tbl>', x, re.S) if b'Thickening Time Test' in m.group())
         from test_round13b_post_b4_word_quality import approved_thickening_text
         assert get_table(approved_thickening_text(closed.read('word/document.xml'))) == get_table(current.read('word/document.xml'))

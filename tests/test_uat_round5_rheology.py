@@ -252,7 +252,9 @@ def test_template_only_authorized_rheology_text_changes():
         clean=after.group().replace(b'<w:t>{{ s.lab.bhct }} degF</w:t>',b'<w:t>degF</w:t>',1)
         clean=re.sub(rb'{{ s.lab.rheology\.get.*? }}',b'-',clean)
         assert clean==before.group()
-        with zipfile.ZipFile('master_template.docx') as current:
+        from test_round13b_post_b4_word_quality import before_template_alignment
+        historical = before_template_alignment(Path('master_template.docx').read_bytes())
+        with zipfile.ZipFile(BytesIO(historical)) as current:
             assert tb(current.read('word/document.xml')).group()==after.group()
 
 

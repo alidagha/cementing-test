@@ -343,7 +343,10 @@ def test_real_build_and_source_edit_retire_download(source):
 
 
 def test_spacer_lab_reuses_cement_heading_and_material_table_styles():
-    with ZipFile(report.TEMPLATE_PATH) as archive:
+    from test_round13b_post_b4_word_quality import before_template_alignment
+
+    historical = before_template_alignment(Path(report.TEMPLATE_PATH).read_bytes())
+    with ZipFile(BytesIO(historical)) as archive:
         root = etree.fromstring(archive.read("word/document.xml"))
     ns = {"w": root.nsmap["w"]}
     body = root.find("w:body", ns)
