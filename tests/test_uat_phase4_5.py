@@ -243,11 +243,10 @@ def test_u23_b3_invalid_explicit_dead_never_uses_legacy_zero(dead):
 
 def test_u23_b3_exact_parent_inverse_has_real_mutation_protection():
     import hashlib,subprocess
-    from pathlib import Path
     from tests.hpna03c_compatibility import before_uat23_b3,UAT23_B3_CHANGES,UAT23_B3_PARENT
     for name,(pin,pairs) in UAT23_B3_CHANGES.items():
-        from tests.hpna03c_compatibility import before_uat23_mud_gel_recovery, before_pr59_recovery
-        current=before_uat23_mud_gel_recovery(before_pr59_recovery(Path(name).read_bytes(),name),name);parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
+        from tests.hpna03c_compatibility import before_uat23_mud_gel_recovery, before_pr59_recovery, ux_b1_historical_source
+        current=before_uat23_mud_gel_recovery(before_pr59_recovery(ux_b1_historical_source(name),name),name);parent=subprocess.check_output(['git','show',UAT23_B3_PARENT+':'+name])
         assert hashlib.sha256(parent).hexdigest()==pin
         assert before_uat23_b3(current,name,require_current=True)==parent
         assert before_uat23_b3(parent,name)==parent
@@ -294,11 +293,10 @@ def test_u23_b3_preparation_callback_keeps_noop_and_rejects_foreign_load():
 
 def test_pr59_exact_historical_inverse_rejects_unapproved_mutations():
     import hashlib, subprocess
-    from pathlib import Path
     import pytest
-    from tests.hpna03c_compatibility import PR59_PARENT, PR59_CHANGES, before_pr59_recovery
+    from tests.hpna03c_compatibility import PR59_PARENT, PR59_CHANGES, before_pr59_recovery, ux_b1_historical_source
     for name, (pin, pairs) in PR59_CHANGES.items():
-        current = Path(name).read_bytes()
+        current = ux_b1_historical_source(name)
         parent = subprocess.check_output(['git', 'show', PR59_PARENT + ':' + name])
         assert hashlib.sha256(parent).hexdigest() == pin
         assert before_pr59_recovery(current, name, require_current=True) == parent
