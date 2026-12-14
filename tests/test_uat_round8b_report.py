@@ -241,7 +241,7 @@ def test_template_dependency_and_protected_sources_identical():
     import subprocess
     for name in ['master_template.docx','requirements.txt','well_profile.py','placement.py','rheology.py','bhct_helper.py','test_regression_guardrails.py']:
         if name == 'master_template.docx':
-            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == 'a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b'
+            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == 'b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631'
         elif name == 'test_regression_guardrails.py':
             # Owner-approved B4 smoke-test assertions only; all other guardrails unchanged;
             # retain byte-level protection at this explicitly reviewed checkpoint.

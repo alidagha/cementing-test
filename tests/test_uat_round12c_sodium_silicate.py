@@ -28,7 +28,7 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 NAME = "Sodium Silicate"
 IDENTITY = (NAME, "Liquid Extender", "Liquid")
 CASE = audit.AuditRegressions()
-TEMPLATE_SHA = "a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b"
+TEMPLATE_SHA = "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
 
 
 def stale_row(name=NAME, density=None, dosage=0.50):

@@ -1,5 +1,6 @@
 """Presentation-only Word corrections; engineering and template structure stay pinned."""
 from copy import deepcopy
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import re
@@ -18,6 +19,17 @@ import project_state as ps
 from test_round13b_b4_ct_report import valid_ct, context
 
 PARENT = "acfe9d216f5b2ff24c62b240cf1e8729326c797e"
+PRE_ALIGNMENT_TEMPLATE = "54dc0a36079cd0067f586b569dcc5a67ec336d32"
+PRE_ALIGNMENT_SHA = "a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b"
+APPROVED_TEMPLATE_SHA = "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
+
+
+def before_template_alignment(template):
+    """Apply the historical checks only after verifying the exact Owner-approved replacement."""
+    assert sha256(template).hexdigest() == APPROVED_TEMPLATE_SHA
+    historical = subprocess.check_output(['git', 'show', PRE_ALIGNMENT_TEMPLATE + ':master_template.docx'])
+    assert sha256(historical).hexdigest() == PRE_ALIGNMENT_SHA
+    return historical
 
 
 def neutralize_centralizer_samples(xml):
@@ -81,15 +93,25 @@ def approved_template_xml(xml):
     return original
 
 
-def test_template_changes_only_approved_sample_text_payloads():
+def assert_historical_sample_text_payloads(template):
     with ZipFile(BytesIO(subprocess.check_output(['git', 'show', PARENT + ':master_template.docx']))) as old, \
-         ZipFile(report.TEMPLATE_PATH) as new:
+         ZipFile(BytesIO(template)) as new:
         assert old.namelist() == new.namelist()
         for name in old.namelist():
             if name == 'word/document.xml':
                 assert approved_template_xml(new.read(name)) == old.read(name)
             else:
                 assert new.read(name) == old.read(name), name
+
+
+def test_template_changes_only_approved_sample_text_payloads():
+    current = Path(report.TEMPLATE_PATH).read_bytes()
+    historical = before_template_alignment(current)
+    assert_historical_sample_text_payloads(historical)
+    with ZipFile(BytesIO(current)) as template:
+        assert b'<w:updateFields w:val="true"/>' in template.read('word/settings.xml')
+    with pytest.raises(AssertionError):
+        before_template_alignment(current[:-1] + bytes([current[-1] ^ 1]))
 
 
 @pytest.mark.parametrize('part,old,new', [
@@ -104,18 +126,18 @@ def test_template_changes_only_approved_sample_text_payloads():
     ('word/styles.xml', b'</w:styles>', b'<!-- changed --></w:styles>'),
     ('word/_rels/document.xml.rels', b'</Relationships>', b'<!-- changed --></Relationships>'),
 ])
-def test_template_contract_rejects_changes_beyond_neutral_sample_values(tmp_path, monkeypatch, part, old, new):
+def test_template_contract_rejects_changes_beyond_neutral_sample_values(tmp_path, part, old, new):
     target = tmp_path / 'mutated.docx'
-    with ZipFile(report.TEMPLATE_PATH) as source, ZipFile(target, 'w') as archive:
+    historical = before_template_alignment(Path(report.TEMPLATE_PATH).read_bytes())
+    with ZipFile(BytesIO(historical)) as source, ZipFile(target, 'w') as archive:
         for info in source.infolist():
             data = source.read(info.filename)
             if info.filename == part:
                 assert old in data
                 data = data.replace(old, new, 1)
             archive.writestr(info, data)
-    monkeypatch.setattr(report, 'TEMPLATE_PATH', target)
     with pytest.raises(AssertionError):
-        test_template_changes_only_approved_sample_text_payloads()
+        assert_historical_sample_text_payloads(target.read_bytes())
 
 
 @pytest.mark.parametrize('missing', [None, np.nan, pd.NA, '', '   '])

@@ -158,8 +158,9 @@ def test_hidden_legacy_not_completion_authority(legacy):
 
 def test_template_only_three_text_cells_and_real_render(cement, tmp_path):
     old = subprocess.check_output(['git', 'show', BASE + ':master_template.docx'])
-    from test_round13b_post_b4_word_quality import approved_template_xml
-    with ZipFile(BytesIO(old)) as original, ZipFile('master_template.docx') as current:
+    from test_round13b_post_b4_word_quality import approved_template_xml, before_template_alignment
+    historical = before_template_alignment(Path('master_template.docx').read_bytes())
+    with ZipFile(BytesIO(old)) as original, ZipFile(BytesIO(historical)) as current:
         assert original.namelist() == current.namelist()
         for name in original.namelist():
             if name != 'word/document.xml':
