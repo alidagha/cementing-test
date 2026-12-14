@@ -373,6 +373,13 @@ def test_cfw128_i1_preflight_bad_sources_hold(bug01_reviewed_report_base, fault)
     before = pickle.dumps(state)
     receipt = preflight_project(state, expected_app_source_sha=GATE3_APP_SOURCE_SHA)
     assert not receipt.inputs_complete and receipt.issues
+    if fault in ('rate', 'material'):
+        from pumping_simulation import PredictionInputHold, PumpingPreflightIssue
+        code = {'rate': 'RATE_SOURCE_INVALID', 'material': 'MATERIAL_SOURCE_MISSING'}[fault]
+        assert receipt.composition_identity is not None
+        assert any(subject == 'Main' and reason == code for subject, reason, _ in receipt.issues)
+        messages = PumpingPreflightIssue(PredictionInputHold(receipt)).operator_messages()
+        assert any(phase == 'phase4' and 'Main' in text for phase, text in messages)
     assert receipt == preflight_project(state, expected_app_source_sha=GATE3_APP_SOURCE_SHA)
     assert pickle.dumps(state) == before
 
@@ -9398,6 +9405,7 @@ def stage3_assert_prediction_import_sites(path):
     import ast
     tree = ast.parse(path.read_text())
     allowed = {
+        'trajectory_coverage_advisory': (('cfw128_preflight', ('snapshot_trajectory_coverage_advisory',)),),
         '_prediction_enabled': (('cfw128_method_context', ('_REFERENCE_METHOD',)),),
         '_prepare_prediction': (('cfw128_preflight', ('preflight_project',)),
                                  ('cfw128_er03_numeric_adapter', ('prepare_app_prediction',))),
@@ -11403,3 +11411,170 @@ def test_r4a_unified_b4_special_preference_and_atomic_replacement(bug01_reviewed
     assert pickle.dumps(dict(state))==before and pumping.include_simulation(state)is False
     project_io.replace_project_state(state,incoming,'new-project')
     assert pumping.SIMULATION_PREFERENCE not in state and pumping.include_simulation(state)is True
+
+
+def test_err_b1_tieback_short_trajectory_routes_and_recovers(bug01_reviewed_report_base, tmp_path):
+    from app_build_identity import current_app_build_identity
+    from cfw128_preflight import preflight_project
+    from test_uat_round10c_integration import save_project
+
+    geometry = cfw128_c1_uat19_state()
+    geometry['hardware_table'] = hardware(*geometry['hardware_table'].itertuples(index=False, name=None))
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'TIE BACK LNR 7"', geometry=geometry)
+    case.phase(app, 'phase10')
+    build = lambda: next(b for b in app.button if b.label == 'Build Word Document')
+    assert not build().disabled, [e.value for e in app.error]
+    case.phase(app, 'phase2_3')
+    app.number_input(key='_w_vertical_td').set_value(3885.).run()
+    early = [w.value for w in app.warning]
+    state = app.session_state.to_dict()
+    assert chart.resolve_chart_geometry(state)['shoe_md'] == 3885.
+    source = {key: state[key] for key in pumping_simulation._PREDICTION_SOURCE_KEYS if key in state}
+    raw = preflight_project(source, expected_app_source_sha=current_app_build_identity())
+    assert not raw.inputs_complete and raw.composition_identity is None
+    assert {'TRAJECTORY_INVALID', 'EFFECTIVE_STAGE_NOT_EVALUATED', 'FORMULATION_SIGNATURE_MISMATCH'} <= {code for _, code, _ in raw.issues}
+    (tmp_path / 'project.json').write_bytes(save_project(app))
+    case.phase(app, 'phase10')
+    messages = [e.value for e in app.error]
+    assert build().disabled
+    assert pumping_simulation.include_simulation(app.session_state)
+    assert '_compiled_doc_bytes' not in app.session_state
+    assert any('3885 m MD' in text and '4860 m MD' in text for text in early), (early, messages, raw.issues)
+    assert len([message for message in messages if '4860 m MD' in message]) == 1
+    assert not any('EFFECTIVE_STAGE_NOT_EVALUATED' in message for message in messages)
+    app.button(key='_rescue_phase2_3').click().run()
+    assert app.radio(key='_app_mode_key').value == 'phase2_3'
+    app.number_input(key='_w_vertical_td').set_value(5000.).run()
+    assert not any('trajectory ends at' in w.value for w in app.warning)
+    case.phase(app, 'phase10')
+    assert not any('trajectory ends at' in e.value for e in app.error)
+    corrected = {key: app.session_state[key] for key in pumping_simulation._PREDICTION_SOURCE_KEYS if key in app.session_state}
+    assert preflight_project(corrected, expected_app_source_sha=current_app_build_identity()).inputs_complete
+
+
+def test_err_b1_export_failure_reports_the_stage(bug01_reviewed_report_base, monkeypatch, tmp_path):
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case.phase(app, 'phase10')
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    build = lambda: next(b for b in app.button if b.label == 'Build Word Document')
+    build().click().run(timeout=60)
+    first = app.session_state['_compiled_doc_bytes']
+    assert first.startswith(b'PK')
+    (tmp_path / 'off.docx').write_bytes(first)
+
+    def unavailable_output(state):
+        raise ValueError('Synthetic failure while preparing the pumping section.')
+
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'run_pumping_simulation', unavailable_output)
+        build().click().run(timeout=60)
+    messages = [e.value for e in app.error]
+    assert '_compiled_doc_bytes' not in app.session_state
+    assert not app.get('download_button') or not any(
+        b.proto.label == 'Download final document (.docx)' for b in app.get('download_button'))
+    assert any('Simulation omitted' in text and 'Synthetic failure' in text for text in messages)
+    assert not any('Template rendering error' in text for text in messages), messages
+    build().click().run(timeout=60)
+    assert app.session_state['_compiled_doc_bytes'].startswith(b'PK')
+
+
+@pytest.mark.parametrize('job', ['CSG 9 5/8"', 'LNR 7"', 'TIE BACK LNR 7"'])
+@pytest.mark.parametrize('directional', [False, True])
+def test_err_b1_geometry_advisory_uses_required_boundaries(job, directional):
+    from cfw128_preflight import snapshot_trajectory_coverage_advisory
+    from cfw128_adapter import snapshot_geometry
+
+    state = cfw128_c1_uat19_state() if job.startswith('TIE BACK') else bug01_geometry_case(job)
+    if job.startswith('TIE BACK'):
+        # The selected outer casing continues below the receiver. Its shoe is
+        # not queried just because it is the deepest row in Hardware.
+        table = state['hardware_table']
+        table.at[2, 'MD (m)'] = '6000'
+        state['placement_config']['host_row'] = next(iter(hardware_choices(table.iloc[[2]], {'Previous Casing'})))
+    resolved = chart.resolve_chart_geometry(state)
+    required = 4860. if job.startswith('TIE BACK') else resolved['shoe_md']
+    for end in (required - 1., required, required + 1.):
+        if directional:
+            state['well_geometry'] = {'type': 'Directional', 'survey': pd.DataFrame(
+                [[0., 0., 0.], [end, 15., 0.]], columns=['MD', 'Deviation', 'Azimuth'])}
+        else:
+            state['well_geometry'] = {'type': 'Vertical', 'td_m': end}
+        before = pickle.dumps(state)
+        advisory = snapshot_trajectory_coverage_advisory(state, expected_app_source_sha=GATE3_APP_SOURCE_SHA)
+        snapshot = snapshot_geometry(state, app_source_sha=GATE3_APP_SOURCE_SHA)
+        assert pickle.dumps(state) == before
+        if end < required:
+            assert snapshot.reason_codes == ('TRAJECTORY_INVALID',)
+            assert f'{end:g} m MD' in advisory and f'{required:g} m MD' in advisory
+            assert ('Directional Survey' in advisory) == directional
+            assert ('receiving Liner' in advisory) == job.startswith('TIE BACK')
+        else:
+            assert advisory is None
+            assert snapshot.status in ('GEOMETRY_REPRESENTABLE', 'ENGINE_INTERFACE_NOT_REPRESENTABLE')
+    state['placement_config']['target_row'] = 'unselected'
+    assert snapshot_trajectory_coverage_advisory(state, expected_app_source_sha=GATE3_APP_SOURCE_SHA) is None
+
+
+def test_err_b1_preflight_messages_keep_independent_and_unexpected_faults():
+    from types import SimpleNamespace
+    from pumping_simulation import PredictionInputHold, PumpingPreflightIssue
+
+    stage = ('Main', 'EFFECTIVE_STAGE_NOT_EVALUATED', 'No validated stage.')
+    rate = ('Displacement Fluid', 'RATE_SOURCE_INVALID', 'Invalid pump rate 0.')
+    lab = ('Main', 'RPM_MISSING', 'Seven measured dials required.')
+    unknown = ('composition', 'UNCLASSIFIED_FAILURE', 'Internal source conflict.')
+    geometry = ('geometry', 'TRAJECTORY_INVALID', 'Query MD is outside the canonical trajectory.')
+    raw = (geometry, stage, lab, unknown)
+    hold = PredictionInputHold(SimpleNamespace(issues=raw, composition_identity=None))
+    issue = PumpingPreflightIssue(hold)
+    assert issue.hold.issues == raw and 'EFFECTIVE_STAGE_NOT_EVALUATED' in issue
+    messages = issue.operator_messages()
+    assert [phase for phase, _ in messages] == ['phase2_3', 'phase7', None]
+    assert any('UNCLASSIFIED_FAILURE' in text for _, text in messages)
+    valid_composition = PredictionInputHold(SimpleNamespace(
+        issues=(stage, rate, lab, rate), composition_identity='validated-composition'))
+    messages = PumpingPreflightIssue(valid_composition).operator_messages()
+    assert [phase for phase, _ in messages] == [None, 'phase4', 'phase7']
+    assert 'effective stage for Main' in messages[0][1]
+    assert 'Invalid pump rate 0' in messages[1][1]
+
+
+def test_err_b1_three_stage_block_retains_raw_cascade_and_lab_fault(bug01_reviewed_report_base):
+    from cfw128_preflight import preflight_project
+    from pumping_simulation import PredictionInputHold, PumpingPreflightIssue
+
+    state = gate4d_program(gate3_case(bug01_reviewed_report_base, 'TIE BACK LNR 7"'), ('Pre Flush',))
+    state.update(cfw128_c1_uat19_state())
+    state['well_geometry']['td_m'] = 3885.
+    state['lab_qc_params']['Main']['rheology']['bhct_down']['readings'].pop('300')
+    preflight = preflight_project(state, expected_app_source_sha=GATE3_APP_SOURCE_SHA)
+    assert not preflight.inputs_complete and preflight.composition_identity is None
+    assert {subject for subject, reason, _ in preflight.issues if reason == 'EFFECTIVE_STAGE_NOT_EVALUATED'} == {
+        'Pre Flush', 'Main', 'Displacement Fluid'}
+    issue = PumpingPreflightIssue(PredictionInputHold(preflight))
+    messages = issue.operator_messages()
+    assert sum(phase == 'phase2_3' for phase, _ in messages) == 1
+    assert any(phase == 'phase7' and 'Main' in message for phase, message in messages)
+    assert not any('effective stage for' in message for _, message in messages)
+    assert issue.hold.issues == preflight.issues
+
+
+def test_err_b1_unavailable_geometry_advisory_keeps_well_editor(bug01_reviewed_report_base, monkeypatch):
+    from app_build_identity import current_app_build_identity
+
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+
+    def changed_build():
+        raise ValueError('CFW128 App build files changed during this process. Re-extract and restart the App.')
+
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'current_app_build_identity', changed_build)
+        case.phase(app, 'phase2_3')
+        assert not app.exception
+        assert app.number_input(key='_w_vertical_td') is not None
+        assert any('geometry check unavailable' in item.value and 'Re-extract and restart' in item.value
+                   for item in app.warning)
+    assert current_app_build_identity()
+    app.run()
+    assert not app.exception
+    assert not any('geometry check unavailable' in item.value for item in app.warning)

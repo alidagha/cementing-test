@@ -641,6 +641,14 @@ def render():
             key=f"_placement_host_{fingerprint(job_type)[:10]}_{load_sig}",
             on_change=_commit_placement, args=("host_row", f"_placement_host_{fingerprint(job_type)[:10]}_{load_sig}")
         )
+    from pumping_simulation import trajectory_coverage_advisory
+    try:
+        coverage = trajectory_coverage_advisory(st.session_state)
+    except ValueError as exc:
+        st.warning(f"Pumping Simulation geometry check unavailable. {exc}")
+    else:
+        if coverage:
+            st.warning(f"Pumping Simulation — Phase II & III: {coverage}")
     if job_type == materials_db.CT_JOB:
         from well_schematic_adapter import prepare_schematic, source_signature
         try:

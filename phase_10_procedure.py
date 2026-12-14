@@ -2213,9 +2213,21 @@ def render():
         # responsible phase instead, and keep rendering — the controls below
         # still reflect the last refresh and remain editable while the
         # problems are being fixed.
+        messages = []
+        technical = []
         for issue in issues:
-            st.error(issue)
-        _rescue_phases = sorted({_phase_for_issue(issue) for issue in issues} - {None})
+            if isinstance(issue, pumping_simulation.PumpingPreflightIssue):
+                messages.extend(issue.operator_messages())
+                technical.extend(issue.hold.issues)
+            else:
+                messages.append((_phase_for_issue(issue), issue))
+        for _, message in dict.fromkeys(messages):
+            st.error(message)
+        if technical:
+            with st.expander("Pumping Simulation technical details"):
+                for subject, code, detail in dict.fromkeys(technical):
+                    st.text(f"{subject} | {code} | {detail}")
+        _rescue_phases = sorted({phase for phase, _ in messages} - {None})
         if _rescue_phases:
             st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")
             _rescue_cols = st.columns(len(_rescue_phases))
@@ -2425,7 +2437,7 @@ def render():
                     st.rerun()
                 except Exception as e:
                     stage_view.empty()
-                    st.error(f"✕ Template rendering error: {e} (Stage: {stage})")
+                    st.error(f"Word export failed during {stage}: {e}")
                 finally:
                     if pumping is not None and pumping.get("figure") is not None:
                         pumping_simulation.fcm.plt.close(pumping["figure"])
