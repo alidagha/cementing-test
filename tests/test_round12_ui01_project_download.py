@@ -3,6 +3,7 @@ import hashlib
 import json
 from unittest.mock import patch
 
+from tests.hpna03c_compatibility import ux_b1_historical_source
 import pytest
 import streamlit as st
 import test_audit_regressions as audit
@@ -131,7 +132,7 @@ def test_typo01c_six_literals_restore_fixed_feature_and_control_identity():
     import subprocess
     for filename in TYPO01C_SOURCE_PINS:
         from test_round13b_b3_ct_schematic import before_typo02b_display, before_editorial_b3_display
-        source = before_typo02b_display(before_editorial_b3_display((audit.ROOT / filename).read_bytes(), filename), filename)
+        source = before_typo02b_display(before_editorial_b3_display(ux_b1_historical_source(filename), filename), filename)
         original = subprocess.check_output([
             "git", "show", "a89abe0f215f153ee3d3d08c0d7a11610e4c736f:" + filename])
         assert _assert_typo01c_display_source(source, filename) == original
@@ -144,7 +145,7 @@ def test_typo01c_six_literals_restore_fixed_feature_and_control_identity():
 def test_typo01c_inverse_rejects_every_unapproved_fragment_mutation(mutation):
     for filename, pairs in TYPO01C_DISPLAY_PAIRS.items():
         from test_round13b_b3_ct_schematic import before_typo02b_display, before_editorial_b3_display
-        source = before_typo02b_display(before_editorial_b3_display((audit.ROOT / filename).read_bytes(), filename), filename)
+        source = before_typo02b_display(before_editorial_b3_display(ux_b1_historical_source(filename), filename), filename)
         for before, after in pairs:
             bad = {
                 "text": source.replace(after, after.replace(b" ", b"  ", 1), 1),

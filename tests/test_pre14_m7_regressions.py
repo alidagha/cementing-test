@@ -1,10 +1,10 @@
 """Legacy Top values must reach explicit repair before the Phase V widget."""
+from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 import ast
 import hashlib
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 import test_audit_regressions as audit
@@ -87,7 +87,7 @@ def test_phase5_literal_pins_reject_one_changed_byte_in_memory():
     from test_round13b_b3_ct_schematic import (before_typo02b_display, ui03_original_display_source,
         before_b6_visual, before_b7_professional, before_b8_alignment, before_b10_disclosure)
     # Mutate the historical layer, independently of the strict new display inverse.
-    source = before_typo02b_display(Path("phase_5_cement.py").read_bytes(), "phase_5_cement.py")
+    source = before_typo02b_display(ux_b1_historical_source("phase_5_cement.py"), "phase_5_cement.py")
     changed = bytes([source[0] ^ 1]) + source[1:]
     digests = set()
     for path, name in (
@@ -111,7 +111,7 @@ def test_phase5_literal_pins_reject_one_changed_byte_in_memory():
                         "ui03_original_display_source": ui03_original_display_source,
                         "before_b6_visual": before_b6_visual, "before_b7_professional": before_b7_professional,
                         "before_b8_alignment": before_b8_alignment, "before_b10_disclosure": before_b10_disclosure,
-                        "Path": lambda _: SimpleNamespace(read_bytes=lambda: data)})
+                        "ux_b1_historical_source": lambda _: data})
 
         verify(source)
         with pytest.raises(AssertionError):

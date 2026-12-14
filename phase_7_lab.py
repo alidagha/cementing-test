@@ -690,7 +690,8 @@ def render():
                 bounded.append((qc, field, f"{label} - {slurry}", low, high, integer))
     if repair_invalid_inputs(bounded, f"phase7_{load_sig}"):
         return
-    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else s for s in active_slurries])
+    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else s for s in active_slurries],
+                   key="_phase7_fluid_tabs")
     
     for i, slurry in enumerate(active_slurries):
         with tabs[i]:

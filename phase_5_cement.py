@@ -469,7 +469,7 @@ def render():
                     bounded.append((params, field, f"{label} - {slurry}", low, None, False))
     if repair_invalid_inputs(bounded, f"phase5_{load_sig}"):
         return
-    tabs = st.tabs(active_slurries)
+    tabs = st.tabs(active_slurries, key="_phase5_slurry_tabs")
     
     # Material Type options (16 canonical categories from the master taxonomy)
     all_mats = list(dict.fromkeys(materials_db.MATERIAL_TYPES + ["Other (Custom)"]))

@@ -11,6 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import pandas as pd
+from tests.hpna03c_compatibility import ux_b1_historical_source
 import pytest
 from PIL import Image
 from docx import Document
@@ -715,7 +716,7 @@ def before_cent_b2(source):
 def optional_current_source(filename):
     """Live-source entry: a missing/reverted feature is never historical input."""
     from tests.hpna03c_compatibility import before_err_b1
-    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
+    source = before_err_b1(ux_b1_historical_source(filename), filename, require_current=True)
     if filename == 'phase_9_centralizer.py':
         source = before_cent_b2(source)
     return before_optional_simulation(source, filename, require_current=True)
@@ -994,7 +995,7 @@ def test_typo02c_exact_parent_ast_and_word_output_code_unchanged(filename):
             changes += 1
     assert changes == 5 and ast.dump(old) == ast.dump(new)
     for other in ("phase_4_fluids.py", "phase_5_cement.py", "phase_6_spacer.py", "phase_7_lab.py"):
-        data = before_editorial_b2_display(Path(other).read_bytes(), other)
+        data = before_editorial_b2_display(ux_b1_historical_source(other), other)
         assert before_typo02c_display(data, other) == data
 
 
@@ -1108,7 +1109,7 @@ def assert_typo02a_current_display(source):
 
 def test_typo02a_fourteen_labels_restore_fixed_parent_and_all_other_ast_bytes():
     import ast
-    source = before_editorial_b2_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py")
+    source = before_editorial_b2_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py")
     parent = before_typo02a_display(source)
     git_parent = subprocess.check_output(["git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])
     assert before_typo02ar_repair(parent) == git_parent
@@ -1131,7 +1132,7 @@ def test_typo02a_fourteen_labels_restore_fixed_parent_and_all_other_ast_bytes():
 
 @pytest.mark.parametrize("fragment", range(14))
 def test_typo02a_current_rejects_each_changed_missing_duplicate_or_relocated_label(fragment):
-    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py")
+    source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py")
     before, after = TYPO02A_LABEL_PAIRS[fragment]
     for bad in (source.replace(after, b"!" + after[1:], 1),
                 source.replace(after,before,1),source+after,
@@ -1146,7 +1147,7 @@ def test_typo02a_current_rejects_each_changed_missing_duplicate_or_relocated_lab
     (b"Measured lbf/100 ft",b"Measured Pa/100 ft"),
     (b'if not row.get("selected", False):',b'if False:')])
 def test_typo02a_rejects_nonlabel_key_callback_args_units_conditions(old,new):
-    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py");assert old in source
+    source=before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py");assert old in source
     for bad in (source.replace(old,new,1),source+b"\n# unrelated\n"):
         assert bad != source
         with pytest.raises(AssertionError):assert_typo02a_current_display(bad)
@@ -1164,7 +1165,7 @@ def before_typo02ar_repair(source, filename="phase_7_lab.py"):
 
 
 def test_typo02ar_repair_inverse_restores_fixed_git_parent():
-    source = before_typo02a_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"))
+    source = before_typo02a_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"))
     assert source.count(TYPO02AR_NEW) == 1
     parent = subprocess.check_output(["git", "show", "9fa68d490ee7d62c4ca31354927e65c8d620393c:phase_7_lab.py"])
     assert before_typo02ar_repair(source) == parent
@@ -1247,7 +1248,7 @@ def assert_typo01br_current_display(source):
 
 
 def test_typo01br_exact_inverse_retains_fixed_parent_and_original_ui03_pins():
-    current = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_6_spacer.py").read_bytes(), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py")
+    current = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py")
     parent = subprocess.check_output(["git", "show", "865fca117dbfb57e00101c68c66fdfaa512d0d66:phase_6_spacer.py"])
     assert assert_typo01br_current_display(current) == parent
     assert hashlib.sha256(parent).hexdigest() == TYPO01BR_PARENT_SHA256
@@ -1257,7 +1258,7 @@ def test_typo01br_exact_inverse_retains_fixed_parent_and_original_ui03_pins():
 
 @pytest.mark.parametrize("mutation", ["alias", "value", "condition", "missing", "duplicate", "relocated", "extra", "call"])
 def test_typo01br_current_source_rejects_nonapproved_changes(mutation):
-    source = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_6_spacer.py").read_bytes(), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py")
+    source = before_typo02b_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py"), "phase_6_spacer.py")
     bad = {
         "alias": source.replace(b'Available (lb)', b'Available (kg)', 1),
         "value": source.replace(b'round_half_up(value, 1)', b'round_half_up(value, 2)', 1),
@@ -1317,14 +1318,14 @@ def test_ui03_inverse_rejects_nonapproved_changes(filename, mutation):
 def test_frozen_renderer_template_and_previous_ct_authorities_match_parent():
     for name in ['well_schematic_engine.py','placement.py','ct_stages.py','phase_5_cement.py','standalone_spacer.py']:
         if name == 'well_schematic_engine.py':
-            assert_authorized_radial_renderer(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(name).read_bytes(), name), name), name), name))
+            assert_authorized_radial_renderer(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source(name), name), name), name), name))
             continue
         if name == 'phase_5_cement.py':
             import hashlib
-            assert hashlib.sha256(ui03_original_display_source(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(name).read_bytes(), name), name), name), name), name)).hexdigest() == '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14'
+            assert hashlib.sha256(ui03_original_display_source(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source(name), name), name), name), name), name)).hexdigest() == '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14'
             continue
         reference='184cc888552f54df6a1d02fd0bdca16b77e358a4'
-        source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path(name).read_bytes(), name), name), name), name)
+        source = before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source(name), name), name), name), name)
         if name == 'placement.py':
             from test_round13b_b1_ct_foundation import r17_original_placement_source
             source = r17_original_placement_source(source)
@@ -1374,7 +1375,7 @@ def test_explicit_retained_ct_edits_survive_navigation_and_real_project_restore(
 
 @pytest.mark.parametrize("fragment", range(3))
 def test_typo02ar_each_repair_block_rejects_missing_changed_duplicate_or_relocated_bytes(fragment):
-    source = before_typo02a_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"))
+    source = before_typo02a_display(before_b6_visual(before_b7_professional(before_b8_alignment(before_b10_disclosure(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"), "phase_7_lab.py"))
     before, after = TYPO02AR_REPAIR_PAIRS[fragment]
     assert source.count(after) == 1
     for bad in (source.replace(after, before, 1), source.replace(after, b"!" + after[1:], 1),
@@ -1726,3 +1727,35 @@ def test_err_b1_historical_projection_keeps_fixed_references_and_rejects_mutatio
                     bytes([source[0] ^ 1]) + source[1:]):
             with pytest.raises(AssertionError):
                 before_err_b1(bad, filename, require_current=True)
+
+
+def test_ux_b1_inverse_restores_fixed_main_and_rejects_mutations():
+    from tests.hpna03c_compatibility import (
+        UX_B1_BASE_PINS, UX_B1_STYLE_ANCHOR, UX_B1_STYLE_SIZE, UX_B1_TAB_PAIRS, before_ux_b1,
+    )
+    from project_state import is_project_key
+
+    for filename in UX_B1_BASE_PINS:
+        current = Path(filename).read_bytes()
+        original = before_ux_b1(current, filename)
+        if filename == 'main.py':
+            start = original.index(UX_B1_STYLE_ANCHOR)
+            end = start + UX_B1_STYLE_SIZE
+            new = current[start:end]
+            old = b''
+        else:
+            old, new = UX_B1_TAB_PAIRS[filename]
+            start = current.index(new)
+            end = start + len(new)
+            key = new.split(b'key="', 1)[1].split(b'"', 1)[0].decode()
+            assert not is_project_key(key)
+        before, after = current[:start], current[end:]
+        mutations = (
+            original, before + after, before + new + new + after,
+            before + old + after + new, before + new[:-1] + b'X' + after,
+            current + b'\n# unrelated edit\n', bytes([current[0] ^ 1]) + current[1:],
+        )
+        for mutation in mutations:
+            assert mutation != current
+            with pytest.raises(AssertionError):
+                before_ux_b1(mutation, filename)
