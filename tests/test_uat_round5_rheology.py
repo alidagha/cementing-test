@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 5-1: CEMCADE Bingham and three independent Lab datasets."""
 from copy import deepcopy
@@ -429,7 +430,7 @@ def test_u23_integration_mud_gel_validation_recovery(mud_gel_recovery_source, fi
 def test_u23_integration_exact_mud_boundary_inverse_and_mutations():
     from tests.hpna03c_compatibility import (before_uat23_mud_gel_recovery,
         before_uat23_b3, UAT23_MUD_GEL_B3_SHA256, UAT23_MUD_GEL_CHANGE)
-    current = Path('phase_7_lab.py').read_bytes()
+    current = ux_b1_historical_source("phase_7_lab.py")
     parent = subprocess.check_output(['git', 'show', '404d7015841df19e3c00b7365f088f176e898d7a:phase_7_lab.py'])
     assert hashlib.sha256(parent).hexdigest() == UAT23_MUD_GEL_B3_SHA256
     assert before_uat23_mud_gel_recovery(current, 'phase_7_lab.py', require_current=True) == parent

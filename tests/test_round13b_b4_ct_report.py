@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """B4 consumes canonical CT placement, stages and current measured lab sources."""
@@ -668,12 +669,12 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
         if name == 'phase_7_lab.py':
             import hashlib
             from test_uat_bhsp_word import r15cd_original_lab_source
-            assert hashlib.sha256(r15cd_original_lab_source(Path(name).read_bytes())).hexdigest() == 'f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
+            assert hashlib.sha256(r15cd_original_lab_source(ux_b1_historical_source(name))).hexdigest() == 'f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
             continue
         if name == 'phase_5_cement.py':
             import hashlib
             from test_round13b_b3_ct_schematic import ui03_original_display_source
-            assert hashlib.sha256(ui03_original_display_source(Path(name).read_bytes(), name)).hexdigest() == '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14'
+            assert hashlib.sha256(ui03_original_display_source(ux_b1_historical_source(name), name)).hexdigest() == '3422ef74b39d665d64dd7f5709be19e9314d75300ce55d272cdbeacda4a6dd14'
             continue
         reference='f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6'
         from tests.hpna03c_compatibility import before_uat23_b3

@@ -360,7 +360,7 @@ def render():
     # -------------------------------------------------------------
     if active_spacers:
         st.subheader("Spacer formulation")
-        tabs = st.tabs(active_spacers)
+        tabs = st.tabs(active_spacers, key="_phase6_spacer_tabs")
 
         for i, spacer_name in enumerate(active_spacers):
             with tabs[i]:

@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_round13b_b3_ct_schematic import before_typo02a_display, before_typo02ar_repair
 """Whole-psi Word presentation without changing measured/automatic state."""
 from copy import deepcopy
@@ -363,13 +364,13 @@ def _assert_ui04_lab_display(source):
 
 
 def test_ui04_display_inverse_preserves_fixed_historical_pin():
-    _assert_ui04_lab_display(before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes())))
+    _assert_ui04_lab_display(before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py"))))
 
 
 @pytest.mark.parametrize('fragment', range(3))
 @pytest.mark.parametrize('mutation', ['changed','missing','duplicated','relocated'])
 def test_ui04_display_inverse_rejects_unapproved_mutations(fragment, mutation):
-    source = before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
+    source = before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")))
     after, before = UI04_DISPLAY_CHANGES[fragment]
     bad = {
         'changed': source.replace(after, after.replace(b'st.markdown', b'st.write', 1), 1),
@@ -433,7 +434,7 @@ def _original_lab_source(source):
 def test_mud_rpm_recovery_inverse_preserves_fixed_history(after, before):
     import hashlib
 
-    source = before_typo02ar_repair(before_typo02a_display(Path("phase_7_lab.py").read_bytes()))
+    source = before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")))
     expected = "f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert source.count(after) == 1
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest() == expected
@@ -453,7 +454,7 @@ def test_mud_rpm_recovery_inverse_preserves_fixed_history(after, before):
 def test_r15cd_caption_source_compatibility_rejects_other_changes(old,new):
     import hashlib
     from tests.hpna03c_compatibility import before_uat23_b3
-    source=before_uat23_b3(Path("phase_7_lab.py").read_bytes(), "phase_7_lab.py")
+    source=before_uat23_b3(ux_b1_historical_source("phase_7_lab.py"), "phase_7_lab.py")
     expected="f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest()==expected
     assert source.count(old)==1
@@ -466,7 +467,7 @@ def test_r15cd_caption_source_compatibility_rejects_other_changes(old,new):
 def test_uat20_water_inverse_preserves_the_historical_pin(after, before, mutation):
     import hashlib
 
-    source = before_typo02ar_repair(before_typo02a_display(Path("phase_7_lab.py").read_bytes()))
+    source = before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")))
     expected = "f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f"
     assert source.count(after) == 1
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest() == expected
@@ -484,7 +485,7 @@ def test_uat20_water_inverse_preserves_the_historical_pin(after, before, mutatio
 @pytest.mark.parametrize('mutation', ['changed','missing','duplicated','relocated'])
 def test_b1m_exact_mud_inverse_rejects_changed_missing_duplicate_or_relocated_fragment(fragment,mutation):
     import hashlib
-    source=before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()));after,before=B1M_PHASE7_CHANGES[fragment]
+    source=before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")));after,before=B1M_PHASE7_CHANGES[fragment]
     expected='f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
     assert hashlib.sha256(r15cd_original_lab_source(source)).hexdigest()==expected
     source = _before_mud_rpm_recovery(source)
@@ -503,7 +504,7 @@ def test_b1m_exact_mud_inverse_rejects_changed_missing_duplicate_or_relocated_fr
     (b'"bhsp": well_data.get("bhsp", ""),',b'"bhsp": 99.,')])
 def test_b1m_mud_normalizer_never_hides_unrelated_source_or_bingham_display_changes(old,new):
     import hashlib
-    source=before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
+    source=before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")))
     assert old in source
     with pytest.raises(AssertionError):
         assert hashlib.sha256(r15cd_original_lab_source(source.replace(old,new,1))).hexdigest()=='f95e337cc8445a5b6cf8c582bb09c982a36e9d638608582d41fb50922f56903f'
@@ -513,7 +514,7 @@ def test_b1m_mud_normalizer_never_hides_unrelated_source_or_bingham_display_chan
                                       'duplicated', 'relocated', 'inserted'])
 def test_b2_gel_inverse_preserves_fixed_history_and_rejects_widget_mutations(mutation):
     import hashlib
-    live_source = before_typo02ar_repair(before_typo02a_display(Path('phase_7_lab.py').read_bytes()))
+    live_source = before_typo02ar_repair(before_typo02a_display(ux_b1_historical_source("phase_7_lab.py")))
     source = _before_mud_rpm_recovery(live_source)
     mud_editor = B1M_PHASE7_CHANGES[2][0]
     # Accepted B2 editor, including its following function boundary; never pin arbitrary current bytes.

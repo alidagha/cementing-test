@@ -288,6 +288,7 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
     import json
     import os
     from pathlib import Path
+    from tests.hpna03c_compatibility import ux_b1_historical_source
     from test_uat_round10c_integration import save_project
     import phase_5_cement as cement_ui
     state = CASE.configured_app('CSG 9 5/8"', additives=True).session_state.to_dict()
@@ -310,14 +311,31 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
             for name in ('Scavenger', 'Main', 'Lead', 'Lead #1', 'Lead #2', 'Tail')
             for family in ('b8_static_cement_auto', 'b8_static_cement_blend', 'b8_static_cement_additives')]
     assert len(keys) == len(set(keys)) == 18
-    html_calls = [n for n in ast.walk(ast.parse(Path('main.py').read_bytes()))
-                  if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                  and isinstance(n.func.value, ast.Name) and n.func.value.id == 'st' and n.func.attr == 'html']
+    def static_html_calls(source):
+        return [n for n in ast.walk(ast.parse(source))
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == 'st' and n.func.attr == 'html']
+
+    html_calls = static_html_calls(ux_b1_historical_source('main.py'))
     assert len(html_calls) == 1 and isinstance(html_calls[0].args[0], ast.Constant)
     css = html_calls[0].args[0].value
     assert 'text-align: center !important;' in css and 'st-key-b8_static_' in css
     assert 'javascript' not in css.casefold() and 'url(' not in css.casefold()
     assert all(k.arg != 'unsafe_allow_javascript' for k in html_calls[0].keywords)
+    live_calls = static_html_calls(Path('main.py').read_bytes())
+    assert len(live_calls) == 2
+    live_styles = []
+    for call in live_calls:
+        assert len(call.args) == 1 and isinstance(call.args[0], ast.Constant)
+        style = call.args[0].value
+        assert isinstance(style, str)
+        assert style.strip().startswith('<style>') and style.strip().endswith('</style>')
+        assert style.count('<style>') == style.count('</style>') == 1
+        assert all(token not in style.casefold() for token in ('javascript', 'url(', '<script'))
+        assert all(keyword.arg != 'unsafe_allow_javascript' for keyword in call.keywords)
+        live_styles.append(style)
+    assert [style for style in live_styles if 'st-key-b8_static_' in style] == [css]
+
     # Use the established multi-slurry UI entry pattern without fabricating review.
     CASE.phase(app, 'phase4')
     for name in ('Scavenger', 'Lead', 'Tail'):

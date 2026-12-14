@@ -259,12 +259,11 @@ def test_u23_equivalent_metric_precise_and_invalid(volume,water,dead,expected):
 
 
 def test_u23_b2_parent_inverse_and_live_mutations():
-    from pathlib import Path
     import hashlib,subprocess
     from tests.hpna03c_compatibility import before_uat23_b2,UAT23_B2_CHANGES
     for filename,(pin,pairs) in UAT23_B2_CHANGES.items():
-        from tests.hpna03c_compatibility import before_uat23_b3
-        current=before_uat23_b3(Path(filename).read_bytes(),filename)
+        from tests.hpna03c_compatibility import before_uat23_b3, ux_b1_historical_source
+        current=before_uat23_b3(ux_b1_historical_source(filename),filename)
         parent=subprocess.check_output(['git','show','7659bd439105c78fb1541a5f7e40bffa932fe1fe:'+filename])
         assert hashlib.sha256(parent).hexdigest()==pin
         assert before_uat23_b2(current,filename,require_current=True)==parent

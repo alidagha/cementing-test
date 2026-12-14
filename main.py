@@ -35,6 +35,137 @@ st.html("""
 </style>
 """)
 
+st.html("""
+<style>
+/* Precision Workbench: UX-R3, prototype-only. Architect-directed micro-UI refinement
+   (brief UX-R3 v1.0 §4 seed) with UX-R4 final visual polish (brief UX-R4 v1.0, F1–F4).
+   Replaces the UX-R2 style block in full — no stacked styles.
+   Disposable research prototype: scoped CSS only, no JS, no DOM mutation, no new
+   dependencies. Selectors are scoped to keyed native widgets; internal Streamlit
+   selectors are version-sensitive. */
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tablist"] {
+  gap:4px; background:#E7EEF5; border:1px solid #D0DCE8; border-radius:6px; padding:3px; border-bottom:1px solid #D0DCE8;
+  /* F3: tray hugs its tabs (no long empty decorative track); constrained by real available width when
+     overflowing. The tablist is the verified native scroller; buttons anchor to the full-width strip
+     container, panels are separate siblings — panel width is unchanged. */
+  width:fit-content; max-width:100%; box-sizing:border-box; align-self:flex-start;
+}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] {
+  height:36px; padding:0 12px; margin:0; flex-shrink:0; align-self:center;
+  border:1px solid #667F99; border-radius:5px; background:#FFFFFF; color:#203247;
+  transition:background-color 100ms,border-color 100ms,color 100ms;
+}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] p {font-size:14px;line-height:1.2;margin:0;font-weight:600;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:hover:not([aria-selected="true"]) {background:#F0F5FA;border-color:#174E85;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:active:not([aria-selected="true"]) {background:#DCE8F4;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"] {background:#174E85;border-color:#174E85;color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"] p {font-weight:700;color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:hover {background:#123F6D;border-color:#123F6D;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:active {background:#0E3258;border-color:#0E3258;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:focus-visible {outline:2px solid #003D83;outline-offset:-3px;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:focus-visible {outline-color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] .react-aria-SelectionIndicator {display:none;}
+
+/* R2 verified native radio wrapper. Ensure actual parent's available width, not viewport width. */
+/* F1: the keyed element container itself is the verified shrink-to-fit ancestor (computed 192.3px inside
+   the 242.5px sidebar content column); stretch it to the column, scoped to this widget only. */
+.st-key-_app_mode_key {width:100%;min-width:0;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] {width:100%;align-items:stretch;gap:3px;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div {
+  box-sizing:border-box;width:100%;max-width:100%;min-width:0;align-self:stretch;
+  border-left:3px solid transparent;border-radius:6px;padding:1px 6px 1px 7px;margin:0;
+  transition:background-color 100ms,border-color 100ms;
+}
+.st-key-_app_mode_key label[data-testid="stRadioOption"] {box-sizing:border-box;width:100%;min-height:28px;padding:2px 0;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:hover:not(:has(input:checked)) {background:#20476B;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:has(input:checked) {background:#244F78;border-left-color:#B8D7F5;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:has(input:checked) label[data-testid="stRadioOption"] p {font-weight:600;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:active {background:#102E4B;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:has(:focus-visible) {outline:2px solid #B8D7F5;outline-offset:1px;}
+/* F4: one coherent focus treatment — suppress only Chromium's default auto ring on the rail's own radio
+   inputs; the row outline above is the proven equivalent visible replacement (scoped to this widget). */
+.st-key-_app_mode_key [data-testid="stRadioOption"] input:focus {outline:none;}
+/* F2: the caption's text-bearing wrapper carries native opacity:.6 (build-hash style) — that dimmed the
+   declared token. Restore effective color on the verified carrier; selected caption lightened (#D0E1F2). */
+.st-key-_app_mode_key [data-testid="stRadioCaption"] {color:#AFC9E4;line-height:1.2;}
+.st-key-_app_mode_key [data-testid="stRadioCaption"] > div {color:#AFC9E4;opacity:1;}
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:has(input:checked) [data-testid="stRadioCaption"],
+.st-key-_app_mode_key [data-testid="stRadioGroup"] > div:has(input:checked) [data-testid="stRadioCaption"] > div {color:#D0E1F2;}
+
+/* Native role-scoped main actions; disabled controls untouched. */
+section[data-testid="stMain"] button:is([kind="primary"],[kind="secondary"]):not(:disabled) {border-radius:5px;transition:background-color 100ms,border-color 100ms,color 100ms;}
+section[data-testid="stMain"] button[kind="primary"]:not(:disabled) {background:#174E85;border-color:#174E85;color:#FFFFFF;}
+section[data-testid="stMain"] button[kind="primary"]:not(:disabled):hover {background:#123F6D;border-color:#123F6D;}
+section[data-testid="stMain"] button[kind="primary"]:not(:disabled):active {background:#0E3258;border-color:#0E3258;}
+section[data-testid="stMain"] button[kind="secondary"]:not(:disabled) {background:#FFFFFF;border-color:#667F99;color:#203247;}
+section[data-testid="stMain"] button[kind="secondary"]:not(:disabled):hover {background:#F0F5FA;border-color:#174E85;color:#174E85;}
+section[data-testid="stMain"] button[kind="secondary"]:not(:disabled):active {background:#DCE8F4;}
+section[data-testid="stMain"] button:is([kind="primary"],[kind="secondary"]):focus-visible {outline:2px solid #003D83;outline-offset:2px;}
+section[data-testid="stMain"] [data-testid="stAlertContentWarning"],
+section[data-testid="stMain"] [data-testid="stAlertContentWarning"] p {color:#7A4B08;}
+/* ---------- D3 sidebar secondary family (verified native kind anchors; PM/upload controls) ---------- */
+[data-testid="stSidebar"] button[kind="secondary"]:not(:disabled) {
+  background:#19416B;border-color:#AFC9E4;color:#F5F7FA;border-radius:5px;
+  transition:background-color 100ms,border-color 100ms,color 100ms;
+}
+[data-testid="stSidebar"] button[kind="secondary"]:not(:disabled):hover {background:#20476B;border-color:#F5F7FA;}
+[data-testid="stSidebar"] button[kind="secondary"]:not(:disabled):active {background:#102E4B;}
+[data-testid="stSidebar"] button[kind="secondary"]:focus-visible {outline:2px solid #B8D7F5;outline-offset:1px;}
+
+@media (prefers-reduced-motion:reduce) {
+  :is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"],
+  .st-key-_app_mode_key [data-testid="stRadioGroup"] > div,
+  section[data-testid="stMain"] button:is([kind="primary"],[kind="secondary"]):not(:disabled),
+  [data-testid="stSidebar"] button[kind="secondary"]:not(:disabled) {transition:none;}
+}
+
+/* ---------- D4 field interaction (verified testid border carriers; native rest borders #788CA2 kept) ---------- */
+/* Subtle hover edge; visible focus on the native outer control surface. Invalid inputs excluded. */
+section[data-testid="stMain"] [data-testid="stTextInputRootElement"]:not(:has([aria-invalid="true"])):hover,
+section[data-testid="stMain"] [data-testid="stNumberInputContainer"]:not(:has([aria-invalid="true"])):hover,
+section[data-testid="stMain"] [data-testid="stTextAreaRootElement"]:not(:has([aria-invalid="true"])):hover {
+  border-color:#526577;
+}
+section[data-testid="stMain"] [data-testid="stTextInputRootElement"]:not(:has([aria-invalid="true"])):focus-within,
+section[data-testid="stMain"] [data-testid="stNumberInputContainer"]:not(:has([aria-invalid="true"])):focus-within,
+section[data-testid="stMain"] [data-testid="stTextAreaRootElement"]:not(:has([aria-invalid="true"])):focus-within {
+  border-color:#003D83;
+}
+/* Selectbox: border carrier is a build-hash class with no stable testid on 1.64.0 — NOT APPLIED. */
+
+/* ---------- D4 expanders (verified native details/summary anchors) ---------- */
+section[data-testid="stMain"] [data-testid="stExpander"] details {
+  border-color:#667F99;border-radius:5px;
+}
+section[data-testid="stMain"] [data-testid="stExpander"] details > summary {
+  background:#EEF2F6;transition:background-color 100ms;
+}
+section[data-testid="stMain"] [data-testid="stExpander"] details > summary:hover {background:#F0F5FA;}
+section[data-testid="stMain"] [data-testid="stExpander"] details > summary:focus-visible {outline:2px solid #003D83;outline-offset:1px;}
+section[data-testid="stMain"] [data-testid="stExpander"] details[open] > summary {background:#E1EBF5;}
+@media (prefers-reduced-motion:reduce) {
+  section[data-testid="stMain"] [data-testid="stExpander"] details > summary {transition:none;}
+}
+
+/* ---------- D5 typed feedback surfaces (verified :has() typed wrappers; content/icons/severity unchanged) ---------- */
+section[data-testid="stMain"] [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [data-testid="stAlertContainer"] {
+  background-color:#FFF5DF;border-left:3px solid #A36B13;color:#7A4B08;
+}
+section[data-testid="stMain"] [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) [data-testid="stAlertContainer"] {
+  background-color:#FFF0EE;border-left:3px solid #B42318;color:#9F241B;
+}
+section[data-testid="stMain"] [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) [data-testid="stAlertContentError"],
+section[data-testid="stMain"] [data-testid="stAlert"]:has([data-testid="stAlertContentError"]) [data-testid="stAlertContentError"] p {color:#9F241B;}
+/* Sidebar unsaved-changes warning: amber instead of the native yellow-over-navy read. */
+[data-testid="stSidebar"] [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [data-testid="stAlertContainer"] {
+  background-color:#FFF5DF;border-left:3px solid #A36B13;
+}
+[data-testid="stSidebar"] [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]),
+[data-testid="stSidebar"] [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) p,
+[data-testid="stSidebar"] [data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]) [data-testid="stAlertContainer"] {color:#7A4B08;}
+</style>
+""")
+
 def serialize_item(obj, path="project"):
     """Recursively serializes objects including DataFrames and Dates for JSON export."""
     if isinstance(obj, pd.DataFrame):

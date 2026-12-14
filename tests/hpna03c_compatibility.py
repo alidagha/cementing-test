@@ -1602,3 +1602,39 @@ def before_err_b1(source, filename, *, require_current=False):
     reference = check_output(['git', 'show', ERR_B1_BASE + ':' + filename])
     assert sha256(reference).hexdigest() == reference_pin, filename
     return reference
+
+
+# UX-B1: fixed live Main references and the independently reconstructed R4
+# insertion, with the Owner-approved transient key adaptation.
+UX_B1_BASE = '1de6dfdc1fb802386d4b253cf5d5a6bc860d8ef9'
+UX_B1_BASE_PINS = {'main.py': '346c257fae796d69deca98e29ea9d75f627b5276bcd4c0d8dd7a8730bf64dc24', 'phase_5_cement.py': 'c1d9dfd2bf85607076d230a812aef49a9b70b9de067c73eac12f58a3f520da6d', 'phase_6_spacer.py': '29073f1bb7d50db39dbf93c52eaef075d0962965a38ed87e9f33d9a1aee47ece', 'phase_7_lab.py': '16f83b47e1c76eee4a3e3d7d210189a808582163563889ce990040f17783e93a'}
+UX_B1_TAB_PAIRS = {'phase_5_cement.py': (b'    tabs = st.tabs(active_slurries)\n', b'    tabs = st.tabs(active_slurries, key="_phase5_slurry_tabs")\n'), 'phase_6_spacer.py': (b'        tabs = st.tabs(active_spacers)\n', b'        tabs = st.tabs(active_spacers, key="_phase6_spacer_tabs")\n'), 'phase_7_lab.py': (b'    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else s for s in active_slurries])\n', b'    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else s for s in active_slurries],\n                   key="_phase7_fluid_tabs")\n')}
+UX_B1_STYLE_ANCHOR = b'def serialize_item(obj, path="project"):\n'
+UX_B1_STYLE_SIZE = 10994
+UX_B1_STYLE_SHA256 = '4415fdc4e01c69c0c713d37b02b203d4e342a067078dec830222204610d2cc93'
+
+
+def before_ux_b1(source, filename):
+    if filename not in UX_B1_BASE_PINS:
+        return source
+    from subprocess import check_output
+
+    reference = check_output(['git', 'show', UX_B1_BASE + ':' + filename])
+    assert sha256(reference).hexdigest() == UX_B1_BASE_PINS[filename], filename
+    if filename == 'main.py':
+        offset = reference.index(UX_B1_STYLE_ANCHOR)
+        end = offset + UX_B1_STYLE_SIZE
+        assert sha256(source[offset:end]).hexdigest() == UX_B1_STYLE_SHA256
+        restored = source[:offset] + source[end:]
+    else:
+        original, revised = UX_B1_TAB_PAIRS[filename]
+        assert source.count(revised) == 1
+        restored = source.replace(revised, original, 1)
+    assert restored == reference, filename
+    return restored
+
+
+def ux_b1_historical_source(filename):
+    from pathlib import Path
+
+    return before_ux_b1(Path(filename).read_bytes(), filename)
