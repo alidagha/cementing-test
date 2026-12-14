@@ -312,7 +312,9 @@ def test_only_compressive_authorized_text_changes_template_package():
         # Existing condition cells remain the same tags; only authorized data cells differ.
         old_rows=re.findall(rb'<w:tr[ >].*?</w:tr>',before.group(),re.S)
         assert rows[:3]==old_rows[:3]
-        with zipfile.ZipFile('master_template.docx') as current:
+        from test_round13b_post_b4_word_quality import before_template_alignment
+        historical = before_template_alignment(Path('master_template.docx').read_bytes())
+        with zipfile.ZipFile(BytesIO(historical)) as current:
             assert locate(current.read('word/document.xml')).group()==after.group()
 
 

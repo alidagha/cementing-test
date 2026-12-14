@@ -375,12 +375,13 @@ def test_template_package_is_unchanged_outside_exact_section_vi_insertion():
     # Spacer table/NOTE/laboratory additions. Scavenger itself is unchanged.
     a3 = BytesIO(subprocess.check_output(["git", "show",
         "04a908c4adcfb112c733e2cc144293d79d105da5:master_template.docx"]))
-    with ZipFile(original) as old, ZipFile(a3) as parent, ZipFile(report.TEMPLATE_PATH) as new:
+    from test_round13b_post_b4_word_quality import approved_template_xml, before_template_alignment
+    historical = before_template_alignment(Path(report.TEMPLATE_PATH).read_bytes())
+    with ZipFile(original) as old, ZipFile(a3) as parent, ZipFile(BytesIO(historical)) as new:
         assert old.namelist() == parent.namelist() == new.namelist()
         for name in old.namelist():
             if name != "word/document.xml":
                 assert old.read(name) == parent.read(name) == new.read(name)
-        from test_round13b_post_b4_word_quality import approved_template_xml
         before, after = old.read("word/document.xml"), approved_template_xml(new.read("word/document.xml"))
         baseline = parent.read("word/document.xml")
 
