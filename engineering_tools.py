@@ -1133,9 +1133,9 @@ def compute_phase_status(ss) -> dict:
         )
 
     # Phase VII: Lab Report
-    from project_state import phase7_lab_fluids, spacer_lab_payload
-    active_lab = phase7_lab_fluids(ss)
-    rheology_only = any(fluid == "Spacer" or fluid in materials_db.RHEOLOGY_ONLY_FLUIDS for fluid in active_lab)
+    from project_state import phase7_lab_fluids, spacer_lab_payload, require_measured_lab_review
+    active_lab = phase7_lab_fluids(ss, include_mud=True)
+    rheology_only = any(fluid == "Spacer" or fluid in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for fluid in active_lab)
     if not active_lab:
         status["phase7"] = {"level": "empty", "message": "No cement slurry to report on."}
     else:
@@ -1149,29 +1149,9 @@ def compute_phase_status(ss) -> dict:
                 except ValueError:
                     missing.append(slurry)
                 continue
-            if slurry == "Pre Flush":
-                from cement_chart_model import chart_job_kind
-                job = ss.get("job_type")
-                if job is None:
-                    missing.append(slurry)
-                elif chart_job_kind(job) is not None:
-                    from centralizer_adapter import preflush_readings, _dynamic_fann
-                    try:
-                        _dynamic_fann(preflush_readings(ss), slurry)
-                        record = qc.get(slurry, {})
-                        if any(row.get("selected") is True for row in record.get("rheology", {}).values()):
-                            validate_lab_rheology(record, slurry)
-                    except ValueError:
-                        missing.append(slurry)
-                continue
-            if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS:
+            if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
                 try:
-                    if not isinstance(qc.get(slurry), dict):
-                        raise ValueError("Rheology data is missing")
-                    validate_lab_rheology(qc[slurry], slurry)
-                    if not lab_temperature_valid(ss.get("well_data", {}).get("bhct", ss.get("bhct")),
-                                                 ss.get("well_data", {}).get("bhst", ss.get("bhst"))):
-                        raise ValueError("Review BHCT/BHST in Phase II & III")
+                    require_measured_lab_review(ss, slurry)
                 except ValueError:
                     missing.append(slurry)
                 continue

@@ -423,3 +423,31 @@ def test_arial_assets_file_faces_freeze_geometry_and_fail_closed(tmp_path, monke
     monkeypatch.setattr(chart_fonts, '__file__', str(tmp_path / 'chart_fonts.py'))
     with pytest.raises(ValueError, match='asset missing or changed'):
         chart_fonts.apply_arial(fig, dpi=fig.dpi)
+
+
+def test_uat24_operational_and_mud_review_gate_is_independent_of_simulation(project):
+    state = deepcopy(project)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+
+    state["fluids_config"]["active"].insert(0, "Pre Flush")
+    state["fluids_config"]["params"]["Pre Flush"] = {
+        "volume": 5.0, "density": "75.0", "pump_rate": "3", "material_name": "Water"}
+    state["preflush_config"] = {"type": "Fresh Water Only", "dead_vol": 0.0}
+    project_state.refresh_fluids(state)
+    confirm_synthetic_export_lab(state)
+    complete = deepcopy(state)
+    for selected in (False, True):
+        for fluid in ("Pre Flush", "Displacement Fluid"):
+            state = deepcopy(complete)
+            state[pumping.SIMULATION_PREFERENCE] = selected
+            if fluid == "Pre Flush":
+                del state[project_state.OPERATIONAL_LAB_REVIEWS]["receipts"][fluid]
+            else:
+                state["lab_qc_params"][fluid]["reviewed"] = False
+            state.update(_compiled_doc_bytes=b"old", _compiled_doc_filename="old.docx",
+                         _compiled_doc_signature="old")
+            for prepared in (False, True):
+                with patch.object(report.st, "session_state", state):
+                    with pytest.raises(ValueError, match=rf"{fluid}: Phase VII"):
+                        report.build_master_context(calculations_prepared=prepared)
+                assert "_compiled_doc_bytes" not in state

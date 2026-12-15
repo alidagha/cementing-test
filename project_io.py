@@ -11,7 +11,8 @@ from engineering_tools import (THICKENING_TEST_FIELDS, compressive_inputs,
                                safe_float, require_fluid_density)
 from project_state import (SLURRIES, is_project_key, restore_canonical_fields,
                            migrate_material_properties, validate_material_properties,
-                           DOC_CONTROL_DEFAULTS, WELL_DATA_DEFAULTS)
+                           DOC_CONTROL_DEFAULTS, WELL_DATA_DEFAULTS,
+                           OPERATIONAL_LAB_REVIEWS, validate_operational_lab_reviews)
 from placement import EXCESS_FIELDS, excess_percentage, validate_executive_summary_config
 from cement_chart_model import validate_chart_inputs
 
@@ -104,6 +105,8 @@ def _validate_project(data):
     for field in ("request_description_customized", "revision_description_customized"):
         if field in data and not isinstance(data[field], bool):
             raise ValueError(f"{field} must be a boolean.")
+    if OPERATIONAL_LAB_REVIEWS in data:
+        validate_operational_lab_reviews(data[OPERATIONAL_LAB_REVIEWS])
     schemas = {
         "doc_control": dict, "well_data": dict, "fluids_config": dict,
         "fluid_data": dict, "cement_params": dict, "cement_additives_dfs": dict,

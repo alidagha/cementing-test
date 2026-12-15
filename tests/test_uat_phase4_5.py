@@ -375,8 +375,9 @@ def test_pr59_final_type_inverse_preserves_fixed_parent_and_mutation_rejection()
     from pathlib import Path
     from tests.hpna03c_compatibility import (PR59_FINAL_PARENT, PR59_FINAL_PROJECT_STATE_SHA256,
         PR59_FINAL_TYPE_CHANGE, before_pr59_final_recovery)
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
     name = 'project_state.py'
-    current = Path(name).read_bytes()
+    current = uat24_b2_previous_source(name)
     parent = subprocess.check_output(['git', 'show', PR59_FINAL_PARENT + ':' + name])
     assert hashlib.sha256(parent).hexdigest() == PR59_FINAL_PROJECT_STATE_SHA256
     assert before_pr59_final_recovery(current, name, require_current=True) == parent

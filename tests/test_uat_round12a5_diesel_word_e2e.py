@@ -36,6 +36,7 @@ def projects():
     def get(job=JOBS[0], active=True, mud='OBM', include_standalone_spacer=False):
         key = (job, include_standalone_spacer)
         expected_issues = []
+        from tests.centralizer_fixtures import confirm_synthetic_export_lab
         if key not in cache:
             app = CASE.configured_app(job, optional_fluids=True,
                                       include_standalone_spacer=include_standalone_spacer)
@@ -44,6 +45,7 @@ def projects():
             state['fluids_config']['active'].insert(0, 'Diesel')
             state['fluids_config']['params']['Diesel'] = deepcopy(DIESEL)
             state['lab_qc_params']['Diesel'] = {'rheology': audit.valid_export_rheology_fixture()}
+            confirm_synthetic_export_lab(state)
             assert ps.prepare_calculations(state) == expected_issues
             execute_centralizer(state)
             cache[key] = state
@@ -52,6 +54,8 @@ def projects():
         if not active:
             state['fluids_config']['active'].remove('Diesel')
         ps.reconcile_fluid_applicability(state)
+        if mud != 'OBM':
+            confirm_synthetic_export_lab(state)
         assert ps.prepare_calculations(state) == expected_issues
         if not phase9.result_is_current(state):
             execute_centralizer(state)
@@ -354,6 +358,8 @@ def test_real_inactive_wbm_restore_obm_selection_and_export_do_not_reactivate_di
     assert not app.checkbox(key='chk_fluid_Diesel').value
     assert app.session_state['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']
     assert app.session_state['lab_qc_params']['Diesel'] == state['lab_qc_params']['Diesel']
+    CASE.phase(app, 'phase7')
+    next(b for b in app.button if b.label == 'Confirm measured Mud lab results').click().run()
     execute_centralizer(app.session_state)
     data = build(app)
     assert_diesel_word_scope(Document(BytesIO(data)), False)

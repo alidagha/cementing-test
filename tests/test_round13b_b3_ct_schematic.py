@@ -1765,10 +1765,11 @@ def test_ux_b1_inverse_restores_fixed_main_and_rejects_mutations():
 def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
     from tests.hpna03c_compatibility import (
         UAT24_B1_PARENT, UAT24_B1_SOURCE_PINS, UAT24_RELOAD_PAIRS, before_uat24_b1,
+        uat24_b2_previous_source,
     )
 
     for filename in UAT24_B1_SOURCE_PINS.keys() | UAT24_RELOAD_PAIRS.keys():
-        current = Path(filename).read_bytes()
+        current = uat24_b2_previous_source(filename)
         prior = subprocess.check_output(['git', 'show', UAT24_B1_PARENT + ':' + filename])
         assert before_uat24_b1(current, filename) == prior
         for bad in (prior, current[1:], current + current.splitlines(keepends=True)[0],
@@ -1784,3 +1785,19 @@ def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
                 assert bad != current
                 with pytest.raises(AssertionError):
                     before_uat24_b1(bad, filename)
+
+
+def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
+    from tests.hpna03c_compatibility import UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2
+
+    for filename in UAT24_B2_PINS:
+        current = Path(filename).read_bytes()
+        parent = subprocess.check_output(["git", "show", f"{UAT24_B2_PARENT}:{filename}"])
+        assert before_uat24_b2(current, filename) == parent
+        lines = current.splitlines(keepends=True)
+        for bad in (parent, current + b"# unauthorized\n",
+                    b"".join(lines[1:]) + lines[0], lines[0] + current,
+                    bytes([current[0] ^ 1]) + current[1:]):
+            assert bad != current
+            with pytest.raises(AssertionError):
+                before_uat24_b2(bad, filename)

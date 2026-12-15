@@ -78,7 +78,7 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     labels = [item.label for group in (app.checkbox, app.number_input, app.text_input, app.selectbox, app.button)
               for item in group]
     forbidden = ("Cement SG", "Base cement", "Mix water", "Filtrate", "Free water collected", "Thickening",
-                 "UCA", "Crush", "Sync with Phase V", "Keep reviewed lab entries", "Confirm measured lab results")
+                 "UCA", "Crush", "Sync with Phase V", "Keep reviewed lab entries")
     # Predicate controls only: current forbidden wording cannot slip through the exclusion.
     assert all(any(word in current for word in forbidden) for current in
                ("Base cement", "Free water collected (90° angle) (mL)", "Filtrate at 30 min (mL)"))
@@ -86,6 +86,7 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     assert not app.dataframe
     assert_no_cement_diesel(app.session_state.to_dict())
     if cement_only:
+        assert not any(b.label == "Confirm measured lab results" for b in app.button)
         assert any("No cement slurries were selected in Phase IV." in warning.value for warning in app.warning)
         assert not any(word in item.value for item in app.markdown
                        for word in ("Blend & additives", "Rheology test"))
@@ -94,7 +95,11 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     else:
         assert not any(word in item.value for item in app.markdown
                        for word in ("Blend & additives", "600 mL", "cement lab"))
-        assert status(app.session_state)["level"] == "ok"
+        assert status(app.session_state)["level"] == "warning"
+        confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+        assert not confirm.disabled
+        confirm.click().run()
+        ps.require_measured_lab_review(app.session_state, "Diesel")
 
 
 def test_existing_renderer_and_fresh_bingham_authority_are_working_controls():
@@ -213,6 +218,9 @@ def test_valid_cement_does_not_hide_missing_active_diesel_rheology():
     result = status(state)
     assert result["level"] == "warning" and "Diesel" in result["message"]
     state.setdefault("lab_qc_params", {})["Diesel"] = qc_source()
+    assert status(state)["level"] == "warning"
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(state)  # Mud changed from WBM to OBM in this fixture.
     assert status(state)["level"] == "ok"
     state["fluids_config"]["active"].remove("Diesel")
     assert not ps.prepare_calculations(state)
@@ -242,7 +250,9 @@ def test_mixed_diesel_scavenger_and_main_keep_separate_ui_and_source_paths():
     CASE.phase(app, "phase7")
     assert [tab.label for tab in app.tabs] == ["Diesel", "Scavenger", "Main"]
     diesel, scavenger, main = app.tabs
-    assert not diesel.dataframe and not diesel.number_input and not diesel.button
+    assert not diesel.dataframe and not diesel.number_input
+    assert [button.label for button in diesel.button] == ["Confirm measured lab results"]
+    diesel.button[0].click().run()
     assert not any("600 mL" in item.value for item in diesel.markdown)
     assert scavenger.dataframe and main.dataframe
     assert any("Filtrate" in item.label for item in main.number_input)
@@ -300,7 +310,8 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     CASE.phase(restored, "phase7")
     assert [tab.label for tab in restored.tabs] == ["Diesel", "Displacement Fluid (Mud)"]
     assert restored.session_state["lab_qc_params"]["Diesel"] == before
-    assert status(restored.session_state)["level"] == "ok"
+    assert status(restored.session_state)["level"] == "warning"
+    assert any(b.label == "Confirm measured lab results" and not b.disabled for b in restored.button)
     assert_no_cement_diesel(restored.session_state.to_dict())
 
 
@@ -314,7 +325,8 @@ def test_inactive_draft_and_stale_callback_do_not_invalidate_current_document():
     assert state == before
     assert state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"] == before["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"]
     assert state["_compiled_doc_bytes"] == b"old document"
-    assert status(state)["level"] == "empty"
+    assert status(state)["level"] == "warning"
+    assert "Displacement Fluid" in status(state)["message"] and "Diesel" not in status(state)["message"]
 
 
 @pytest.mark.parametrize("active,mud", [(True, "OBM"), (False, "WBM")])
@@ -325,7 +337,9 @@ def test_source_schema_roundtrip_rebuilds_fits_and_never_creates_payload(active,
     restored = audit.round_trip(state)
     assert restored["lab_qc_params"]["Diesel"] == before
     assert et.validate_lab_rheology(restored["lab_qc_params"]["Diesel"], "Diesel") == expected
-    assert ps.refresh_lab_payloads(restored) == []
+    issues = ps.refresh_lab_payloads(restored)
+    assert any("Displacement Fluid" in issue for issue in issues)
+    assert any("Diesel" in issue for issue in issues) is active
     assert_no_cement_diesel(restored)
     for row in restored["lab_qc_params"]["Diesel"]["rheology"].values():
         assert set(row) == {"selected", "readings", "gel_10_sec", "gel_10_min"}
@@ -384,3 +398,36 @@ def test_r16a_existing_gel_text_survives_navigation_restore_and_validation(value
     else:
         with pytest.raises(ValueError, match='Gel'):
             et.validate_lab_rheology(app.session_state['lab_qc_params']['Diesel'], 'Diesel')
+
+
+def test_uat24_operational_review_ignores_drafts_and_retires_on_deselection():
+    state = project()
+    state["bhst"] = 200.0
+    ps.confirm_operational_lab_review(state, "Diesel")
+    key = ps.OPERATIONAL_LAB_REVIEWS
+    original = deepcopy(state[key])
+    assert audit.round_trip(state)[key] == original
+    state["fluids_config"]["params"]["Diesel"].update(volume=123.0, pump_rate="4.0")
+    state["lab_qc_params"]["Diesel"]["rheology"]["bhct_up"]["readings"]["300"] = "190"
+    ps.require_measured_lab_review(state, "Diesel")
+    state["lab_qc_params"]["Diesel"]["rheology"]["bhct_down"]["readings"]["300"] = "170"
+    with pytest.raises(ValueError, match="Confirm measured lab results"):
+        ps.require_measured_lab_review(state, "Diesel")
+    state["fluids_config"]["active"].remove("Diesel")
+    ps.reconcile_fluid_applicability(state)
+    assert state[key]["receipts"] == {}
+    state["fluids_config"]["active"].append("Diesel")
+    with pytest.raises(ValueError, match="Confirm measured lab results"):
+        ps.require_measured_lab_review(state, "Diesel")
+    assert set(state["lab_qc_params"]["Diesel"]) == {"rheology"}
+
+
+def test_uat24_malformed_review_envelope_rejects_before_replacement():
+    key = ps.OPERATIONAL_LAB_REVIEWS
+    for record in (None, {"version": True, "receipts": {}}, {"version": 2, "receipts": {}},
+                   {"version": 1, "receipts": {"Mud": "a" * 64}},
+                   {"version": 1, "receipts": {"Diesel": 4}},
+                   {"version": 1, "receipts": {"Diesel": "g" * 64}},
+                   {"version": 1, "receipts": {}, "unexpected": True}):
+        with pytest.raises(ValueError, match=key):
+            audit.round_trip({"job_type": 'LNR 7"', key: record})

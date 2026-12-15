@@ -348,6 +348,8 @@ def test_master_context_contains_placement_keys():
         lab_state["lab_qc_params"][slurry] = qc
         lab_state["lab_source_signatures"][slurry] = lab_source_signature(lab_state, slurry)
     ensure_current_centralizer(lab_state)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(lab_state)
     ctx = build_master_context(calculations_prepared=True)
     assert ctx["slurries"], "no slurry payload built"
     for s in ctx["slurries"]:
@@ -430,6 +432,8 @@ def test_blank_volume_basis_exports_as_na():
     cfg["excess_csg_oh_pct"] = None
     cfg["excess_csg_csg_pct"] = None
     state["placement_config"] = cfg
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(lab_state)
     ctx = build_master_context(calculations_prepared=True)
     assert ctx["slurries"], "no slurry payload built"
     for s in ctx["slurries"]:
@@ -509,6 +513,8 @@ def test_preflush_payload_recomputed_at_export_time():
         lab_state["lab_qc_params"][slurry] = qc
         lab_state["lab_source_signatures"][slurry] = lab_source_signature(lab_state, slurry)
     ensure_current_centralizer(lab_state)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(lab_state)
     ctx = build_master_context(calculations_prepared=True)
     assert ctx["preflush"]["volume"] == 80.0, ctx["preflush"].get("volume")
     assert any(r["Name"] == "Salt" and r["amount"] == "10080.0 lb"
@@ -627,12 +633,15 @@ def test_spacer_densities_sort_numerically():
           "Weighting Agent Type": "-"}])
     from tests.centralizer_fixtures import ensure_current_centralizer
     ensure_current_centralizer(state)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(lab_state)
     ctx = build_master_context(calculations_prepared=True)
     assert ctx["spacer_density_note"] == "95.0, 100.0", \
         ctx["spacer_density_note"]
 
     state["fluid_data"]["Spacer Behind"]["density"] = "115-118"
     ensure_current_centralizer(state)
+    confirm_synthetic_export_lab(state)
     ctx2 = build_master_context(calculations_prepared=True)
     assert ctx2["spacer_density_note"] == "95.0, 115-118", \
         ctx2["spacer_density_note"]
@@ -863,6 +872,8 @@ def test_render_master_document_smoke():
         lab_state["lab_source_signatures"][slurry] = lab_source_signature(lab_state, slurry)
     ensure_current_centralizer(lab_state)
     draft = state["spacer_dfs"]["Spacer Behind"].copy(deep=True)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(lab_state)
     ctx = build_master_context(calculations_prepared=True)
     assert ctx.get("has_spacer") is False, \
         "a generic Spacer Behind draft must not activate the exact-Spacer table"

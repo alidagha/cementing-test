@@ -340,6 +340,11 @@ class AuditRegressions(unittest.TestCase):
         measured = (rheology_fixture() if job in ('CMT PLUG', 'CMT SQUEEZE')
                     else valid_export_rheology_fixture())
         app.session_state["lab_qc_params"] = {"Main": {"rheology": measured, **thickening_fixture(), **compressive_fixture()}}
+        from materials_db import MUD_LAB_FLUID
+        from project_state import phase7_lab_fluids
+        if MUD_LAB_FLUID in phase7_lab_fluids(app.session_state, include_mud=True):
+            app.session_state["lab_qc_params"][MUD_LAB_FLUID] = {"rheology": {
+                "bhct_down": valid_export_rheology_fixture()["bhct_down"]}}
         if optional_fluids and include_standalone_spacer:
             app.session_state["lab_qc_params"]["Spacer"] = {"rheology": valid_export_rheology_fixture()}
         if optional_fluids:
@@ -352,7 +357,7 @@ class AuditRegressions(unittest.TestCase):
                              ('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 8.0)):
             keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
         next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value("03:30").run()
-        confirmations = [b.key for b in app.button if b.label == "Confirm measured lab results"]
+        confirmations = [b.key for b in app.button if b.label in ("Confirm measured lab results", "Confirm measured Mud lab results")]
         for key in confirmations:
             app.button(key=key).click().run()
         ensure_current_centralizer(app.session_state)

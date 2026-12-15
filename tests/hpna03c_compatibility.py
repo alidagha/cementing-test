@@ -1782,6 +1782,56 @@ def before_uat24_b1(source, filename):
 
 
 def uat24_b1_previous_source(filename):
+    return before_uat24_b1(uat24_b2_previous_source(filename), filename)
+
+
+# Approved B2 delta. Check exact final bytes before using any historical reference.
+UAT24_B2_PARENT = "d93720d03a32c0016d6dbdf8e2a3f86f175e5230"
+UAT24_B2_PINS = {
+    'engineering_tools.py': (
+        '6f77a40d7d6ff705f9a4b9db95982edcb57ab159650a18062eda2eb984e13bf9',
+        '78cd430ee0a523c9264482556a6745f51ee52f9550c287711539626b8028eff7',
+    ),
+    'phase_10_procedure.py': (
+        'e4e9277120a88a2e11ad694ca50c2a1372e901facc6cc5f6511138bc8fbbf16e',
+        'd4f18ae614672869c8f6ad25fc1a49bdd17b145b09d815186cd7d4c558d206cd',
+    ),
+    'phase_7_lab.py': (
+        '395492d379a2ffc4a4236726ecc99b37d3a1bdfbe04bc964e993f9f1bac48517',
+        '4f51f348b81d346d61456efbb991bd1a00459d9409c80e6ba694e50cff2e80b4',
+    ),
+    'placement.py': (
+        '03ca6d31c7c2ea23e5526e9f8ef00adcd5a9a94953a69c648c62761443c56a31',
+        'c88d2f5a1a6f0f156902e663d435056e8d9e2c1fc18606d4aa6193d16ac9b2f8',
+    ),
+    'project_io.py': (
+        '9d1e3c92065b925e0b1ff3da210fb6190789f92d63e19772072f2469be2ef6f1',
+        'ca624181c814d5015ef94d83587e2c076614e99a1d14e6aefc3dbbca313ba94c',
+    ),
+    'project_state.py': (
+        '16364ab95cd23a6db8cec5428a6a6be84dae8aa27d4bb4ecb612c8abf26b319d',
+        '35de9e4e9ff861fa010a9f9a1ca4da6f1dd15cc89ae78438c296f3565c344240',
+    ),
+    'test_regression_guardrails.py': (
+        '59a87003cb93fbb25cc5db41fa206097903ecd7c3689379fc46763acd01ab208',
+        '8cf576b59d9b9db2c45ce30843931e33d951ff950337ffb1441ee1ffadde587d',
+    ),
+}
+
+
+def before_uat24_b2(source, filename):
+    if filename not in UAT24_B2_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, candidate_pin = UAT24_B2_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT24_B2_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+def uat24_b2_previous_source(filename):
     from pathlib import Path
 
-    return before_uat24_b1(Path(filename).read_bytes(), filename)
+    return before_uat24_b2(Path(filename).read_bytes(), filename)

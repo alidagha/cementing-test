@@ -406,7 +406,8 @@ def test_r17_historical_placement_adapter_is_byte_exact_and_fail_closed():
     assert mutated_archive != archive
     with pytest.raises(AssertionError):
         legacy_placement_source(mutated_archive)
-    current = Path("placement.py").read_bytes()
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
+    current = uat24_b2_previous_source("placement.py")
     assert current != archive
     approved = b'"squeeze_context_row", "tie_back_origin", "per_slurry", "volume_basis"}'
     assert current.count(approved) == 1
@@ -420,7 +421,8 @@ def test_r17_historical_placement_adapter_is_byte_exact_and_fail_closed():
 def test_legacy_placement_integrity_rejects_changes_outside_ct_allowlist(change):
     import subprocess
     from pathlib import Path
-    source = Path("placement.py").read_bytes()
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
+    source = uat24_b2_previous_source("placement.py")
     original = subprocess.check_output(["git", "show", "a61d61e:placement.py"])
     assert legacy_placement_source(source) == original
     mutations = {

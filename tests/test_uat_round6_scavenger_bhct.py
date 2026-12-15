@@ -467,12 +467,13 @@ def test_protected_algorithms_and_properties_are_byte_or_ast_identical():
         from tests.hpna03c_compatibility import before_uat23_b3
         assert before_uat23_b3(Path(filename).read_bytes(), filename) == subprocess.check_output(["git", "show", "80353e4:" + filename])
     # B1 adds CT-only routing; every original placement source byte stays pinned.
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
     from test_round13b_b1_ct_foundation import legacy_placement_source
     # Round 8A supersedes only the Top-driven slurry_intervals authority.
-    for source in (subprocess.check_output(["git", "show", "80353e4:placement.py"]), Path("placement.py").read_bytes()):
+    for source in (subprocess.check_output(["git", "show", "80353e4:placement.py"]), uat24_b2_previous_source("placement.py")):
         tree = ast.parse(legacy_placement_source(source))
         tree.body = [node for node in tree.body if not (isinstance(node, ast.FunctionDef) and node.name == "slurry_intervals")]
-        if source == Path("placement.py").read_bytes():
+        if source == uat24_b2_previous_source("placement.py"):
             assert ast.dump(tree) == placement_ast
         else:
             placement_ast = ast.dump(tree)

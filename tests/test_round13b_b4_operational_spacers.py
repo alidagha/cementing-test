@@ -85,6 +85,8 @@ def existing_guard_context():
             qc['reviewed']=True
             qc['review_signature']=eng.lab_review_signature(qc,grid)
         ensure_current_centralizer(state)
+        from tests.centralizer_fixtures import confirm_synthetic_export_lab
+        confirm_synthetic_export_lab(state)
         ctx=report.build_master_context(calculations_prepared=True)
         return deepcopy(state),ctx
 
@@ -127,3 +129,44 @@ def test_operational_material_keeps_existing_catalog_default_if_unentered(fluid)
     app=CASE.app(s);CASE.phase(app,'phase4')
     assert app.text_input(key='matname_'+fluid).value==db.DEFAULT_MATERIAL_NAMES[fluid]
     assert eng.compute_phase_status(app.session_state)['phase4']['level']=='ok'
+
+
+def test_uat24_preflush_word_changes_only_gross_fresh_water_label(existing_guard_context, tmp_path):
+    import ast
+    from subprocess import check_output
+    from well_report import postprocess_well_report
+
+    state, _ = existing_guard_context
+    state = deepcopy(state)
+    state["preflush_config"]["dead_vol"] = 5.0
+    source = check_output(["git", "show", "d93720d03a32c0016d6dbdf8e2a3f86f175e5230:phase_10_procedure.py"])
+    node = next(n for n in ast.parse(source).body
+                if isinstance(n, ast.FunctionDef) and n.name == "build_master_context")
+    namespace = vars(report).copy()
+    exec(compile(ast.Module(body=[node], type_ignores=[]), "accepted-B1-context", "exec"), namespace)
+    with patch.object(report.st, "session_state", deepcopy(state)):
+        before = namespace["build_master_context"](calculations_prepared=True)
+    with patch.object(report.st, "session_state", deepcopy(state)):
+        after = report.build_master_context(calculations_prepared=True)
+    assert before["preflush"]["rows"][0]["amount"] == "85.0 bbl (incl. 5.0 bbl Dead Volume)"
+    assert after["preflush"]["rows"][0]["amount"] == "85.0 bbl"
+    assert [row["amount"] for row in after["preflush"]["rows"][1:]] == ["10710.0 lb", "255.0 gal"]
+
+    def render_artifact(context, path):
+        template = DocxTemplate(report.TEMPLATE_PATH)
+        template.render(report._word_quantity_context(context))
+        stream = BytesIO()
+        template.save(stream)
+        path.write_bytes(postprocess_well_report(
+            stream.getvalue(), context["well_profile_report"], context["note_vertical"],
+            section_vi_programs={key: context[key] for key in ("has_preflush", "has_spacer", "has_scavenger")}))
+
+    before_path, after_path = tmp_path / "before.docx", tmp_path / "after.docx"
+    render_artifact(before, before_path)
+    render_artifact(after, after_path)
+    with ZipFile(before_path) as a, ZipFile(after_path) as b:
+        assert set(a.namelist()) == set(b.namelist())
+        assert b"85.0 bbl (incl. 5.0 bbl Dead Volume)" in a.read("word/document.xml")
+        for path in a.namelist():
+            assert b.read(path) == (a.read(path).replace(b"85.0 bbl (incl. 5.0 bbl Dead Volume)", b"85.0 bbl", 1)
+                                    if path == "word/document.xml" else a.read(path))

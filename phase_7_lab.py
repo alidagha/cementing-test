@@ -4,7 +4,8 @@ import pandas as pd
 import re
 import materials_db
 from rheology import RPM_ORDER, RHEOLOGY_DATASETS, new_rheology_dataset, calculate_cemcade_bingham
-from project_state import invalidate_document
+from project_state import (invalidate_document, operational_lab_review_digest,
+                           confirm_operational_lab_review, require_measured_lab_review)
 from project_state import mud_lab_source
 from project_state import lab_source_signature, phase7_lab_fluids, refresh_spacer_lab, spacer_lab_payload, mud_lab_source_signature, mud_lab_readings
 from engineering_tools import round_half_up, build_lab_rheology, lab_review_signature, lab_temperature_valid, validate_thickening_test, validate_lab_collection_results, THICKENING_TEST_FIELDS, COMPRESSIVE_TEST_FIELDS, compressive_inputs, validate_compressive_test
@@ -233,6 +234,15 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
     if slurry == "Spacer":
         st.session_state["lab_qc_params"][slurry]["reviewed"] = False
         st.session_state.pop("lab_payload_Spacer", None)
+    if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS:
+        from project_state import OPERATIONAL_LAB_REVIEWS
+        receipts = state.get(OPERATIONAL_LAB_REVIEWS, {}).get("receipts", {})
+        if slurry in receipts:
+            try:
+                require_measured_lab_review(state, slurry)
+            except ValueError:
+                del receipts[slurry]
+                invalidate_document(state)
     # Operational rheology-only fluids feed Word's engineering consumers only
     # through BHCT ramp-down; valid unused datasets do not retire that report.
     if (slurry not in materials_db.RHEOLOGY_ONLY_FLUIDS
@@ -724,8 +734,27 @@ def render():
                 continue
             if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS:
                 _render_rheology(slurry, qc, load_sig)
-                if not lab_temperature_valid(bhct, bhst):
-                    st.warning("Review BHCT/BHST in Phase II & III for the measured rheology conditions.")
+                try:
+                    require_measured_lab_review(st.session_state, slurry)
+                except ValueError:
+                    try:
+                        operational_lab_review_digest(st.session_state, slurry)
+                    except ValueError as exc:
+                        problem = str(exc)
+                    else:
+                        problem = ""
+                    if st.button("Confirm measured lab results",
+                                 key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}",
+                                 help="Confirm the values above are measured and checked for the current well and formulation.",
+                                 disabled=bool(problem)):
+                        confirm_operational_lab_review(st.session_state, slurry)
+                        st.rerun()
+                    if problem:
+                        st.markdown(problem)
+                    else:
+                        st.warning("Lab QC has not been confirmed for this fluid; defaults are not measured results.")
+                else:
+                    st.success(f"Lab readings and formulation reviewed for {slurry}.")
                 continue
             if full_lab:
                 qc.setdefault("api_fl", 0.0)

@@ -87,3 +87,28 @@ def standalone_dynamic(state, catalog, *, prepare=False):
     operation = adapter.build_dynamic_payload if prepare else adapter.solve_dynamic
     return operation(state, config["zones"], catalog, mode=config["placement_mode"],
                      aux_rheology=config["aux_rheology"], custom_products=config["custom_products"])
+
+
+def confirm_synthetic_export_lab(state):
+    """Provide explicit measured readings for positive detached Word fixtures."""
+    from engineering_tools import lab_review_signature
+    from materials_db import MUD_LAB_FLUID, RHEOLOGY_ONLY_FLUIDS
+    from project_state import (confirm_operational_lab_review, mud_lab_source_signature,
+                               phase7_lab_fluids, require_measured_lab_review)
+
+    for fluid in phase7_lab_fluids(state, include_mud=True):
+        if fluid not in (*RHEOLOGY_ONLY_FLUIDS, MUD_LAB_FLUID):
+            continue
+        qc = state.setdefault("lab_qc_params", {}).setdefault(fluid, {"rheology": {"bhct_down": {
+            "selected": True,
+            "readings": dict(zip(("300", "200", "100", "60", "30", "6", "3"),
+                                 ("168", "116", "64", "41", "24", "8", "6"))),
+            "gel_10_sec": "8", "gel_10_min": "12",
+        }}})
+        if fluid == MUD_LAB_FLUID:
+            state.setdefault("lab_source_signatures", {})[fluid] = mud_lab_source_signature(state)
+            qc["review_signature"] = lab_review_signature(qc, None)
+            qc["reviewed"] = True
+        else:
+            confirm_operational_lab_review(state, fluid)
+        require_measured_lab_review(state, fluid)
