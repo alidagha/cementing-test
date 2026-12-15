@@ -439,7 +439,7 @@ def _header_caption_text(value, fallback):
 _summary_rig = _header_caption_text(st.session_state.get("rig_name"), "Rig not set")
 _summary_well = _header_caption_text(st.session_state.get("well_name"), "Untitled Well")
 _summary_job = _header_caption_text(st.session_state.get("job_type"), "Job Type not set")
-_app_header_slot.caption(f"📍 {_summary_rig} — **{_summary_well}** — {_summary_job}")
+_app_header_slot.caption(f"📍 **{_summary_rig} — {_summary_well} — {_summary_job}**")
 
 _app_header_slot.markdown("---")
 

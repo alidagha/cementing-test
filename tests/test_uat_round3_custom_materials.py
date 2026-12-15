@@ -99,6 +99,9 @@ class TrueCustomUAT(unittest.TestCase):
         self.assertIn('EXT-X', config['Name']['type_config']['options'])
         self.assertIn('Local Extender', config['Material Type']['type_config']['options'])
         self.assertEqual(list(self.editor(restored).proto.column_order), REQUIRED_ADDITIVE_COLUMNS + ['Density'])
+        self.assertFalse(any(w.label.startswith('Custom ') and w.label.endswith('— row 1') for w in restored.text_input))
+        self.edit_rows(restored, {'0': {'Name': 'Other (Custom)'}})
+        self.assertEqual(restored.session_state['cement_additives_dfs']['Main'].at[0, 'Material Type'], 'Local Extender')
         presentation_widget(restored, "text_input", lab_widget_key(restored, "_custom_additives_main_" + 'Name' + "_0_") + "_", f"Custom {'Name'} — row 1", prefix=True).set_value('RET-Y')
         restored.radio(key='_app_mode_key').set_value('phase2_3').run()
         self.phase(restored,'phase5')
@@ -117,8 +120,9 @@ class TrueCustomUAT(unittest.TestCase):
         event = widgets.widgets.add(); event.id = self.editor(app).proto.id
         event.string_value = json.dumps({'edited_rows':{},'added_rows':[],'deleted_rows':[0]})
         app._run(widgets); self.healthy(app)
-        self.assertEqual(presentation_widget(app, "text_input", lab_widget_key(app, "_custom_additives_main_" + 'Name' + "_0_") + "_", f"Custom {'Name'} — row 1", prefix=True).value,'SECOND-X')
-        self.assertEqual(presentation_widget(app, "text_input", lab_widget_key(app, "_custom_additives_main_" + 'Material Type' + "_0_") + "_", f"Custom {'Material Type'} — row 1", prefix=True).value,'Second Type')
+        frame = app.session_state['cement_additives_dfs']['Main']
+        self.assertEqual(frame.iloc[0].to_dict(), custom(name='SECOND-X', kind='Second Type'))
+        self.assertFalse(any(w.label.startswith('Custom ') and w.label.endswith('— row 1') for w in app.text_input))
         self.phase(app,'phase2_3'); self.phase(app,'phase5')
         self.edit_rows(app, {'0':{'Name':'Other (Custom)'}})
         self.assertEqual(presentation_widget(app, "text_input", lab_widget_key(app, "_custom_additives_main_" + 'Name' + "_0_") + "_", f"Custom {'Name'} — row 1", prefix=True).value,'')

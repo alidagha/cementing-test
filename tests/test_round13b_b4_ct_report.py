@@ -31,7 +31,7 @@ def valid_ct():
     CASE.phase(app,'phase5')
     app.session_state['lab_qc_params']={'Main':{'rheology':audit.rheology_fixture(),**audit.thickening_fixture(),**audit.compressive_fixture()}}
     CASE.phase(app,'phase7')
-    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hours',8.)]:
+    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)',8.)]:
         keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
     button=next(w for w in app.button if w.label=='Confirm measured lab results')

@@ -1635,6 +1635,153 @@ def before_ux_b1(source, filename):
 
 
 def ux_b1_historical_source(filename):
+    return before_ux_b1(uat24_b1_previous_source(filename), filename)
+
+
+# Exact accepted-parent and scoped candidate identities for live UAT24 inputs.
+UAT24_B1_PARENT = "ffbfed16e7840dd968c8b02a1ac9683ebbedae1b"
+UAT24_B1_SOURCE_PINS = {
+    'main.py': (
+        'b6a7318737eea252fb85243d45ef585839161c6ba24fb0b2bc71c6c3b954d2c5',
+        '328a42d9b3f91be56ca37a182b6f239ddec27c5ca33e1c91099ed30a5f74bf2e',
+    ),
+    'phase_2_3_well_data.py': (
+        'ee18c15dda44d4ba30266c6b608b46a04293fe319113831d0e71d2e6e0869790',
+        'f21100c4e276ee3714c68c7f437410d286289cefa13c0d59d22dfbb6d3810715',
+    ),
+    'phase_5_cement.py': (
+        '6e87d1cbd674b63e1958c19d1a24e2591c0afde4c06215bed2af6604ff4ad4a2',
+        '2663f5f2c447d11d9839482d92e6ce4ba162e1d8ccef6c69f7e69f74a6e2867e',
+    ),
+    'phase_7_lab.py': (
+        '12788e71daf01b82dd19b52f999e46007a285fca394e7249392cbcd2550b7fbc',
+        '395492d379a2ffc4a4236726ecc99b37d3a1bdfbe04bc964e993f9f1bac48517',
+    ),
+}
+
+
+# Invert only the approved reload owner changes before the original B1 pin checks.
+UAT24_RELOAD_PAIRS = {'phase_1_doc_control.py': ((b"    # Old browser frames must not address the new job's dependent controls.\n    "
+                             b'if field in ("hole_size", "cementing_method"):\n        key += "_" + st.session_s'
+                             b'tate["job_type"]\n',
+                             b"    # Old browser frames must not address the new job's dependent controls.\n    "
+                             b'if field == "hole_size":\n        owner = st.session_state.get("_hole_size_widget'
+                             b'_owner")\n        if owner is None:\n            return None\n        return f\''
+                             b'{key}_{st.session_state["job_type"]}_{owner}\'\n    if field == "cementing_method"'
+                             b':\n        key += "_" + st.session_state["job_type"]\n'),
+                            (b'    """Commit metadata and its export snapshot before navigation unmounts it."""'
+                             b'\n    widget_key = widget_key or _doc_widget_key(field)\n    if widget_key != _doc'
+                             b"_widget_key(field):\n        return  # A late echo from a retired job's control i"
+                             b's not a new edit.\n    value = st.session_state[widget_key]\n',
+                             b'    """Commit metadata and its export snapshot before navigation unmounts it."""'
+                             b'\n    expected_key = _doc_widget_key(field)\n    widget_key = widget_key or expect'
+                             b'ed_key\n    if widget_key != expected_key:\n        return  # A late echo from a r'
+                             b'etired control is not a new edit.\n    if field == "hole_size" and (widget_key is'
+                             b' None or widget_key not in st.session_state):\n        return\n    value = st.sess'
+                             b'ion_state[widget_key]\n'),
+                            (b'        st.session_state["hole_size"] = new_hole\n    st.session_state[_doc_widge'
+                             b't_key("hole_size")] = st.session_state["hole_size"]\n    _commit_doc_widget("hole'
+                             b'_size")\n    _sync_document_descriptions()\n',
+                             b'        st.session_state["hole_size"] = new_hole\n    hole_widget_key = _doc_widg'
+                             b'et_key("hole_size")\n    if hole_widget_key is not None:\n        st.session_state'
+                             b'[hole_widget_key] = st.session_state["hole_size"]\n        _commit_doc_widget("ho'
+                             b'le_size", hole_widget_key)\n    _sync_document_descriptions()\n'),
+                            (b'def _mark_hole_size_customized(widget_key):\n    if widget_key != _doc_widget_key'
+                             b'("hole_size"):\n        return\n',
+                             b'def _mark_hole_size_customized(widget_key):\n    if (widget_key is None or widget'
+                             b'_key != _doc_widget_key("hole_size")\n            or widget_key not in st.session'
+                             b'_state):\n        return\n'),
+                            (b'        \n        # Hole Size (Fully unconstrained free-text with helper guidance'
+                             b')\n',
+                             b'        \n        # Project replacement clears this private owner even when loadi'
+                             b'ng identical bytes.\n        if "_hole_size_widget_owner" not in st.session_state'
+                             b':\n            st.session_state["_hole_size_widget_owner"] = uuid4().hex\n        '
+                             b'# Hole Size (Fully unconstrained free-text with helper guidance)\n')),
+ 'phase_2_3_well_data.py': ((b'import math\nimport materials_db\n',
+                             b'import math\nfrom uuid import uuid4\nimport materials_db\n'),
+                            (b'\ndef _excess_widget_key(field):\n    load_sig = str(st.session_state.get("last_lo'
+                             b'aded_hash", "default_project"))\n    revision = st.session_state.get("_placement_'
+                             b'excess_revision", 0)\n    return f"_placement_{field}_{load_sig}_{revision}"\n\n',
+                             b'\ndef _placement_widget_key(field):\n    state = st.session_state\n    owner = stat'
+                             b'e.get("_placement_widget_owner")\n    if owner is None:\n        return None\n    l'
+                             b'oad_sig = str(state.get("last_loaded_hash", "default_project"))\n    job = finger'
+                             b'print(state.get("job_type", ""))[:10]\n    if field in {name for name, _, _ in EX'
+                             b'CESS_FIELDS}:\n        revision = state.get("_placement_excess_revision", 0)\n    '
+                             b'    return f"_placement_{field}_{job}_{load_sig}_{owner}_{revision}"\n    prefix '
+                             b'= {"target_row": "target", "manual_depth_m": "manual_depth",\n              "host'
+                             b'_row": "host", "chart_excess_mode": "chart_excess_mode"}.get(field)\n    return f'
+                             b'"_placement_{prefix}_{job}_{load_sig}_{owner}" if prefix is not None else None\n\n'),
+                            (b'def _commit_placement(field, widget_key):\n    if field in {name for name, _, _ i'
+                             b'n EXCESS_FIELDS} and widget_key != _excess_widget_key(field):\n        return  # '
+                             b'A retired job/load generation cannot commit a late value.\n',
+                             b'def _commit_placement(field, widget_key):\n    if (widget_key is None or widget_k'
+                             b'ey != _placement_widget_key(field)\n            or widget_key not in st.session_s'
+                             b'tate):\n        return  # A retired job/load generation cannot commit a late valu'
+                             b'e.\n'),
+                            (b'                 key=basis_key, on_change=_commit_volume_basis, args=(basis_key,'
+                             b' job_type, load_sig))\n    choice_key = f"_placement_target_{fingerprint(job_type'
+                             b')[:10]}_{load_sig}"\n    if job_type == materials_db.CT_JOB:\n',
+                             b'                 key=basis_key, on_change=_commit_volume_basis, args=(basis_key,'
+                             b' job_type, load_sig))\n    if "_placement_widget_owner" not in st.session_state:\n'
+                             b'        st.session_state["_placement_widget_owner"] = uuid4().hex\n    choice_key'
+                             b' = _placement_widget_key("target_row")\n    if job_type == materials_db.CT_JOB:\n'),
+                            (b'        if placement["target_row"] == "__manual__":\n            placement["manua'
+                             b'l_depth_m"] = st.number_input(\n',
+                             b'        if placement["target_row"] == "__manual__":\n            manual_key = _pl'
+                             b'acement_widget_key("manual_depth_m")\n            placement["manual_depth_m"] = s'
+                             b't.number_input(\n'),
+                            (b'                value=float(placement.get("manual_depth_m") or 0.0),\n           '
+                             b'     key=f"_placement_manual_depth_{load_sig}",\n                on_change=_commi'
+                             b't_placement, args=("manual_depth_m", f"_placement_manual_depth_{load_sig}"),\n   '
+                             b'             help="0 means not entered; only a measured job-specific depth is pr'
+                             b'inted."\n',
+                             b'                value=float(placement.get("manual_depth_m") or 0.0),\n           '
+                             b'     key=manual_key, on_change=_commit_placement, args=("manual_depth_m", manual'
+                             b'_key),\n                help="0 means not entered; only a measured job-specific d'
+                             b'epth is printed."\n'),
+                            (b'        host = host if host in host_options else ""\n        placement["host_row"'
+                             b'] = st.selectbox(\n',
+                             b'        host = host if host in host_options else ""\n        host_key = _placemen'
+                             b't_widget_key("host_row")\n        placement["host_row"] = st.selectbox(\n'),
+                            (b'            format_func=lambda token: hosts[token]["label"] if token else "Selec'
+                             b't the actual host",\n            key=f"_placement_host_{fingerprint(job_type)[:10'
+                             b']}_{load_sig}",\n            on_change=_commit_placement, args=("host_row", f"_pl'
+                             b'acement_host_{fingerprint(job_type)[:10]}_{load_sig}")\n        )\n',
+                             b'            format_func=lambda token: hosts[token]["label"] if token else "Selec'
+                             b't the actual host",\n            key=host_key, on_change=_commit_placement, args='
+                             b'("host_row", host_key)\n        )\n'),
+                            (b'    for field, label, _ in EXCESS_FIELDS:\n        widget_key = _excess_widget_ke'
+                             b'y(field)\n        st.session_state[widget_key] = placement.get(field)\n',
+                             b'    for field, label, _ in EXCESS_FIELDS:\n        widget_key = _placement_widget'
+                             b'_key(field)\n        st.session_state[widget_key] = placement.get(field)\n'),
+                            (b'    if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not No'
+                             b'ne:\n        widget_key = f"_placement_chart_excess_mode_{load_sig}"\n        st.s'
+                             b'ession_state[widget_key] = placement.get("chart_excess_mode")\n',
+                             b'    if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not No'
+                             b'ne:\n        widget_key = _placement_widget_key("chart_excess_mode")\n        st.s'
+                             b'ession_state[widget_key] = placement.get("chart_excess_mode")\n'))}
+UAT24_RELOAD_PHASE1_PIN = "7e5340f230ed8e75be26780e3b433c8cdf933425c6585137a536cfd05b0d7802"
+
+
+def before_uat24_b1(source, filename):
+    for before, after in reversed(UAT24_RELOAD_PAIRS.get(filename, ())):
+        assert source.count(after) == 1, filename
+        source = source.replace(after, before, 1)
+    if filename == "phase_1_doc_control.py":
+        assert sha256(source).hexdigest() == UAT24_RELOAD_PHASE1_PIN, filename
+        return source
+    if filename not in UAT24_B1_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, current_pin = UAT24_B1_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == current_pin, filename
+    parent = check_output(['git', 'show', UAT24_B1_PARENT + ':' + filename])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+def uat24_b1_previous_source(filename):
     from pathlib import Path
 
-    return before_ux_b1(Path(filename).read_bytes(), filename)
+    return before_uat24_b1(Path(filename).read_bytes(), filename)

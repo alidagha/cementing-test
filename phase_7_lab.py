@@ -68,7 +68,7 @@ def _render_thickening_test(slurry, qc, load_sig):
                 value = qc.get("surface_hardened_hours")
                 st.session_state[hours_key] = float(value) if value is not None else None
             qc["surface_hardened_hours"] = columns[i % 3].number_input(
-                "Surface Sample Hours",
+                "Surface Sample Hardening Time (h)",
                 min_value=0.0, step=0.25, value=None, key=hours_key,
                 on_change=_commit_lab_qc, args=(slurry, "surface_hardened_hours", hours_key),
                 help="Hours until the surface sample's hardened condition was observed; independent of Thickening Time."
@@ -683,7 +683,7 @@ def render():
             ("api_fl", "Filtrate @ 30 min (ml)", 0.0, None, False),
             ("free_water", "Free water (ml)", 0.0, None, False),
             ("free_water_45", "Free Water Collected (45° angle) (ml)", 0.0, None, False),
-            ("surface_hardened_hours", "Surface Sample Hours", 0.0, None, False),
+            ("surface_hardened_hours", "Surface Sample Hardening Time (h)", 0.0, None, False),
         ):
             if field in qc and not (qc[field] is None and
                     field in ("free_water_45", "surface_hardened_hours")):
@@ -904,6 +904,9 @@ def render():
                         min_value=0.0, step=0.1, value=None, key=fw45_key,
                         on_change=_commit_lab_qc, args=(slurry, "free_water_45", fw45_key)
                     )
+                    measured_45 = qc["free_water_45"]
+                    display_45 = "—" if measured_45 is None else f"{measured_45:.1f} mL"
+                    st.info(f"**FW:** {display_45} / 250 mL")
                 
                 tt_valid = _render_thickening_test(slurry, qc, load_sig)
                 compressive, comp_valid = _render_compressive(slurry, qc, load_sig, bhst, st.session_state.get("well_data", {}).get("bhsp", ""))
@@ -924,7 +927,7 @@ def render():
                     collection_valid = True
                 except ValueError as exc:
                     collection_valid = False
-                    st.markdown(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hours before confirming.")
+                    st.markdown(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hardening Time (h) before confirming.")
             temperature_valid = lab_temperature_valid(bhct, bhst)
             review_matches = (comp_valid and temperature_valid and tt_valid and masses_valid and collection_valid and not rheology_issues
                               and qc.get("reviewed", False)

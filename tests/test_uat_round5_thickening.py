@@ -58,7 +58,7 @@ def test_six_independent_thickening_inputs():
             assert not any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets)
         else:
             assert any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets), label
-    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
+    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
 
 

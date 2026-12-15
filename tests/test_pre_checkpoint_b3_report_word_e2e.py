@@ -231,7 +231,7 @@ def test_r17b2_basis_never_bypasses_independent_admission(r17b2_sources, fault, 
         app.text_input(key='rate_Main').set_value('bad').run()
     elif fault == 'lab':
         CASE.phase(app, 'phase7')
-        next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours').set_value(8.25).run()
+        next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)').set_value(8.25).run()
         qc = app.session_state['lab_qc_params']['Main']
         assert qc['surface_hardened_hours'] == 8.25
         assert qc['review_signature'] != eng.lab_review_signature(qc, app.session_state['lab_grid_dfs']['Main'])
@@ -988,7 +988,7 @@ def r16c_document_source():
     for label in ("Request Description","Prepared Phone"):
         next(w for w in app.text_input if w.label==label).set_value("2026-10-03").run()
     CASE.phase(app,"phase7")
-    next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours').set_value(8.25).run()
+    next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)').set_value(8.25).run()
     next(b for b in app.button if b.label=="Confirm measured lab results").click().run()
     CASE.phase(app,"phase10")
     return app.session_state.to_dict()

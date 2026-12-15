@@ -11,7 +11,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import pandas as pd
-from tests.hpna03c_compatibility import ux_b1_historical_source
+from tests.hpna03c_compatibility import uat24_b1_previous_source, ux_b1_historical_source
 import pytest
 from PIL import Image
 from docx import Document
@@ -1680,7 +1680,7 @@ def test_b10_rejects_independent_protected_mutations(filename,old,new):
 def test_directional_display_exact_inverse_preserves_fixed_main():
     from tests.hpna03c_compatibility import before_err_b1
     filename = 'phase_2_3_well_data.py'
-    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
+    source = before_err_b1(uat24_b1_previous_source(filename), filename, require_current=True)
     assert_directional_display_exact(source)
     fixed = subprocess.check_output(['git', 'show', '6ac6e08901a7e1854119d7574969f8a3df1ff9dd:phase_2_3_well_data.py'])
     assert before_directional_display(source, 'phase_2_3_well_data.py') == fixed
@@ -1694,7 +1694,7 @@ def test_directional_display_exact_inverse_preserves_fixed_main():
 def test_directional_display_inverse_rejects_mutation(index, fault):
     from tests.hpna03c_compatibility import before_err_b1
     filename = 'phase_2_3_well_data.py'
-    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
+    source = before_err_b1(uat24_b1_previous_source(filename), filename, require_current=True)
     before, after = DIRECTIONAL_DISPLAY_PAIRS[index]
     bad = {'missing': source.replace(after, b'', 1), 'reverted': source.replace(after, before, 1),
            'duplicate': source.replace(after, after + after, 1),
@@ -1709,7 +1709,7 @@ def test_directional_display_inverse_rejects_mutation(index, fault):
 def test_directional_display_inverse_rejects_engineering_edit():
     from tests.hpna03c_compatibility import before_err_b1
     filename = 'phase_2_3_well_data.py'
-    source = before_err_b1(Path(filename).read_bytes(), filename, require_current=True)
+    source = before_err_b1(uat24_b1_previous_source(filename), filename, require_current=True)
     bad = source.replace(b'refresh_well_derived(st.session_state)', b'refresh_well_derived({})', 1)
     assert bad != source
     with pytest.raises(AssertionError):
@@ -1720,7 +1720,7 @@ def test_err_b1_historical_projection_keeps_fixed_references_and_rejects_mutatio
     from tests.hpna03c_compatibility import ERR_B1_BASE, ERR_B1_SOURCE_PINS, before_err_b1
 
     for filename in ERR_B1_SOURCE_PINS:
-        source = Path(filename).read_bytes()
+        source = uat24_b1_previous_source(filename)
         original = subprocess.check_output(['git', 'show', ERR_B1_BASE + ':' + filename])
         assert before_err_b1(source, filename, require_current=True) == original
         for bad in (original, source[1:], source + b'\n# unauthorized\n',
@@ -1736,7 +1736,7 @@ def test_ux_b1_inverse_restores_fixed_main_and_rejects_mutations():
     from project_state import is_project_key
 
     for filename in UX_B1_BASE_PINS:
-        current = Path(filename).read_bytes()
+        current = uat24_b1_previous_source(filename)
         original = before_ux_b1(current, filename)
         if filename == 'main.py':
             start = original.index(UX_B1_STYLE_ANCHOR)
@@ -1759,3 +1759,28 @@ def test_ux_b1_inverse_restores_fixed_main_and_rejects_mutations():
             assert mutation != current
             with pytest.raises(AssertionError):
                 before_ux_b1(mutation, filename)
+
+
+
+def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
+    from tests.hpna03c_compatibility import (
+        UAT24_B1_PARENT, UAT24_B1_SOURCE_PINS, UAT24_RELOAD_PAIRS, before_uat24_b1,
+    )
+
+    for filename in UAT24_B1_SOURCE_PINS.keys() | UAT24_RELOAD_PAIRS.keys():
+        current = Path(filename).read_bytes()
+        prior = subprocess.check_output(['git', 'show', UAT24_B1_PARENT + ':' + filename])
+        assert before_uat24_b1(current, filename) == prior
+        for bad in (prior, current[1:], current + current.splitlines(keepends=True)[0],
+                    bytes([current[0] ^ 1]) + current[1:]):
+            with pytest.raises(AssertionError):
+                before_uat24_b1(bad, filename)
+        for before, after in UAT24_RELOAD_PAIRS.get(filename, ()):
+            assert current.count(after) == 1
+            start = current.index(after)
+            prefix, suffix = current[:start], current[start + len(after):]
+            for bad in (prefix + before + suffix, prefix + after * 2 + suffix,
+                        prefix + suffix + after, prefix + bytes([after[0] ^ 1]) + after[1:] + suffix):
+                assert bad != current
+                with pytest.raises(AssertionError):
+                    before_uat24_b1(bad, filename)

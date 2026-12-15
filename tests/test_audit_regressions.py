@@ -349,7 +349,7 @@ class AuditRegressions(unittest.TestCase):
                 app.session_state["lab_qc_params"][fluid] = {"rheology": valid_export_rheology_fixture()}
         self.phase(app, "phase7")
         for prefix, label, value in (('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 0.0),
-                             ('_qc_surface_hours_in_main_', 'Surface Sample Hours', 8.0)):
+                             ('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 8.0)):
             keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
         next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value("03:30").run()
         confirmations = [b.key for b in app.button if b.label == "Confirm measured lab results"]
