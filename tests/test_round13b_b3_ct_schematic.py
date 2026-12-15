@@ -667,8 +667,8 @@ def before_export_ui(source, filename, *, require_current=False):
 
 def test_export_ui_exact_inverse_and_mutation_protection():
     filename = 'phase_10_procedure.py'
-    from tests.hpna03c_compatibility import original_source
-    source = original_source(Path(filename).read_bytes(), filename)
+    from tests.hpna03c_compatibility import original_source, uat24_b2_previous_source
+    source = original_source(uat24_b2_previous_source(filename), filename)
     reference = subprocess.check_output(['git', 'show', '916d0570d8bcbaeef850da86868678c966bf9d4a:' + filename])
     assert hashlib.sha256(reference).hexdigest() == EXPORT_UI_BASE_SHA256
     assert before_export_ui(source, filename, require_current=True) == reference
@@ -741,7 +741,8 @@ def test_cent_b2_projection_preserves_b10_pin_and_rejects_mutations():
 
 def test_optional_phase_x_projection_fixed_parent_and_historical_inputs():
     filename = 'phase_10_procedure.py'
-    source = before_export_ui(Path(filename).read_bytes(), filename, require_current=True)
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
+    source = before_export_ui(uat24_b2_previous_source(filename), filename, require_current=True)
     feature = subprocess.check_output(['git', 'show', '2edcffd2dfccfa8443f5db0fb9d88b96d122c702:' + filename])
     parent = subprocess.check_output(['git', 'show', OPTIONAL_PHASE_X_PARENT + ':' + filename])
     assert source == feature
@@ -769,7 +770,8 @@ def test_optional_phase_x_projection_fixed_parent_and_historical_inputs():
 def test_optional_phase_x_strict_current_projection_rejects_mutations(fault, monkeypatch):
     filename = 'phase_10_procedure.py'
     path = Path(filename).resolve()
-    source = before_export_ui(path.read_bytes(), filename, require_current=True)
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
+    source = before_export_ui(uat24_b2_previous_source(filename), filename, require_current=True)
     # Establish the complete positive first, including its original fixed pin.
     test_b10_exact_inverse_preserves_fixed_main(filename)
     parent = before_optional_simulation(source, filename, require_current=True)
@@ -1788,10 +1790,21 @@ def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
 
 
 def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
-    from tests.hpna03c_compatibility import UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2
+    from tests.hpna03c_compatibility import (UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2,
+                                           before_uat24_ci_recovery, UAT24_CI_SOURCE_PINS, UAT24_CI_PARENT)
 
     for filename in UAT24_B2_PINS:
-        current = Path(filename).read_bytes()
+        live = Path(filename).read_bytes()
+        current = before_uat24_ci_recovery(live, filename)
+        if filename in UAT24_CI_SOURCE_PINS:
+            assert current == subprocess.check_output(["git", "show", f"{UAT24_CI_PARENT}:{filename}"])
+            marker = b"                chart_job_kind(job)  # Reject a supplied unsupported job before Lab admission.\n"
+            assert live.count(marker) == 1
+            for bad in (current, live + b"# unauthorized\n", live + marker,
+                        live.replace(marker, b"", 1) + marker, live.replace(marker, b"", 1),
+                        live.replace(marker, marker.replace(b"chart_job_kind", b"bool"), 1)):
+                with pytest.raises(AssertionError):
+                    before_uat24_ci_recovery(bad, filename)
         parent = subprocess.check_output(["git", "show", f"{UAT24_B2_PARENT}:{filename}"])
         assert before_uat24_b2(current, filename) == parent
         lines = current.splitlines(keepends=True)

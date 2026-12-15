@@ -317,7 +317,8 @@ def test_checkbox_combinations_through_real_callbacks(selected):
             next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{key}_selected_') and w.label == f'{label}').check().run()
     assert {key for key,row in app.session_state['lab_qc_params']['Main']['rheology'].items()
             if row['selected']} == set(selected)
-    assert len([m for m in app.metric if m.label=='PV (cP)'])==len(selected)
+    metrics = next(tab for tab in app.tabs if tab.label == 'Main').metric
+    assert len([m for m in metrics if m.label=='PV (cP)'])==len(selected)
     for i,key in enumerate(KEYS):
         if key in selected:assert any(m.value==CORPUS[i][2] for m in app.metric if m.label=='PV (cP)')
     assert not next(b for b in app.button if b.label=='Confirm measured lab results').disabled
@@ -373,7 +374,7 @@ def test_u23_b3_mud_empty_gel_keeps_independent_dial_display_and_requires_confir
 @pytest.fixture(scope='module')
 def mud_gel_recovery_source():
     """Existing valid synthetic dials; actual Confirm grants the test review."""
-    return audit.AuditRegressions().configured_app('CSG 9 5/8"').session_state.to_dict()
+    return audit.round_trip(audit.AuditRegressions().configured_app('CSG 9 5/8"').session_state.to_dict())
 
 
 @pytest.mark.parametrize('field', ['gel_10_sec', 'gel_10_min'])

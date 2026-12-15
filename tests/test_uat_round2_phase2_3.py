@@ -279,6 +279,7 @@ class Round2Phase23UAT(unittest.TestCase):
                 self.assertEqual(restored.session_state['geo_gradient'], value)
                 self.assertEqual(restored.session_state['geothermal_config']['source'], 'Temperature Gradient')
                 self.confirm_lab(restored)
+                audit.AuditRegressions().review_measured_lab(restored, "Displacement Fluid")
                 self.export(restored)
                 doc = Document(BytesIO(restored.session_state['_compiled_doc_bytes']))
                 self.assertEqual(doc.tables[5].rows[2].cells[3].text, expected)

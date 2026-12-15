@@ -1831,7 +1831,29 @@ def before_uat24_b2(source, filename):
     return parent
 
 
+# Exact recovery delta precedes the independently pinned B2 and older inverses.
+UAT24_CI_PARENT = "686d62cafc9518d2998747029272116c216743fe"
+UAT24_CI_SOURCE_PINS = {
+    'engineering_tools.py': (
+        '78cd430ee0a523c9264482556a6745f51ee52f9550c287711539626b8028eff7',
+        'd65b21f7e0edec50c343430620ad3401f91ce8d8cbab9300d6470fa9d3e5cb50',
+    ),
+}
+
+
+def before_uat24_ci_recovery(source, filename):
+    if filename not in UAT24_CI_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, candidate_pin = UAT24_CI_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT24_CI_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat24_b2_previous_source(filename):
     from pathlib import Path
 
-    return before_uat24_b2(Path(filename).read_bytes(), filename)
+    return before_uat24_b2(before_uat24_ci_recovery(Path(filename).read_bytes(), filename), filename)

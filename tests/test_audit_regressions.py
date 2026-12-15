@@ -375,6 +375,21 @@ class AuditRegressions(unittest.TestCase):
         self.healthy(app)
         return app
 
+    def review_measured_lab(self, app, fluid):
+        """Use the exact fluid's native confirmation in a positive UI workflow."""
+        from materials_db import MUD_LAB_FLUID
+        from project_state import require_measured_lab_review
+        self.phase(app, "phase7")
+        label = "Displacement Fluid (Mud)" if fluid == MUD_LAB_FLUID else fluid
+        action = ("Confirm measured Mud lab results" if fluid == MUD_LAB_FLUID
+                  else "Confirm measured lab results")
+        tab = next(tab for tab in app.tabs if tab.label == label)
+        button = next(b for b in tab.button if b.label == action)
+        self.assertFalse(button.disabled)
+        button.click().run()
+        self.healthy(app)
+        require_measured_lab_review(app.session_state, fluid)
+
     def export(self, app, *, build_timeout=120):
         ensure_current_centralizer(app.session_state)
         self.phase(app, "phase10")
@@ -453,6 +468,8 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(app.session_state['centralizer_config']['aux_rheology'], legacy)
                 self.phase(app, 'phase7')
                 next(w for w in app.checkbox if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_selected_") and w.label == 'BHCT — Ramp-Down').check().run()
+                self.assert_export_blocked(app)
+                self.review_measured_lab(app, fluid)
                 self.export(app)
 
     def test_additives_optional_fluids_and_saved_project_export(self):
@@ -489,8 +506,10 @@ class AuditRegressions(unittest.TestCase):
                 # A stale cache cannot grant readiness to a malformed canonical ratio.
                 statuses = compute_phase_status(app.session_state)
                 self.assertEqual(statuses["phase6"]["level"], "warning")
+                ordinary = job not in ("CMT PLUG", "CMT SQUEEZE")
+                self.assertEqual(statuses["phase7"]["level"], "warning" if ordinary else "ok")
                 self.assertTrue(all(s["level"] == "ok" for phase, s in statuses.items()
-                                    if phase not in (*WORD_ADVISORY_PHASES, "phase6")))
+                                    if phase not in (*WORD_ADVISORY_PHASES, "phase6", "phase7")))
                 self.assert_export_blocked(app)
                 self.assertTrue(app.error)
                 self.assertTrue(prepare_calculations(deepcopy(app.session_state.to_dict())))
@@ -689,6 +708,8 @@ class AuditRegressions(unittest.TestCase):
                     self.phase(app, phase)
                 next(b for b in app.button if b.label == "Keep reviewed lab entries").click().run()
                 next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                if job not in ("CMT PLUG", "CMT SQUEEZE"):
+                    self.review_measured_lab(app, "Displacement Fluid")
                 self.export(app)
                 with patch.object(phase_10_procedure.st, "session_state", deepcopy(app.session_state.to_dict())):
                     context = phase_10_procedure.build_master_context()
@@ -978,10 +999,13 @@ class AuditRegressions(unittest.TestCase):
                 needs_bhct = job in ('CMT PLUG', 'CMT SQUEEZE') and next_job not in ('CMT PLUG', 'CMT SQUEEZE')
                 if needs_bhct:
                     current['lab_qc_params']['Main']['rheology']['bhct_down'] = valid_export_rheology_fixture()['bhct_down']
+                    current['lab_qc_params']['Displacement Fluid'] = {
+                        'rheology': {'bhct_down': valid_export_rheology_fixture()['bhct_down']}}
                 app = self.app(current)
                 if needs_bhct:
                     self.phase(app, 'phase7')
                     next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+                    self.review_measured_lab(app, 'Displacement Fluid')
                 self.phase(app, "phase2_3")
                 token = current['placement_config']['target_row']
                 next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source").set_value(token).run()

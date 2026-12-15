@@ -99,6 +99,8 @@ def valid_export_state_for(*names):
     state['fluids_config']['active'].append('Displacement Fluid')
     state['fluids_config']['params']['Displacement Fluid'] = {'volume': 50., 'pump_rate': '4'}
     refresh_fluids(state)
+    from centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(state, only="Displacement Fluid")
     return state
 
 

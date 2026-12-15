@@ -251,6 +251,8 @@ def test_obm_wbm_roundtrip_navigation_and_explicit_diesel_reactivation(operation
     assert "Diesel" not in pumping.prepare_pumping_simulation(state)["inputs"]["fluid_data"]
     final = chart.resolve_final_fluid_intervals(state, chart.resolve_chart_geometry(state))
     assert all(row["fluid"] != "Diesel" for row in final["annular_intervals"])
+    from centralizer_fixtures import reconfirm_edited_export_lab
+    reconfirm_edited_export_lab(state, "Displacement Fluid")
     ensure_current_centralizer(state)
     ctx = context(state)
     assert_diesel_word_scope(word(ctx), False)
@@ -265,6 +267,8 @@ def test_obm_wbm_roundtrip_navigation_and_explicit_diesel_reactivation(operation
     assert app.session_state["fluid_data"]["Diesel"]["volume"] == expected["volume"]
     CASE.phase(app, "phase7")
     assert app.session_state["lab_qc_params"]["Diesel"] == lab
+    CASE.review_measured_lab(app, "Displacement Fluid")
+    CASE.review_measured_lab(app, "Diesel")
     state = app.session_state.to_dict()
     assert ps.prepare_calculations(state) == []
     execute_centralizer(state)

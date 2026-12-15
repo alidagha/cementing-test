@@ -353,8 +353,12 @@ def test_source_to_consumer_relevance_matrix_after_execution(projects, change, e
     after = signatures(state)
     assert tuple(a != b for a, b in zip(after, before)) == expected
     assert phase9.result_is_current(state) == (not expected[1])
+    review_changed = change in ("Diesel density", "Diesel bhct_down", "Diesel Surface", "Diesel gel")
+    if review_changed:
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(state, "Diesel")
     assert ps.prepare_calculations(state) == []
-    if word_changes:
+    if word_changes or review_changed:
         assert "_compiled_doc_bytes" not in state
     else:
         assert state["_compiled_doc_bytes"].startswith(b"PK")
@@ -464,6 +468,11 @@ def test_annular_diesel_preflush_changes_remain_independent_across_consumers(ann
     prepared = pumping.prepare_pumping_simulation(state)["inputs"]
     assert ("Diesel" in prepared["rheology"]) == active
     assert list(prepared["fluid_data"]) == [name for name in db.HYDRAULIC_EXECUTION_ORDER if name in state["fluids_config"]["active"]]
+    reviewed_edits = {"Diesel 51": "Diesel", "Diesel 54": "Diesel", "Diesel rheology": "Diesel",
+                      "Pre Flush density": "Pre Flush", "WBM": "Displacement Fluid"}
+    if change in reviewed_edits:
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(state, reviewed_edits[change])
     assert ps.prepare_calculations(state) == []
     current = chart.build_chart_model(state)
     if change == "Diesel rheology":
@@ -561,6 +570,9 @@ def test_save_after_source_change_before_rebuild_then_different_consumer_first(p
     drawing = schematic.prepare_schematic(restored)
     assert sources(restored) == expected
     assert prepared["inputs"]["geometry"].track_depth_m == drawing["casings"][drawing["current_job"]["target_index"]]["shoe_md"]
+    if change == "Diesel":
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(restored, "Diesel")
     assert_shared_geometry(restored, assert_advisory_context(restored))
     execute_centralizer(restored)
     assert_shared_geometry(restored, context(restored))
@@ -579,6 +591,8 @@ def test_real_engines_render_after_multiple_source_edits_in_unusual_order(projec
     assert sources(state) == expected
     execute_centralizer(state)
     assert phase9.result_is_current(state)
+    from centralizer_fixtures import reconfirm_edited_export_lab
+    reconfirm_edited_export_lab(state, "Diesel")
     assert ps.prepare_calculations(state) == []
     ctx = context(state)
     assert_shared_geometry(state, ctx)

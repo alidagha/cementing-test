@@ -264,6 +264,9 @@ def test_active_procedure_edits_preserve_manual_text_until_existing_review(proje
     if field in ('volume', 'density') or job == 'CMT PLUG':
         assert after['procedure_text']['generated'] != before['procedure_text']['generated']
     assert after['exec_summary_text']['signature'] == before['exec_summary_text']['signature']
+    if field == "density" and job == JOBS[0]:
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(state, "Diesel")
     with pytest.raises(ValueError, match='Review the preserved manual report text'):
         context(state)
     spec = after['procedure_text']

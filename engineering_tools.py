@@ -1149,6 +1149,13 @@ def compute_phase_status(ss) -> dict:
                 except ValueError:
                     missing.append(slurry)
                 continue
+            if slurry == "Pre Flush":
+                from cement_chart_model import chart_job_kind
+                job = ss.get("job_type")
+                if job is None:
+                    missing.append(slurry)
+                    continue
+                chart_job_kind(job)  # Reject a supplied unsupported job before Lab admission.
             if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
                 try:
                     require_measured_lab_review(ss, slurry)

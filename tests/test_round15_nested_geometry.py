@@ -2851,6 +2851,18 @@ def test_cfw128_b1_snapshot_pickle_and_clone_cannot_enable_fitting(bug01_reviewe
         with pytest.raises(ValueError):replace(result,**{name:True})
 
 
+def mud_editor_start(state):
+    """Keep the other current labs, but start this Mud intake test without it."""
+    state = deepcopy(state)
+    state["lab_qc_params"].pop("Displacement Fluid", None)
+    state.get("lab_source_signatures", {}).pop("Displacement Fluid", None)
+    state.pop("_mud_rpm_owner", None)
+    for key in list(state):
+        if key.startswith("_rheo_displacement_fluid_"):
+            del state[key]
+    return state
+
+
 def confirm_measured_mud_fixture(app):
     """Explicit synthetic measured8/12; never a production default or forged review."""
     for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
@@ -2865,7 +2877,7 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     from cfw128_hb_intake import snapshot_lab_intake
     from engineering_tools import build_lab_rheology,compute_phase_status
     import phase_9_centralizer as p9
-    case=audit.AuditRegressions();source=deepcopy(bug01_reviewed_report_base)
+    case=audit.AuditRegressions();source=mud_editor_start(bug01_reviewed_report_base)
     old_status=compute_phase_status(source);old_pump=pumping_simulation.source_signature(source);old_cent=p9.source_signature(source)
     app=case.app(source);case.phase(app,'phase7')
     labels=[t.label for t in app.tabs];assert labels.count('Displacement Fluid (Mud)')==1
@@ -2894,7 +2906,11 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     assert db.PHASE7_LAB_FLUIDS==(*db.CEMENT_FORMULATION_FLUIDS,*db.RHEOLOGY_ONLY_FLUIDS)
     assert db.PHASE7_VISIBLE_LAB_FLUIDS==(*db.PHASE7_LAB_FLUIDS,'Displacement Fluid')
     assert ps.phase7_lab_fluids(state)==ps.phase7_lab_fluids(source)
-    assert compute_phase_status(state)==old_status
+    status = compute_phase_status(state)
+    assert old_status['phase7']['level'] == 'warning' and 'Displacement Fluid' in old_status['phase7']['message']
+    assert status['phase7']['level'] == 'ok'
+    assert {k: v for k, v in status.items() if k != 'phase7'} == {
+        k: v for k, v in old_status.items() if k != 'phase7'}
     assert pumping_simulation.source_signature(state)==old_pump and p9.source_signature(state)==old_cent
     case.phase(app,'phase4');case.phase(app,'phase7')
     assert snapshot_lab_intake(app.session_state.to_dict(),'Displacement Fluid',app_source_sha='a'*40)==result
@@ -2906,22 +2922,28 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     from test_uat_round10c_integration import build
     from zipfile import ZipFile
     from io import BytesIO
-    # Compare identical restored trust boundaries; restore intentionally retires Centralizer.
-    without_mud=deepcopy(restored)
-    without_mud['lab_qc_params'].pop('Displacement Fluid')
-    without_mud['lab_source_signatures'].pop('Displacement Fluid')
+    # Missing Mud blocks export; compare two real reports with different reviewed
+    # lab dials to retain the legacy report/physics invariance discriminator.
+    missing=case.app(mud_editor_start(restored))
+    case.phase(missing,'phase10')
+    assert next(b for b in missing.button if b.label=='Build Word Document').disabled
+    assert any('Displacement Fluid: Phase VII' in error.value for error in missing.error)
     with monkeypatch.context() as legacy:
         legacy.setenv('CFW128_DESIGN_PREDICTION', '0')
-        original_doc=build(case.app(without_mud))
+        alternate=case.app(deepcopy(restored));case.phase(alternate,'phase7')
+        alternate.text_input(key=lab_widget_key(alternate, '_rheo_displacement_fluid_bhct_down_300_')).set_value('169').run()
+        confirm_measured_mud_fixture(alternate)
+        assert pumping_simulation.source_signature(alternate.session_state) == old_pump
+        original_doc=build(alternate)
         measured_doc=build(case.app(restored))
-    (tmp_path/'before-mud.docx').write_bytes(original_doc)
+    (tmp_path/'alternate-reviewed-mud.docx').write_bytes(original_doc)
     (tmp_path/'reviewed-mud.docx').write_bytes(measured_doc)
     with ZipFile(BytesIO(original_doc)) as old,ZipFile(BytesIO(measured_doc)) as new:
         assert old.namelist()==new.namelist()
         for part in old.namelist():
             if part!='docProps/core.xml':  # ZIP/core creation time is not report content.
                 assert old.read(part)==new.read(part),part
-    isolated=case.app(deepcopy(bug01_reviewed_report_base));case.phase(isolated,'phase7')
+    isolated=case.app(mud_editor_start(bug01_reviewed_report_base));case.phase(isolated,'phase7')
     assert 'Displacement Fluid' not in isolated.session_state.get('lab_qc_params', {})
     # A dial edit commits before navigation, retires review and compiled Word, but not hydraulic sources.
     app.session_state['_compiled_doc_bytes']=b'old test document'
@@ -2945,7 +2967,7 @@ def test_cfw128_b1m_mud_negative_source_contract(bug01_reviewed_report_base,faul
     import project_state as ps
     from cfw128_hb_intake import snapshot_lab_intake
     # Cache only a genuinely UI-confirmed synthetic source, never manufacture its signature.
-    case=audit.AuditRegressions();app=case.app(deepcopy(bug01_reviewed_report_base));case.phase(app,'phase7')
+    case=audit.AuditRegressions();app=case.app(mud_editor_start(bug01_reviewed_report_base));case.phase(app,'phase7')
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
@@ -3121,7 +3143,7 @@ def test_cfw128_b2a_unverified_cement_snapshot_cannot_fit_or_enable(bug01_review
 def test_cfw128_b2a_real_reviewed_mud_remains_a_hold(bug01_reviewed_report_base):
     import test_audit_regressions as audit
     from cfw128_hb_intake import snapshot_lab_intake
-    case=audit.AuditRegressions();app=case.app(deepcopy(bug01_reviewed_report_base));case.phase(app,'phase7')
+    case=audit.AuditRegressions();app=case.app(mud_editor_start(bug01_reviewed_report_base));case.phase(app,'phase7')
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
@@ -3199,7 +3221,7 @@ B2B_APP_SOURCE_SHA = '0391def0bfe859249331bdb9d94744cc94607af0'
 def cfw128_b2b_reviewed_sources(bug01_reviewed_report_base):
     import test_audit_regressions as audit
     from cfw128_hb_intake import snapshot_lab_intake
-    case=audit.AuditRegressions();state=deepcopy(bug01_reviewed_report_base)
+    case=audit.AuditRegressions();state=mud_editor_start(bug01_reviewed_report_base)
     state['lab_qc_params']['Main']['reviewed']=False
     app=case.app(state);case.phase(app,'phase7')
     next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
@@ -10581,7 +10603,7 @@ def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
     from pathlib import Path
     import cfw128_method_context as scope
     import cfw128_r4a_integration as r
-    from tests.hpna03c_compatibility import original_source, CHANGES, before_r4a_b3_capability
+    from tests.hpna03c_compatibility import original_source, CHANGES, before_r4a_b3_capability, uat24_b2_previous_source
     runtime=r.qualify_runtime()
     import cfw128_er03_numeric_adapter as adapter
     for obsolete in ('0', 'invalid'):
@@ -10592,7 +10614,7 @@ def test_hpna03c_scoped_integrity_and_fixed_inverse(monkeypatch):
             assert r.qualify_runtime() is runtime
             assert not scope._REFERENCE_METHOD.get()
     for name in CHANGES:
-        raw=Path(name).read_bytes()
+        raw=uat24_b2_previous_source(name)
         original=subprocess.check_output(['git','show','c35efe793dd2194b077e4c444a9ce75669b9491c:'+name])
         assert original_source(raw,name)==original
         raw=before_r4a_b3_capability(raw,name)  # Test the original HPNA fragments on exact B2 bytes.
@@ -11099,12 +11121,12 @@ def test_r4a_unified_b3_fixed_inverse_and_capability():
     import subprocess
     import pumping_simulation as pumping
     import materials_db
-    from tests.hpna03c_compatibility import R4A_B3_PARENT,R4A_B3_CHANGES,before_r4a_b3_capability
+    from tests.hpna03c_compatibility import R4A_B3_PARENT,R4A_B3_CHANGES,before_r4a_b3_capability,uat24_b2_previous_source
     for job in materials_db.JOB_TYPES:
         assert pumping.simulation_applicable(job) is (job not in ('CMT PLUG','CMT SQUEEZE',materials_db.CT_JOB))
     with pytest.raises(ValueError):pumping.simulation_applicable('unknown')
     for filename,(pin,pairs) in R4A_B3_CHANGES.items():
-        source=Path(filename).read_bytes();parent=subprocess.check_output(['git','show',R4A_B3_PARENT+':'+filename])
+        source=uat24_b2_previous_source(filename);parent=subprocess.check_output(['git','show',R4A_B3_PARENT+':'+filename])
         assert sha256(parent).hexdigest()==pin
         assert before_r4a_b3_capability(source,filename,require_current=True)==parent
         for before,after in pairs:
@@ -11150,10 +11172,16 @@ def test_r4a_unified_b3_missing_mud_off_and_runtime(bug01_reviewed_report_base,m
     assert missing.error
     assert next(b for b in missing.button if b.label=='Build Word Document').disabled
     missing.toggle(key='_include_simulation_widget').set_value(False).run()
-    assert not missing.error,[e.value for e in missing.error]
-    next(b for b in missing.button if b.label=='Build Word Document').click().run(timeout=120)
-    assert missing.session_state['_compiled_doc_bytes']
-    assert sum(p.text==pumping.SIMULATION_OMITTED for p in Document(BytesIO(missing.session_state['_compiled_doc_bytes'])).paragraphs)==1
+    assert any('Displacement Fluid: Phase VII' in error.value for error in missing.error)
+    assert next(b for b in missing.button if b.label=='Build Word Document').disabled
+    assert '_compiled_doc_bytes' not in missing.session_state
+    recovered=audit_round_trip_b3(app.session_state.to_dict())
+    recovered[pumping.SIMULATION_PREFERENCE]=False
+    off=owner.app(recovered);owner.phase(off,'phase10')
+    assert not off.error,[e.value for e in off.error]
+    next(b for b in off.button if b.label=='Build Word Document').click().run(timeout=120)
+    assert off.session_state['_compiled_doc_bytes']
+    assert sum(p.text==pumping.SIMULATION_OMITTED for p in Document(BytesIO(off.session_state['_compiled_doc_bytes'])).paragraphs)==1
     # A deliberately selected but incomplete measured row remains independently invalid in BOTH modes.
     from project_state import prepare_calculations
     for selected in (False,True):

@@ -587,10 +587,10 @@ def test_source_edit_navigation_gate_and_new_actual_docx(projects, change):
     stale_centralizer = change in ("hardware", "volume", "density")
     assert phase9.result_is_current(state) == (not stale_centralizer)
     if stale_centralizer or change == "Diesel rheology":
-        # Only the independent Main lab review (density) still blocks here.
-        assert next(b for b in app.button if b.label == "Build Word Document").disabled == (change == "density")
+        assert next(b for b in app.button if b.label == "Build Word Document").disabled == (change in ("density", "Diesel rheology"))
     if change == "Diesel rheology":
         assert pumping.source_signature(state) != old_pumping_source
+        CASE.review_measured_lab(app, "Diesel")
     if change == "density":
         review_main(app, sync=True)
     data = rebuild(app)
@@ -722,6 +722,9 @@ def test_independent_diesel_preflush_selection_never_leaks_inactive_drafts(proje
         active.remove("Pre Flush")
     state["mud_type"] = state["well_data"]["mud_type"] = mud
     app = checkpoint(state)
+    if mud == "WBM":
+        blocked(app)
+        CASE.review_measured_lab(app, "Displacement Fluid")
     data = rebuild(app)
     doc, ctx = assert_document(data, app.session_state.to_dict())
     assert ctx["has_preflush"] == preflush
@@ -779,9 +782,12 @@ def test_unused_diesel_surface_source_does_not_drift_current_word_or_engineering
     CASE.phase(app, "phase1")
     CASE.phase(app, "phase10")
     assert signatures(app.session_state) == physics
+    blocked(app)
+    CASE.review_measured_lab(app, "Diesel")
+    rebuilt = build(app)
+    assert semantics(rebuilt) == semantics(old_doc)
+    assert media_signatures(rebuilt) == media_signatures(old_doc)
     assert app.session_state["_compiled_doc_signature"] == old_signature
-    assert app.session_state["_compiled_doc_bytes"] == old_doc
-    assert semantics(build(app)) == semantics(old_doc)
 
 
 @pytest.fixture(scope="module")
@@ -857,6 +863,9 @@ def test_checkpoint_after_edit_before_any_rebuild_exports_new_canonical_truth(pr
         review_main(app, sync=change == "Sodium")
         data = rebuild(app)
     else:
+        if change == "Diesel":
+            blocked(app)
+            CASE.review_measured_lab(app, "Diesel")
         data = advisory_build(app)
         assert app.session_state["_compiled_doc_signature"] != projects()["_compiled_doc_signature"]
     doc, ctx = assert_document(data, app.session_state.to_dict())
@@ -918,6 +927,10 @@ def test_unused_diesel_widget_does_not_retire_a_current_real_document(projects, 
         state["lab_qc_params"]["Diesel"]["rheology"][dataset] = deepcopy(
             state["lab_qc_params"]["Diesel"]["rheology"]["surface_down"])
     app = CASE.app(state)
+    if dataset == "bhct_up":
+        blocked(app)
+        CASE.review_measured_lab(app, "Diesel")
+        build(app)
     current_bytes = app.session_state["_compiled_doc_bytes"]
     current_signature = app.session_state["_compiled_doc_signature"]
     before = signatures(app.session_state)
@@ -926,15 +939,18 @@ def test_unused_diesel_widget_does_not_retire_a_current_real_document(projects, 
     next(w for w in widgets if (w.key or "").startswith(f"_rheo_diesel_{dataset}_{field}_")).set_value(value).run()
     row = app.session_state["lab_qc_params"]["Diesel"]["rheology"][dataset]
     assert (row["readings"]["300"] if field == "300" else row[field]) == value
-    assert eng.compute_phase_status(app.session_state)["phase7"]["level"] == "ok"
+    assert eng.compute_phase_status(app.session_state)["phase7"]["level"] == "warning"
     assert signatures(app.session_state) == before
     CASE.phase(app, "phase1")
     CASE.phase(app, "phase10")
+    blocked(app)
+    CASE.review_measured_lab(app, "Diesel")
     ctx = context(app.session_state.to_dict())
     assert report.document_signature(ctx, str(report.TEMPLATE_PATH)) == current_signature
-    assert "_compiled_doc_bytes" in app.session_state, "Unused Diesel dataset edit retired a current real DOCX"
+    rebuilt = build(app)
+    assert semantics(rebuilt) == semantics(current_bytes)
+    assert media_signatures(rebuilt) == media_signatures(current_bytes)
     assert app.session_state["_compiled_doc_signature"] == current_signature
-    assert app.session_state["_compiled_doc_bytes"] == current_bytes
 
 
 def test_invalid_unused_diesel_dataset_still_blocks_recovered_export(projects):
@@ -946,6 +962,8 @@ def test_invalid_unused_diesel_dataset_still_blocks_recovered_export(projects):
             blocked(app)
         else:
             assert phase9.result_is_current(app.session_state)
+            blocked(app)
+            CASE.review_measured_lab(app, "Diesel")
             assert_document(build(app), app.session_state.to_dict())
 
 
@@ -970,6 +988,8 @@ def test_consumed_diesel_bhct_gel_retires_word_without_false_centralizer_stalene
     no_document(app.session_state)
     assert phase9.result_is_current(app.session_state)
     assert pumping.source_signature(app.session_state) != previous
+    blocked(app)
+    CASE.review_measured_lab(app, "Diesel")
     data = build(app)
     assert_document(data, app.session_state.to_dict())
 
