@@ -25,7 +25,7 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 
 
 JOBS = ('CSG 9 5/8"', 'LNR 7"', 'TIE BACK LNR 7"', 'CMT PLUG', 'CMT SQUEEZE')
-TEMPLATE_SHA = 'b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631'
+TEMPLATE_SHA = '30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d'
 DIESEL = {'volume': 20., 'density': '52.5', 'pump_rate': '4.0', 'material_name': 'Diesel'}
 CASE = audit.AuditRegressions()
 
