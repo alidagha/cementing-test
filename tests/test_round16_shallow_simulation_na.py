@@ -342,7 +342,8 @@ def test_r4a_b2_policy_matrix_and_strict_historical_inverse():
                 assert phase7_lab_fluids(state)==['Main','Scavenger','Spacer']
                 assert phase7_lab_fluids(state,include_mud=True)==['Main','Scavenger','Spacer','Displacement Fluid']
             elif job in specials:assert phase7_lab_fluids(state,include_mud=True)==['Main']
-    source=Path('project_state.py').read_bytes()
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
+    source=uat24_b2_previous_source('project_state.py')
     parent=subprocess.check_output(['git','show',R4A_B2_LAB_PARENT+':project_state.py'])
     assert hashlib.sha256(parent).hexdigest()==R4A_B2_LAB_PARENT_SHA256
     assert before_r4a_b2_lab_policy(source,'project_state.py',require_current=True)==parent

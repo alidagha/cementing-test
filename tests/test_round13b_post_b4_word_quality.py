@@ -21,12 +21,38 @@ from test_round13b_b4_ct_report import valid_ct, context
 PARENT = "acfe9d216f5b2ff24c62b240cf1e8729326c797e"
 PRE_ALIGNMENT_TEMPLATE = "54dc0a36079cd0067f586b569dcc5a67ec336d32"
 PRE_ALIGNMENT_SHA = "a1128b0e9352e1dd7c8768eecc9335c50858356cee80ed33c0ec275e26c4d08b"
-APPROVED_TEMPLATE_SHA = "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
+PROCEDURE_INDENT_BASE = "84fb5f24af9fe55688780e6224235670c88133ca"
+PRE_INDENT_TEMPLATE_SHA = "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
+APPROVED_TEMPLATE_SHA = "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d"
+PROCEDURE_INDENT = b'<w:ind w:left="432" w:firstLine="0"/>'
+
+
+def pre_indent_template():
+    template = subprocess.check_output(['git', 'show', PROCEDURE_INDENT_BASE + ':master_template.docx'])
+    assert sha256(template).hexdigest() == PRE_INDENT_TEMPLATE_SHA
+    return template
+
+
+def assert_procedure_indent_delta(candidate, baseline):
+    with ZipFile(BytesIO(candidate)) as current, ZipFile(BytesIO(baseline)) as prior:
+        assert current.namelist() == prior.namelist()
+        for name in prior.namelist():
+            original = prior.read(name)
+            if name == 'word/document.xml':
+                paragraphs = re.findall(rb'<w:p w14:paraId="311A6E18"[^>]*>.*?</w:p>', original, re.S)
+                assert len(paragraphs) == 1
+                paragraph = paragraphs[0]
+                anchor = b'<w:spacing w:before="60" w:after="60"/><w:jc w:val="both"/>'
+                assert paragraph.count(anchor) == 1 and b'{{ line }}' in paragraph
+                revised = paragraph.replace(anchor, anchor.replace(b'<w:jc', PROCEDURE_INDENT + b'<w:jc'), 1)
+                original = original.replace(paragraph, revised, 1)
+            assert current.read(name) == original, name
 
 
 def before_template_alignment(template):
-    """Apply the historical checks only after verifying the exact Owner-approved replacement."""
+    """Prove the current local indent, then recover the fixed historical reference."""
     assert sha256(template).hexdigest() == APPROVED_TEMPLATE_SHA
+    assert_procedure_indent_delta(template, pre_indent_template())
     historical = subprocess.check_output(['git', 'show', PRE_ALIGNMENT_TEMPLATE + ':master_template.docx'])
     assert sha256(historical).hexdigest() == PRE_ALIGNMENT_SHA
     return historical
@@ -204,3 +230,87 @@ def test_ct_duration_is_one_decimal_minute_projection(valid_ct, volume, rate, di
     assert s['fluid_data'] == before
     assert before['Displacement Fluid']['duration_min'] == volume / float(rate.split('-')[0])
     assert f"{before['Displacement Fluid']['duration_min']:.2f}" == display
+
+
+def test_procedure_template_delta_rejects_wrong_missing_or_unrelated_changes():
+    original = pre_indent_template()
+    current = Path(report.TEMPLATE_PATH).read_bytes()
+    assert_procedure_indent_delta(current, original)
+    for part, old, new in (
+        ('word/document.xml', PROCEDURE_INDENT, b''),
+        ('word/document.xml', PROCEDURE_INDENT, b'<w:ind w:left="431" w:firstLine="0"/>'),
+        ('word/document.xml', b'{{ line }}', b'{{ line }} changed'),
+        ('word/styles.xml', b'w:firstLine="432"', b'w:firstLine="431"'),
+    ):
+        out = BytesIO()
+        with ZipFile(BytesIO(current)) as source, ZipFile(out, 'w') as archive:
+            for name in source.namelist():
+                data = source.read(name)
+                if name == part:
+                    assert old in data
+                    data = data.replace(old, new, 1)
+                archive.writestr(name, data)
+        with pytest.raises(AssertionError, match=re.escape(part)):
+            assert_procedure_indent_delta(out.getvalue(), original)
+
+
+def test_rendered_procedure_indent_preserves_generated_and_reviewed_content(valid_ct, tmp_path):
+    from html import unescape
+
+    from docx.oxml.ns import qn
+    from pumping_simulation import prepare_pumping_simulation
+    from well_report import postprocess_well_report
+    from well_schematic_adapter import prepare_schematic
+
+    def render(template, ctx):
+        doc = DocxTemplate(BytesIO(template))
+        doc.render(report._word_quantity_context(ctx))
+        stream = BytesIO()
+        doc.save(stream)
+        return Document(BytesIO(postprocess_well_report(
+            stream.getvalue(), ctx['well_profile_report'], ctx['note_vertical'],
+            ctx['cement_chart_report'], ctx['centralizer_report'],
+            pumping_report=prepare_pumping_simulation(state),
+            schematic_report=prepare_schematic(state),
+            section_vi_programs={key: ctx[key] for key in ('has_preflush', 'has_spacer', 'has_scavenger')},
+        )))
+
+    original = pre_indent_template()
+    modified = Path(report.TEMPLATE_PATH).read_bytes()
+    baseline_path = tmp_path / 'old.docx'
+    baseline_path.write_bytes(original)
+    state = deepcopy(valid_ct)
+    generated = context(state)
+    steps = generated['procedure_steps']
+    assert any(re.match(r'\d+\. ', step) and len(step) >= 150 for step in steps)
+    assert any(re.match(r'\d+\. ', step) and len(step) < 150 for step in steps)
+
+    mixing = report.build_additives_mixing_procedure(
+        'Main', pd.DataFrame([{'Name': 'Defoamer'}, {'Name': 'Salt'}])
+    )
+    manual = 'Engineer reviewed the instruction and retained all operating checks.'
+    state['procedure_text'] += '\n' + mixing + '\n' + manual
+    with patch.object(report.st, 'session_state', state):
+        spec = report.synchronize_report_texts()['procedure_text']
+        ps.accept_report_text(state, 'procedure_text', spec['generated'], spec['signature'])
+    reviewed = context(state)
+    assert reviewed['procedure_steps'][-4:] == mixing.splitlines() + [manual]
+    assert not reviewed['procedure_steps'][-4].startswith(' ')
+    assert all(line.startswith('           ') for line in reviewed['procedure_steps'][-3:-1])
+
+    assert report.document_signature(generated, baseline_path) != report.document_signature(generated, report.TEMPLATE_PATH)
+    for ctx in (generated, reviewed):
+        before, after = render(original, ctx), render(modified, ctx)
+        procedure = [p for p in after.paragraphs if p._p.get(qn('w14:paraId')) == '311A6E18']
+        assert [p.text for p in procedure] == [unescape(line) for line in ctx['procedure_steps']]
+        for paragraph in procedure:
+            assert not paragraph._p.xpath('.//w:br')
+            props = paragraph._p.pPr
+            assert props.xpath('./w:spacing')[0].get(qn('w:before')) == '60'
+            assert props.xpath('./w:spacing')[0].get(qn('w:after')) == '60'
+            assert props.xpath('./w:jc')[0].get(qn('w:val')) == 'both'
+            indent, = props.xpath('./w:ind')
+            assert indent.attrib == {qn('w:left'): '432', qn('w:firstLine'): '0'}
+            props.remove(indent)
+        assert before.styles['Normal']._element.xml == after.styles['Normal']._element.xml
+        assert before._element.xml == after._element.xml

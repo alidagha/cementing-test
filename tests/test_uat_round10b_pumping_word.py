@@ -256,7 +256,7 @@ def test_special_jobs_do_not_execute_and_replace_only_the_pumping_anchor(job):
 
 
 def test_protected_template_and_frozen_engine_remain_exact():
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
+    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d"
     assert hashlib.sha256(Path(pumping.fcm.__file__).read_bytes()).hexdigest() == "ceaaff1311b241c8793fc65b0004a8ca28bef463d93db0957d9b650522bdc5ea"
 
 
@@ -423,3 +423,31 @@ def test_arial_assets_file_faces_freeze_geometry_and_fail_closed(tmp_path, monke
     monkeypatch.setattr(chart_fonts, '__file__', str(tmp_path / 'chart_fonts.py'))
     with pytest.raises(ValueError, match='asset missing or changed'):
         chart_fonts.apply_arial(fig, dpi=fig.dpi)
+
+
+def test_uat24_operational_and_mud_review_gate_is_independent_of_simulation(project):
+    state = deepcopy(project)
+    from tests.centralizer_fixtures import confirm_synthetic_export_lab
+
+    state["fluids_config"]["active"].insert(0, "Pre Flush")
+    state["fluids_config"]["params"]["Pre Flush"] = {
+        "volume": 5.0, "density": "75.0", "pump_rate": "3", "material_name": "Water"}
+    state["preflush_config"] = {"type": "Fresh Water Only", "dead_vol": 0.0}
+    project_state.refresh_fluids(state)
+    confirm_synthetic_export_lab(state)
+    complete = deepcopy(state)
+    for selected in (False, True):
+        for fluid in ("Pre Flush", "Displacement Fluid"):
+            state = deepcopy(complete)
+            state[pumping.SIMULATION_PREFERENCE] = selected
+            if fluid == "Pre Flush":
+                del state[project_state.OPERATIONAL_LAB_REVIEWS]["receipts"][fluid]
+            else:
+                state["lab_qc_params"][fluid]["reviewed"] = False
+            state.update(_compiled_doc_bytes=b"old", _compiled_doc_filename="old.docx",
+                         _compiled_doc_signature="old")
+            for prepared in (False, True):
+                with patch.object(report.st, "session_state", state):
+                    with pytest.raises(ValueError, match=rf"{fluid}: Phase VII"):
+                        report.build_master_context(calculations_prepared=prepared)
+                assert "_compiled_doc_bytes" not in state

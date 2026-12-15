@@ -354,5 +354,11 @@ def test_survey_display_retains_fractional_source_and_vertical_cards():
     restored = audit.round_trip(app.session_state.to_dict())
     pd.testing.assert_frame_equal(restored['well_geometry']['survey'], state['well_geometry']['survey'])
     vertical = case.app(inputs(td=3000.123456));case.phase(vertical, 'phase2_3')
-    assert next(x.value for x in vertical.metric if x.label == 'MD (m)') == '3000.123'
+    cards = {card.label: card.value for card in vertical.metric}
+    assert cards['MD (m)'] == cards['TVD (m)'] == '3000.12'
+    assert vertical.session_state['geo_md'] == vertical.session_state['geo_tvd'] == 3000.123456
+    cards = {card.label: card.value for card in app.metric}
+    assert cards['MD (m)'] == '3000.65'
+    assert cards['TVD (m)'] == f"{original['geo_tvd']:.2f}"
+    assert app.session_state['geo_tvd'] == original['geo_tvd']
     assert vertical.number_input(key='_w_vertical_td').proto.format == '%.1f'

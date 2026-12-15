@@ -30,7 +30,7 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 BODY = "Recommended Centralizer Performance Data is Based on API 10D Specifications."
 IX = "IX. Centralizer Placement Recommendation"
 X = "X. Cementing Procedure"
-TEMPLATE_SHA = "b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631"
+TEMPLATE_SHA = "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d"
 
 
 def bridge():

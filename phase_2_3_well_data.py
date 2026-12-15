@@ -2,6 +2,7 @@
 import streamlit as st
 import pandas as pd
 import math
+from uuid import uuid4
 import materials_db
 from placement import (hardware_choices, target_descriptions, HOST_DESCRIPTIONS, measured_depth, EXCESS_FIELDS,
                        SUMMARY_VERSION, summary_config_for_job)
@@ -92,10 +93,19 @@ def _apply_bhct_suggestion():
     invalidate_document(st.session_state)
 
 
-def _excess_widget_key(field):
-    load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
-    revision = st.session_state.get("_placement_excess_revision", 0)
-    return f"_placement_{field}_{load_sig}_{revision}"
+def _placement_widget_key(field):
+    state = st.session_state
+    owner = state.get("_placement_widget_owner")
+    if owner is None:
+        return None
+    load_sig = str(state.get("last_loaded_hash", "default_project"))
+    job = fingerprint(state.get("job_type", ""))[:10]
+    if field in {name for name, _, _ in EXCESS_FIELDS}:
+        revision = state.get("_placement_excess_revision", 0)
+        return f"_placement_{field}_{job}_{load_sig}_{owner}_{revision}"
+    prefix = {"target_row": "target", "manual_depth_m": "manual_depth",
+              "host_row": "host", "chart_excess_mode": "chart_excess_mode"}.get(field)
+    return f"_placement_{prefix}_{job}_{load_sig}_{owner}" if prefix is not None else None
 
 
 def _commit_volume_basis(widget_key, job_type, load_sig):
@@ -114,7 +124,8 @@ def _commit_volume_basis(widget_key, job_type, load_sig):
 
 
 def _commit_placement(field, widget_key):
-    if field in {name for name, _, _ in EXCESS_FIELDS} and widget_key != _excess_widget_key(field):
+    if (widget_key is None or widget_key != _placement_widget_key(field)
+            or widget_key not in st.session_state):
         return  # A retired job/load generation cannot commit a late value.
     placement = st.session_state.setdefault("placement_config", {})
     placement.update(job_type=st.session_state.get("job_type", ""), **{field: st.session_state[widget_key]})
@@ -241,6 +252,38 @@ def _profile_number(label, record, field, key, **kwargs):
                     args=(record, field, key), **kwargs)
 
 
+def _hardware_grade(value):
+    return "" if pd.isna(value) else str(value).strip()
+
+
+def _commit_hardware_grade_only(edited, previous):
+    """Project a received Grade edit before navigation can skip the grid render."""
+    table = st.session_state.get("hardware_table")
+    if not isinstance(table, pd.DataFrame) or len(edited) != len(previous) or len(previous) != len(table):
+        return edited
+    changed = edited["Grade"].map(_hardware_grade) != table["Grade"].reset_index(drop=True).map(_hardware_grade)
+    if not changed.any():
+        return edited
+    # Keep structural or other field edits in the existing unvalidated draft.
+    shape = fingerprint(table.drop(columns="Grade"))
+    if any(fingerprint(frame.drop(columns="Grade")) != shape for frame in (previous, edited)):
+        return edited
+
+    committed = table.copy(deep=True)
+    ct_job = st.session_state.get("job_type") == materials_db.CT_JOB
+    for idx in changed[changed].index:
+        row = committed.iloc[idx]
+        grade = edited.at[idx, "Grade"]
+        if not ct_job and row["Description"] != "CT":
+            grade = "-" if row["Description"] == "Open Hole Size" else _hardware_grade(grade) or "-"
+        committed.at[committed.index[idx], "Grade"] = grade
+        edited.at[idx, "Grade"] = grade
+    if fingerprint(committed) != fingerprint(table):
+        st.session_state["hardware_table"] = committed
+        invalidate_document(st.session_state)
+    return edited
+
+
 def _render_well_profile():
     geometry = st.session_state["well_geometry"]
     geothermal = st.session_state["geothermal_config"]
@@ -267,7 +310,7 @@ def _render_well_profile():
     cols = st.columns(2)
     for col, field, label in zip(cols, ("geo_md", "geo_tvd"), ("MD (m)", "TVD (m)")):
         value = st.session_state[field]
-        col.metric(label, "—" if value is None else (f"{value:.2f}" if geometry.get("type") == "Directional" else f"{value:.3f}"))
+        col.metric(label, "—" if value is None else f"{value:.2f}")
     if geometry.get("type") == "Directional" and not st.session_state["_survey_result"].empty:
         raw = st.session_state["_survey_result"]
         display = raw.assign(**{"DLS (deg/100 m)": raw["DLS (deg/100 m)"] * 0.3048})
@@ -405,6 +448,11 @@ def render():
     hardware_draft = st.session_state.get("hardware_editor_draft")
     editor_data = (hardware_draft if isinstance(hardware_draft, pd.DataFrame)
                    else st.session_state["hardware_table"])
+    # Grade uses a text cell, including legacy numeric-grade drafts.
+    editor_data = editor_data.assign(Grade=pd.Series(
+        (None if pd.isna(value) else str(value) for value in editor_data["Grade"]),
+        index=editor_data.index, dtype=object,
+    ))
     hardware_revision_key = "_editor_hardware_revision"
     editor_key = f"_editor_hardware_{st.session_state.get(hardware_revision_key, 0)}"
     # A malformed restored cell needs a text editor until explicitly repaired.
@@ -420,6 +468,7 @@ def render():
     edited_df = persistent_data_editor(
         editor_data,
         persist_to=("hardware_editor_draft", None),
+        normalize=_commit_hardware_grade_only,
         column_config={
             "Description": st.column_config.SelectboxColumn(
                 "Description",
@@ -471,9 +520,8 @@ def render():
                 required=False,
                 alignment="center"
             ),
-            "Grade": st.column_config.SelectboxColumn(
+            "Grade": st.column_config.TextColumn(
                 "Grade",
-                options=["-", "J-55", "K-55", "N-80", "L-80", "C-90", "T-95", "P-110", "Q-125", "HSM-1"],
                 default="-",
                 required=False
             ),
@@ -532,7 +580,7 @@ def render():
             invalidate_document(st.session_state)
             continue
         id_val, joint_val, wt_val, collapse_val, burst_val = (numbers[field] for field in numeric_columns)
-        grade_clean = str(row.get("Grade") or "-").strip()
+        grade_clean = _hardware_grade(row.get("Grade")) or "-"
         size_str = str(row.get("Size (in)") or "").strip()
         
         # Guardrail: Check ID vs OD
@@ -598,7 +646,9 @@ def render():
     st.selectbox("Volume Basis", ["client_request", "excess"], index=None,
                  format_func=lambda value: "Client Request" if value == "client_request" else "Actual Calculation",
                  key=basis_key, on_change=_commit_volume_basis, args=(basis_key, job_type, load_sig))
-    choice_key = f"_placement_target_{fingerprint(job_type)[:10]}_{load_sig}"
+    if "_placement_widget_owner" not in st.session_state:
+        st.session_state["_placement_widget_owner"] = uuid4().hex
+    choice_key = _placement_widget_key("target_row")
     if job_type == materials_db.CT_JOB:
         from placement import ct_setting_depth
         try:
@@ -622,11 +672,11 @@ def render():
             help="Choose the actual target row for this job. Changing its MD invalidates the previous selection."
         )
         if placement["target_row"] == "__manual__":
+            manual_key = _placement_widget_key("manual_depth_m")
             placement["manual_depth_m"] = st.number_input(
                 "Measured target depth (m MD)", min_value=0.0, step=1.0,
                 value=float(placement.get("manual_depth_m") or 0.0),
-                key=f"_placement_manual_depth_{load_sig}",
-                on_change=_commit_placement, args=("manual_depth_m", f"_placement_manual_depth_{load_sig}"),
+                key=manual_key, on_change=_commit_placement, args=("manual_depth_m", manual_key),
                 help="0 means not entered; only a measured job-specific depth is printed."
             )
     if "TIE BACK" in job_type.upper():
@@ -634,12 +684,12 @@ def render():
         host_options = ["", *hosts]
         host = placement.get("host_row", "")
         host = host if host in host_options else ""
+        host_key = _placement_widget_key("host_row")
         placement["host_row"] = st.selectbox(
             "Tie Back host (the existing casing / liner)", host_options,
             index=host_options.index(host),
             format_func=lambda token: hosts[token]["label"] if token else "Select the actual host",
-            key=f"_placement_host_{fingerprint(job_type)[:10]}_{load_sig}",
-            on_change=_commit_placement, args=("host_row", f"_placement_host_{fingerprint(job_type)[:10]}_{load_sig}")
+            key=host_key, on_change=_commit_placement, args=("host_row", host_key)
         )
     from pumping_simulation import trajectory_coverage_advisory
     try:
@@ -670,7 +720,7 @@ def render():
     else:
         _render_schematic_inputs(load_sig)
     for field, label, _ in EXCESS_FIELDS:
-        widget_key = _excess_widget_key(field)
+        widget_key = _placement_widget_key(field)
         st.session_state[widget_key] = placement.get(field)
         placement[field] = st.number_input(
             label, min_value=0.0, step=0.1, value=None,
@@ -678,7 +728,7 @@ def render():
             help="Enter percentage points (25 means 25%). Leave blank if not supplied."
         )
     if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
-        widget_key = f"_placement_chart_excess_mode_{load_sig}"
+        widget_key = _placement_widget_key("chart_excess_mode")
         st.session_state[widget_key] = placement.get("chart_excess_mode")
         st.selectbox("Chart Capacity Excess Mode", ["apply", "ignore"], index=None,
                      format_func=lambda value: "Apply Excess" if value == "apply" else "Ignore Excess",

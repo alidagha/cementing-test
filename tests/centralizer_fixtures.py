@@ -87,3 +87,49 @@ def standalone_dynamic(state, catalog, *, prepare=False):
     operation = adapter.build_dynamic_payload if prepare else adapter.solve_dynamic
     return operation(state, config["zones"], catalog, mode=config["placement_mode"],
                      aux_rheology=config["aux_rheology"], custom_products=config["custom_products"])
+
+
+def confirm_measured_export_lab(state, fluid):
+    """Confirm existing synthetic measurements through the actual App authority."""
+    from engineering_tools import lab_review_signature, validate_lab_rheology
+    from materials_db import MUD_LAB_FLUID
+    from project_state import (confirm_operational_lab_review, mud_lab_readings,
+                               mud_lab_source_signature, require_measured_lab_review)
+
+    if fluid == MUD_LAB_FLUID:
+        mud_lab_readings(state)
+        qc = state["lab_qc_params"][fluid]
+        validate_lab_rheology(qc, fluid)
+        state.setdefault("lab_source_signatures", {})[fluid] = mud_lab_source_signature(state)
+        qc["review_signature"] = lab_review_signature(qc, None)
+        qc["reviewed"] = True
+    else:
+        confirm_operational_lab_review(state, fluid)
+    require_measured_lab_review(state, fluid)
+
+
+def reconfirm_edited_export_lab(state, fluid):
+    """Prove the old review is stale before granting a new synthetic review."""
+    from project_state import refresh_lab_payloads
+
+    assert any(issue.startswith(f"{fluid}: Phase VII Confirm measured lab results")
+               for issue in refresh_lab_payloads(state)), fluid
+    assert "_compiled_doc_bytes" not in state
+    confirm_measured_export_lab(state, fluid)
+
+
+def confirm_synthetic_export_lab(state, *, only=None):
+    """Provide explicit measured readings for positive detached Word fixtures."""
+    from materials_db import MUD_LAB_FLUID, RHEOLOGY_ONLY_FLUIDS
+    from project_state import phase7_lab_fluids
+
+    for fluid in phase7_lab_fluids(state, include_mud=True):
+        if fluid not in (*RHEOLOGY_ONLY_FLUIDS, MUD_LAB_FLUID) or (only is not None and fluid != only):
+            continue
+        state.setdefault("lab_qc_params", {}).setdefault(fluid, {"rheology": {"bhct_down": {
+            "selected": True,
+            "readings": dict(zip(("300", "200", "100", "60", "30", "6", "3"),
+                                 ("168", "116", "64", "41", "24", "8", "6"))),
+            "gel_10_sec": "8", "gel_10_min": "12",
+        }}})
+        confirm_measured_export_lab(state, fluid)

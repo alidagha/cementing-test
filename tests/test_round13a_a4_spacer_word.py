@@ -274,6 +274,9 @@ def test_sibling_operations_remain_without_formulation_tables(source, siblings, 
             ("300", "200", "100", "60", "30", "6", "3"), (168., 116., 64., 41., 24., 8., 6.)))
         state["lab_qc_params"][fluid] = {"rheology": audit.valid_export_rheology_fixture()}
     ps.refresh_fluids(state)
+    from centralizer_fixtures import confirm_measured_export_lab
+    for fluid in siblings:
+        confirm_measured_export_lab(state, fluid)
     ensure_current_centralizer(state)
     ctx = context(state)
     assert ctx["has_spacer"] is standalone
@@ -443,6 +446,8 @@ def test_job_valid_cement_unit_tank_and_preflush_coexistence(job):
             ("300", "200", "100", "60", "30", "6", "3"), (168., 116., 64., 41., 24., 8., 6.)))
     ps.refresh_fluids(state)
     measured(state)
+    from centralizer_fixtures import confirm_synthetic_export_lab
+    confirm_synthetic_export_lab(state, only="Pre Flush")
     ensure_current_centralizer(state)
     ctx = context(state)
     doc = word(ctx)

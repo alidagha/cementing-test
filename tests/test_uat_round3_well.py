@@ -131,6 +131,8 @@ class Round3WellUAT(unittest.TestCase):
                 self.assertTrue(any('Formulation Drift' in w.value for w in app.warning))
                 next(b for b in app.button if b.label=='Sync with Phase V').click().run()
                 next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                if job not in ("CMT PLUG", "CMT SQUEEZE"):
+                    case.review_measured_lab(app, "Displacement Fluid")
                 case.export(app)
                 self.assertAlmostEqual(float(app.session_state['lab_payload_Main']['bhsp']),5603.88)
                 doc=Document(BytesIO(app.session_state['_compiled_doc_bytes']))

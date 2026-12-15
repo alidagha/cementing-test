@@ -37,7 +37,7 @@ def test_original_cement_qc_controls_and_visual_order(cement):
                 '#### Thickening time test', '#### Compressive strength test']
     assert [x for x in titles if x in expected] == expected
     assert not any('Enter Time (HH:MM)' in w.label for w in app.text_input)
-    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
+    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
     sequence = list(app.tabs[0])
     thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening time test')
@@ -119,7 +119,7 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
     legacy = app.session_state['lab_qc_params']['Main']['thickening_enter_time']
-    hours = next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours')
+    hours = next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)')
     key = hours.key
     hours.set_value(None).run()
     assert next(w for w in app.button if w.label == 'Confirm measured lab results').disabled
@@ -131,10 +131,24 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     assert app.session_state['lab_qc_params']['Main']['surface_hardened_hours'] == 9.25
     restored = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(restored, 'phase7')
-    assert next(w for w in restored.number_input if w.key == lab_widget_key(restored, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours').value == 9.25
+    assert next(w for w in restored.number_input if w.key == lab_widget_key(restored, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)').value == 9.25
     assert restored.session_state['lab_qc_params']['Main']['thickening_enter_time'] == legacy
     next(w for w in restored.button if w.label == 'Confirm measured lab results').click().run()
     assert eng.compute_phase_status(restored.session_state)['phase7']['level'] == 'ok'
+
+
+def test_free_water_45_feedback_distinguishes_unmeasured_zero_and_nonzero(cement):
+    app = CASE.app(deepcopy(cement))
+    CASE.phase(app, 'phase7')
+    qc = app.session_state['lab_qc_params']['Main']
+    reference = f"**FW:** {qc['free_water']:.1f} mL / 250 mL"
+    key = lab_widget_key(app, '_qc_fw45_in_main_')
+    for value, display in ((None, '—'), (0.0, '0.0 mL'), (1.7, '1.7 mL')):
+        next(w for w in app.number_input if w.key == key).set_value(value).run()
+        labels = [box.value for box in app.info if box.value.startswith('**FW:**')]
+        assert labels == [reference, f'**FW:** {display} / 250 mL']
+        assert app.session_state['lab_qc_params']['Main']['free_water_45'] == value
+        assert audit.round_trip(app.session_state.to_dict())['lab_qc_params']['Main']['free_water_45'] == value
 
 
 @pytest.mark.parametrize('legacy', ['absent', None, '', '01:25', 'unfinished legacy'])

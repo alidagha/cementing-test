@@ -19,7 +19,7 @@ from cement_chart_report import prepared_cement_report
 from rheology import RPM_ORDER, RHEOLOGY_DATASETS
 from placement import (target_depth, top_label, host_label, slurry_intervals, EXCESS_FIELDS,
                        resolve_report_excess, summary_config_for_job, hardware_choices,
-                       hardware_row_metadata, target_row_metadata, hardware_context_label,
+                       hardware_row_metadata, target_row_metadata, hardware_context_label, summary_overlap_applies,
                        HOST_DESCRIPTIONS, SUMMARY_VERSION, TIE_BACK_ORIGINS, SQUEEZE_SCOPES)
 from datetime import date, datetime
 import materials_db
@@ -661,7 +661,12 @@ def _summary_volume_sentences(job_type, fluid_data, active_slurries, placement_c
         if job_type != materials_db.CT_JOB and record.get("liner_lap_m") is not None:
             host = hardware_context_label(hw_df, record.get("liner_lap_host_row"))
             qualifiers.append(f'{record["liner_lap_m"]:.1f} m liner lap' + (f" inside {host}" if host else ""))
-        qualifier = _summary_join(qualifiers)
+        if summary_overlap_applies(job_type) and record.get("overlap_m") is not None:
+            qualifiers = [f'{record["overlap_m"]:.1f} m overlap',
+                          *(part.removeprefix("with ") for part in qualifiers)]
+            qualifier = "with " + _summary_join(qualifiers)
+        else:
+            qualifier = _summary_join(qualifiers)
         group_key = (reason, qualifier)
         volume = f"{get_slurry_display_values(fluid_data, slurry)[0]} for {slurry.lower()} slurry"
         if groups and groups[-1][0] == group_key:
@@ -1820,9 +1825,7 @@ def build_master_context(*, calculations_prepared=False) -> dict:
             "Item": 1,
             "Name": "Fresh Water",
             "Material Type": "Water",
-            "amount": (f"{w_bbl:.1f} bbl (incl. {round_half_up(preflush_data['dead_vol_bbl'], 1):.1f} bbl Dead Volume)"
-                       if isinstance(st.session_state.get("preflush_config"), dict) and "dead_vol" in st.session_state["preflush_config"]
-                       else f"{w_bbl:.1f} bbl"),
+            "amount": f"{w_bbl:.1f} bbl",
             "ratio": "-"
         })
         if nacl_lbs > 0:
@@ -2029,10 +2032,15 @@ def _phase_for_issue(issue):
     return None
 
 
-def _commit_summary_metadata(widget_key, field, slurry=None):
+def _commit_summary_metadata(widget_key, field, slurry=None, overlap_owner=None):
     """Commit shadow widgets before navigation can unmount them."""
     state = st.session_state
     job = state.get("job_type", 'CSG 20"')
+    if field == "overlap_m" and (
+            overlap_owner is None or overlap_owner != (job, state.get("_summary_overlap_owner"))
+            or widget_key not in state or not summary_overlap_applies(job)
+            or slurry not in active_slurry_names(state.get("fluids_config", {}).get("active", []))):
+        return
     stored = state.get("executive_summary_config")
     config = dict(stored) if stored and stored.get("job_type") == job else {"version": SUMMARY_VERSION, "job_type": job}
     value = state[widget_key]
@@ -2055,6 +2063,14 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
 
     def widget(field, label, record, slurry=None, options=None, number=False, tokens=None, multiple=False):
         key = f"_summary_{revision}_{slurry or 'job'}_{field}"
+        callback_args = (key, field, slurry)
+        if field == "overlap_m":
+            from uuid import uuid4
+            if "_summary_overlap_owner" not in st.session_state:
+                st.session_state["_summary_overlap_owner"] = uuid4().hex
+            owner = st.session_state["_summary_overlap_owner"]
+            key = f"{key}_{owner}"
+            callback_args = (key, field, slurry, (job_type, owner))
         default = record.get(field)
         if tokens is not None:
             options = list(tokens) if multiple else ["", *tokens]
@@ -2063,7 +2079,7 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             default = default if default in options else options[0]
         if key not in st.session_state:
             st.session_state[key] = default
-        args = dict(key=key, on_change=_commit_summary_metadata, args=(key, field, slurry))
+        args = dict(key=key, on_change=_commit_summary_metadata, args=callback_args)
         if number:
             st.number_input(label, min_value=0.0, step=1.0 if field == "wet_stands" else 0.1, **args)
         elif multiple:
@@ -2088,6 +2104,8 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             for field, label, _ in EXCESS_FIELDS:
                 widget(field, f"{label} override", record, slurry, number=True)
             if "LNR" in job_type:
+                if summary_overlap_applies(job_type):
+                    widget("overlap_m", "Overlap (m)", record, slurry, number=True)
                 widget("wet_stands", "Wet stands", record, slurry, number=True)
                 widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)
                 if "TIE BACK" not in job_type:

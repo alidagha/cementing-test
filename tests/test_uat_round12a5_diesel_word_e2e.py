@@ -25,7 +25,7 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 
 
 JOBS = ('CSG 9 5/8"', 'LNR 7"', 'TIE BACK LNR 7"', 'CMT PLUG', 'CMT SQUEEZE')
-TEMPLATE_SHA = 'b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631'
+TEMPLATE_SHA = '30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d'
 DIESEL = {'volume': 20., 'density': '52.5', 'pump_rate': '4.0', 'material_name': 'Diesel'}
 CASE = audit.AuditRegressions()
 
@@ -36,6 +36,7 @@ def projects():
     def get(job=JOBS[0], active=True, mud='OBM', include_standalone_spacer=False):
         key = (job, include_standalone_spacer)
         expected_issues = []
+        from tests.centralizer_fixtures import confirm_synthetic_export_lab
         if key not in cache:
             app = CASE.configured_app(job, optional_fluids=True,
                                       include_standalone_spacer=include_standalone_spacer)
@@ -44,6 +45,7 @@ def projects():
             state['fluids_config']['active'].insert(0, 'Diesel')
             state['fluids_config']['params']['Diesel'] = deepcopy(DIESEL)
             state['lab_qc_params']['Diesel'] = {'rheology': audit.valid_export_rheology_fixture()}
+            confirm_synthetic_export_lab(state)
             assert ps.prepare_calculations(state) == expected_issues
             execute_centralizer(state)
             cache[key] = state
@@ -52,6 +54,8 @@ def projects():
         if not active:
             state['fluids_config']['active'].remove('Diesel')
         ps.reconcile_fluid_applicability(state)
+        if mud != 'OBM':
+            confirm_synthetic_export_lab(state)
         assert ps.prepare_calculations(state) == expected_issues
         if not phase9.result_is_current(state):
             execute_centralizer(state)
@@ -260,6 +264,9 @@ def test_active_procedure_edits_preserve_manual_text_until_existing_review(proje
     if field in ('volume', 'density') or job == 'CMT PLUG':
         assert after['procedure_text']['generated'] != before['procedure_text']['generated']
     assert after['exec_summary_text']['signature'] == before['exec_summary_text']['signature']
+    if field == "density" and job == JOBS[0]:
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(state, "Diesel")
     with pytest.raises(ValueError, match='Review the preserved manual report text'):
         context(state)
     spec = after['procedure_text']
@@ -354,6 +361,8 @@ def test_real_inactive_wbm_restore_obm_selection_and_export_do_not_reactivate_di
     assert not app.checkbox(key='chk_fluid_Diesel').value
     assert app.session_state['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']
     assert app.session_state['lab_qc_params']['Diesel'] == state['lab_qc_params']['Diesel']
+    CASE.phase(app, 'phase7')
+    next(b for b in app.button if b.label == 'Confirm measured Mud lab results').click().run()
     execute_centralizer(app.session_state)
     data = build(app)
     assert_diesel_word_scope(Document(BytesIO(data)), False)

@@ -562,3 +562,62 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_uat24_overlap_groups_only_current_liner_records():
+    from placement import validate_executive_summary_config
+
+    volumes = {"Main": {"volume": 23.0}, "Tail": {"volume": 12.0}}
+    jobs = [job for job in materials_db.JOB_TYPES if job.startswith(("LNR ", "TIE BACK LNR "))]
+    assert len(jobs) == 6
+    for job in jobs:
+        config = {"version": 1, "job_type": job, "volume_basis": "client_request",
+                  "per_slurry": {"Main": {"overlap_m": 70.0}, "Tail": {"overlap_m": 0.0}}}
+        projected = summary_config_for_job(config, job, ["Main", "Tail"])
+        text = report._summary_volume_sentences(job, volumes, ["Main", "Tail"], {}, projected, pd.DataFrame())
+        assert text == ("The calculated cement volume is based on client request with 70.0 m overlap, giving 23.0 bbl for main slurry. "
+                        "The calculated cement volume is based on client request with 0.0 m overlap, giving 12.0 bbl for tail slurry.")
+        projected["per_slurry"]["Main"]["wet_stands"] = 2
+        text = report._summary_volume_sentences(job, volumes, ["Main", "Tail"], {}, projected, pd.DataFrame())
+        assert "with 70.0 m overlap and 2 stands wet" in text
+        for invalid in (True, -1, "70", float("inf"), float("nan")):
+            malformed = deepcopy(config)
+            malformed["per_slurry"]["Main"]["overlap_m"] = invalid
+            with pytest.raises(ValueError):
+                validate_executive_summary_config(malformed)
+        assert not summary_config_for_job(config, "CMT PLUG", ["Main"])
+        assert "Tail" not in summary_config_for_job(config, job, ["Main"])["per_slurry"]
+    off = {"version": 1, "job_type": JOB, "per_slurry": {"Main": {"overlap_m": 70.0}}}
+    assert summary_config_for_job(off, JOB, ["Main"]) == {}
+
+
+def test_uat24_overlap_keeps_manual_summary_and_engineering_sources_until_review():
+    from test_pre_checkpoint_b2_cross_module_integration import signatures
+
+    job = 'LNR 7"'
+    app = audit.AuditRegressions().configured_app(job)
+    state = deepcopy(app.session_state.to_dict())
+    state["_summary_overlap_owner"] = "current"
+    state["_overlap_widget"] = 70.0
+    state["executive_summary_config"] = {"version": 1, "job_type": job, "volume_basis": "client_request"}
+    with patch.object(report.st, "session_state", state):
+        before = report.synchronize_report_texts()
+        numeric = signatures(state)
+        state["exec_summary_text"] = "Reviewed liner summary."
+        state["_compiled_doc_bytes"] = b"old"
+        report._commit_summary_metadata("_overlap_widget", "overlap_m", "Main", (job, "retired"))
+        assert "_compiled_doc_bytes" in state
+        assert "per_slurry" not in state["executive_summary_config"]
+        report._commit_summary_metadata("_overlap_widget", "overlap_m", "Main", (job, "current"))
+        after = report.synchronize_report_texts()
+        assert "with 70.0 m overlap" in after["exec_summary_text"]["generated"]
+        assert after["exec_summary_text"]["pending"]
+        assert state["exec_summary_text"] == "Reviewed liner summary."
+        assert "_compiled_doc_bytes" not in state
+        assert after["procedure_text"] == before["procedure_text"]
+        assert signatures(state) == numeric
+        state["_overlap_widget"] = None
+        report._commit_summary_metadata("_overlap_widget", "overlap_m", "Main", (job, "current"))
+        cleared = report.synchronize_report_texts()
+        assert cleared["exec_summary_text"]["signature"] == before["exec_summary_text"]["signature"]
+        assert cleared["procedure_text"] == before["procedure_text"]

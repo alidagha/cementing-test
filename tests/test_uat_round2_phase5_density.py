@@ -311,7 +311,8 @@ def test_u23_retired_custom_widget_events_cannot_cross_revision_or_session():
     old=next(w for w in app.text_input if w.label=='Custom Name — row 1')
     old_id=old.proto.id
     old.set_value('CURRENT-X').run();case.healthy(app)
-    assert next(w for w in app.text_input if w.label=='Custom Name — row 1').proto.id != old_id
+    assert not any(w.label == 'Custom Name — row 1' for w in app.text_input)
+    assert any(w.label == 'Custom Material Type — row 1' for w in app.text_input)
     states=app._tree.get_widget_states();event=states.widgets.add();event.id=old_id;event.string_value='STALE-X'
     app._run(states);case.healthy(app)
     assert app.session_state['cement_additives_dfs']['Main'].at[0,'Name']=='CURRENT-X'

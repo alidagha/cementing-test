@@ -386,6 +386,8 @@ def test_exact_job_save_restore_and_full_build_use_existing_consumers(word_proje
     if not diesel:
         state['fluids_config']['active'].remove('Diesel')
         state['mud_type'] = 'WBM'
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(state, "Displacement Fluid")
         assert ps.prepare_calculations(state) == []
         execute_centralizer(state)
     state['schematic_config'] = {'version': 1}

@@ -146,6 +146,8 @@ class Round3FluidsUAT(unittest.TestCase):
         case.assert_export_blocked(app)
         self.phase(app, "phase6")
         self.custom(app).set_value("Field Wash Alpha").run()
+        case.assert_export_blocked(app)
+        case.review_measured_lab(app, "Pre Flush")
         case.export(app)
 
     def test_blank_name_is_preflush_specific_and_normal_prepare_refreshes_name(self):
@@ -233,6 +235,8 @@ class Round3FluidsUAT(unittest.TestCase):
                 for name in ("Field Wash Alpha", NAME_OPTIONS[3]):
                     if name != "Field Wash Alpha":
                         self.phase(app, "phase6"); self.selector(app).set_value(name).run()
+                    if job not in ("CMT PLUG", "CMT SQUEEZE"):
+                        case.review_measured_lab(app, "Pre Flush")
                     case.export(app, build_timeout=120 if job in ('CSG 9 5/8"', 'TIE BACK LNR 7"') else 30)
                     self.assertEqual(app.session_state["fluid_data"]["Pre Flush"]["material_name"], name)
                     self.assertEqual(app.session_state["preflush_calc"], baseline)

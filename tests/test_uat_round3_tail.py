@@ -147,7 +147,10 @@ class TailPlacementUAT(unittest.TestCase):
                 self.assertEqual(app.session_state['cement_params'][slurry]['top_depth'], 0.)
 
     def test_normal_review_and_actual_word_use_existing_tail_interval(self):
-        app = self.start()
+        from centralizer_fixtures import confirm_synthetic_export_lab
+        project = deepcopy(self.project)
+        confirm_synthetic_export_lab(project, only="Displacement Fluid")
+        app = self.start(project)
         self.mode(app).set_value('Depth (m MD)').run()
         self.depth(app).set_value(2800.).run()
         self.phase(app, 'phase7')

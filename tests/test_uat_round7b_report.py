@@ -71,6 +71,10 @@ def source_context(state, reviewed_source):
     qc["reviewed"] = True
     qc["review_signature"] = lab_review_signature(qc, prepared["lab_grid_dfs"]["Main"])
     prepared["lab_source_signatures"]["Main"] = lab_source_signature(prepared, "Main")
+    from project_state import mud_lab_source_signature
+    if mud_lab_source_signature(prepared) != mud_lab_source_signature(reviewed_source):
+        from centralizer_fixtures import reconfirm_edited_export_lab
+        reconfirm_edited_export_lab(prepared, "Displacement Fluid")
     assert refresh_lab_payloads(prepared) == []
     ensure_current_centralizer(prepared)
     with patch.object(report.st, "session_state", prepared):
@@ -699,6 +703,9 @@ def test_r15cd_actual_program_flags_remove_only_inactive_status_paragraphs(
         state["centralizer_config"]["aux_rheology"]["Pre Flush"] = dict(zip(
             ("300","200","100","60","30","6","3"), (168.,116.,64.,41.,24.,8.,6.)))
     ps.refresh_fluids(state)
+    if preflush:
+        from centralizer_fixtures import confirm_synthetic_export_lab
+        confirm_synthetic_export_lab(state, only="Pre Flush")
     app = case.app(audit.round_trip(state))
     case.phase(app,"phase6")
     case.phase(app,"phase10")  # Normalize the real fresh-project/export lifecycle before comparison.
@@ -923,8 +930,8 @@ def test_u23_fixed_parent_inverse_and_real_mutations():
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat23_b1, UAT23_B1_CHANGES, UAT23_B1_PARENT
     for name, (pin, pairs) in UAT23_B1_CHANGES.items():
-        from tests.hpna03c_compatibility import before_uat23_b3
-        raw = before_uat23_b3(Path(name).read_bytes(), name)
+        from tests.hpna03c_compatibility import before_uat23_b3, uat24_b2_previous_source
+        raw = before_uat23_b3(uat24_b2_previous_source(name), name)
         parent = subprocess.check_output(['git', 'show', UAT23_B1_PARENT+':'+name])
         assert hashlib.sha256(parent).hexdigest() == pin
         assert before_uat23_b1(raw, name, require_current=True) == parent

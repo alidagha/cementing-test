@@ -122,13 +122,14 @@ def test_real_fann_datasets_navigation_restore_and_document_retirement():
     state = project()
     readings = state['centralizer_config']['aux_rheology'].pop('Pre Flush')
     state['fluids_config']['active'] = ['Pre Flush', 'Displacement Fluid']
+    state['preflush_config'] = {'type': 'Fresh Water Only', 'dead_vol': 0.0}
     app = CASE.app(state)
     CASE.phase(app, 'phase7')
     assert 'Pre Flush' not in app.session_state['lab_qc_params']
     assert state['fluids_config']['active'] == ['Pre Flush', 'Displacement Fluid']
     assert [tab.label for tab in app.tabs] == ['Pre Flush', 'Displacement Fluid (Mud)']
     assert not app.dataframe
-    assert not any(b.label == 'Confirm measured lab results' for b in app.button)
+    assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
     assert et.compute_phase_status(app.session_state)['phase7']['level'] == 'warning'
     with pytest.raises(ValueError, match='Pre Flush'):
         pumping.prepare_pumping_simulation(app.session_state)
@@ -142,13 +143,17 @@ def test_real_fann_datasets_navigation_restore_and_document_retirement():
         assert qc['rheology'][dataset]['readings'] == {k: str(v) for k, v in readings.items()}
         if dataset == 'bhct_down':
             assert not any(k.startswith('_compiled_doc_') for k in app.session_state.to_dict())
-    assert set(qc) == {'rheology'}  # No cement tests, grids or operator-review obligation.
+    assert set(qc) == {'rheology'}  # App review is separate from the measured record.
     assert 'Pre Flush' not in app.session_state['lab_grid_dfs']
-    assert et.compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
+    CASE.phase(app, 'phase7')
+    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    import project_state as ps
+    ps.require_measured_lab_review(app.session_state, 'Pre Flush')
     snapshot = deepcopy(qc)
     restored = restore_project(save_project(app))
     CASE.phase(restored, 'phase7')
     assert restored.session_state['lab_qc_params']['Pre Flush'] == snapshot
+    ps.require_measured_lab_review(restored.session_state, 'Pre Flush')
     for dataset, label in rheology.RHEOLOGY_DATASETS:
         assert len([w for w in restored.text_input if w.key in {lab_widget_key(restored, f'_rheo_pre_flush_{dataset}_{rpm}_') for rpm in rheology.RPM_ORDER} and w.label in {f'{rpm} RPM' for rpm in rheology.RPM_ORDER}]) == 7
     assert pumping.prepare_pumping_simulation(restored.session_state)['applicable']
@@ -215,6 +220,8 @@ def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_pa
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled
     CASE.phase(app, 'phase7')
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM').set_value('168.0')
+    app.run()
+    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
     CASE.phase(app, 'phase1')
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
     CASE.phase(app, 'phase10')

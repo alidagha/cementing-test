@@ -47,16 +47,24 @@ _OUTGOING_REQUEST_EDITOR = "_doc_outgoing_request_editor"
 def _doc_widget_key(field):
     key = f"_w_{field}"
     # Old browser frames must not address the new job's dependent controls.
-    if field in ("hole_size", "cementing_method"):
+    if field == "hole_size":
+        owner = st.session_state.get("_hole_size_widget_owner")
+        if owner is None:
+            return None
+        return f'{key}_{st.session_state["job_type"]}_{owner}'
+    if field == "cementing_method":
         key += "_" + st.session_state["job_type"]
     return key
 
 
 def _commit_doc_widget(field, widget_key=None):
     """Commit metadata and its export snapshot before navigation unmounts it."""
-    widget_key = widget_key or _doc_widget_key(field)
-    if widget_key != _doc_widget_key(field):
-        return  # A late echo from a retired job's control is not a new edit.
+    expected_key = _doc_widget_key(field)
+    widget_key = widget_key or expected_key
+    if widget_key != expected_key:
+        return  # A late echo from a retired control is not a new edit.
+    if field == "hole_size" and (widget_key is None or widget_key not in st.session_state):
+        return
     value = st.session_state[widget_key]
     if field in DOCUMENT_DATE_FIELDS:
         value = value.isoformat() if isinstance(value, (date, datetime)) else ""
@@ -197,8 +205,10 @@ def on_job_type_change():
     if not st.session_state.get("hole_size_customized", False):
         new_hole = materials_db.DEFAULT_HOLE_SIZES.get(new_job, "12 1/4\"")
         st.session_state["hole_size"] = new_hole
-    st.session_state[_doc_widget_key("hole_size")] = st.session_state["hole_size"]
-    _commit_doc_widget("hole_size")
+    hole_widget_key = _doc_widget_key("hole_size")
+    if hole_widget_key is not None:
+        st.session_state[hole_widget_key] = st.session_state["hole_size"]
+        _commit_doc_widget("hole_size", hole_widget_key)
     _sync_document_descriptions()
     _retire_outgoing_request_editor()
     editors = st.session_state.pop(_REQUEST_EDITORS, {})
@@ -211,7 +221,8 @@ def on_job_type_change():
     st.session_state.pop("_doc_revision_description_editors", None)
 
 def _mark_hole_size_customized(widget_key):
-    if widget_key != _doc_widget_key("hole_size"):
+    if (widget_key is None or widget_key != _doc_widget_key("hole_size")
+            or widget_key not in st.session_state):
         return
     st.session_state["hole_size_customized"] = True
     _commit_doc_widget("hole_size", widget_key)
@@ -272,6 +283,9 @@ def render():
         )
         st.session_state["job_type"] = st.session_state["_w_job_type"]
         
+        # Project replacement clears this private owner even when loading identical bytes.
+        if "_hole_size_widget_owner" not in st.session_state:
+            st.session_state["_hole_size_widget_owner"] = uuid4().hex
         # Hole Size (Fully unconstrained free-text with helper guidance)
         hole_widget_key = _doc_widget_key("hole_size")
         _seed(hole_widget_key, "hole_size")

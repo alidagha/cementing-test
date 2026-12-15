@@ -58,7 +58,7 @@ def test_six_independent_thickening_inputs():
             assert not any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets)
         else:
             assert any(w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == label for w in widgets), label
-    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hours']
+    hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
 
 
@@ -97,6 +97,8 @@ def test_baseline_flc_temperature_already_uses_canonical_bhct():
     state['bhct'] = state['well_data']['bhct'] = 167
     state['lab_source_signatures']['Main'] = lab_source_signature(state, 'Main')
     qc['review_signature'] = lab_review_signature(qc, state['lab_grid_dfs']['Main'])
+    from centralizer_fixtures import reconfirm_edited_export_lab
+    reconfirm_edited_export_lab(state, "Displacement Fluid")
     app = case.app(state)
     case.export(app)
     doc = Document(BytesIO(app.session_state['_compiled_doc_bytes']))
@@ -152,6 +154,7 @@ def test_bhct_edit_blocks_old_document_then_reconfirmation_updates_flc():
     case.phase(app, 'phase7')
     next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
     next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    case.review_measured_lab(app, "Displacement Fluid")
     # A cached old temperature must never win over the canonical source.
     app.session_state['lab_payload_Main']['bhct'] = 150
     case.export(app)
@@ -310,6 +313,7 @@ def test_multislurry_archive_reactivation_flc_and_word():
     case.phase(app, 'phase7')
     next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
     next(b for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled).click().run()
+    case.review_measured_lab(app, 'Displacement Fluid')
     assert compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
     case.export(app)
     data = app.session_state['_compiled_doc_bytes']

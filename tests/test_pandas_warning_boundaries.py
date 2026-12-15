@@ -99,3 +99,15 @@ def test_numeric_grade_open_hole_real_mount_keeps_other_grades_and_json():
     CASE.phase(app, 'phase2_3')
     pd.testing.assert_frame_equal(app.session_state['hardware_table'], actual)
     pd.testing.assert_frame_equal(source, before)
+    CASE.hardware_event(app, {"edited_rows": {"0": {"Grade": "X-137"}}}, navigate="phase1")
+    assert app.session_state["hardware_table"].at[0, "Grade"] == "X-137"
+    CASE.phase(app, "phase2_3")
+    CASE.hardware_event(app, {"edited_rows": {"0": {"Grade": None}}}, navigate="phase1")
+    assert app.session_state["hardware_table"].at[0, "Grade"] == "-"
+    assert audit.round_trip(app.session_state.to_dict())["hardware_table"]["Grade"].tolist() == ["-", "-"]
+    CASE.phase(app, "phase2_3")
+    CASE.hardware_event(app, {"edited_rows": {"0": {"Grade": "L-80", "MD (m)": "1600.25"}}}, navigate="phase1")
+    assert app.session_state["hardware_table"].loc[0, ["Grade", "MD (m)"]].tolist() == ["-", "1500.25"]
+    assert app.session_state["hardware_editor_draft"].loc[0, ["Grade", "MD (m)"]].tolist() == ["L-80", "1600.25"]
+    CASE.phase(app, "phase2_3")
+    assert app.session_state["hardware_table"].loc[0, ["Grade", "MD (m)"]].tolist() == ["L-80", "1600.25"]

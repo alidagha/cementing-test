@@ -310,14 +310,15 @@ def test_u23_b3_real_word_preparation_gross_keeps_nominal_pump_recipe(reviewed_p
     state['preflush_config'].update(type='Combined (Water + NaCl + Wash)',nacl_multiplier=126.,wash_multiplier=3.,dead_vol=10.)
     ctx=preflush_context(state,prepared)
     p=ctx['preflush'];assert p['volume']==50. and float(p['weight'])==80.
-    assert p['rows'][0]['amount']=='60.0 bbl (incl. 10.0 bbl Dead Volume)'
+    assert p['rows'][0]['amount']=='60.0 bbl'
     assert next(r['amount']for r in p['rows']if r['Name']=='Salt')=='7560.0 lb'
     assert next(r['amount']for r in p['rows']if r['Name']=='Chemical Wash')=='180.0 gal'
     assert 'Pump 50.0 bbl' in ctx['procedure_text'] and '150 gal chemical wash' in ctx['procedure_text']
     assert '180 gal chemical wash' not in ctx['procedure_text']
     d=DocxTemplate(report.TEMPLATE_PATH);d.render(report._word_quantity_context(ctx));out=BytesIO();d.save(out)
     doc=Document(out);text='\n'.join(c.text for t in doc.tables for row in t.rows for c in row.cells)
-    assert '60.0 bbl (incl. 10.0 bbl Dead Volume)'in text and '7560.0 lb'in text and '180.0 gal'in text
+    assert '60.0 bbl'in text and '7560.0 lb'in text and '180.0 gal'in text
+    assert '60.0 bbl (incl. 10.0 bbl Dead Volume)' not in text
 
 
 @pytest.mark.parametrize('bad',[None,{'type':'Fresh Water Only','dead_vol':None},
@@ -348,9 +349,20 @@ def test_u23_b3_preflush_selected_gel_and_legacy_dial_authorities_are_distinct()
     state['_compiled_doc_bytes']=b'prior';assert eng.compute_phase_status(state)['phase7']['level']!='ok'
     issues=ps.refresh_lab_payloads(state);assert any('Pre Flush' in issue and 'Gel' in issue for issue in issues)
     assert '_compiled_doc_bytes' not in state
-    actual=deepcopy(state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings'])
+    readings = state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']['readings']
+    actual = {rpm: float(value) for rpm, value in readings.items()}
     state['lab_qc_params'].pop('Pre Flush');state['centralizer_config']['aux_rheology']['Pre Flush']=actual
     from centralizer_adapter import preflush_readings,_dynamic_fann
     _dynamic_fann(preflush_readings(state),'Pre Flush')
-    assert eng.compute_phase_status(state)['phase7']['level']=='ok'
-    assert not ps.refresh_lab_payloads(state)
+    assert eng.compute_phase_status(state)['phase7']['level'] != 'ok'
+    assert any('Pre Flush' in issue for issue in ps.refresh_lab_payloads(state))
+    app = CASE.app(audit.round_trip(state))
+    CASE.phase(app, 'phase7')
+    preflush = next(tab for tab in app.tabs if tab.label == 'Pre Flush')
+    assert next(b for b in preflush.button if b.label == 'Confirm measured lab results').disabled
+    next(w for w in preflush.text_input if 'bhct_down_gel_10_sec' in w.key).set_value('8').run()
+    preflush = next(tab for tab in app.tabs if tab.label == 'Pre Flush')
+    next(w for w in preflush.text_input if 'bhct_down_gel_10_min' in w.key).set_value('12').run()
+    CASE.review_measured_lab(app, 'Pre Flush')
+    assert eng.compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
+    assert not ps.refresh_lab_payloads(app.session_state.to_dict())

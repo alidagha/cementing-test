@@ -111,7 +111,7 @@ class Phase7UAT(unittest.TestCase):
         self.assertEqual(app.session_state["bhct"], 150)
         self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_', 'Free water collected (90° angle) (mL)').value, 1.5)
         self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)').value)
-        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value)
         self.phase(app, "phase10")
         self.phase(app, "phase7")
         project = audit.round_trip(app.session_state.to_dict())
@@ -162,19 +162,19 @@ class Phase7UAT(unittest.TestCase):
 
     def test_surface_hours_independent_first_entry_and_restore(self):
         app = self.lab()
-        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value)
-        keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').set_value(8.25)
+        self.assertIsNone(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value)
+        keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').set_value(8.25)
         self.phase(app, "phase1")
         self.phase(app, "phase7")
-        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value, 8.25)
         tt = next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)')
         tt.set_value("03:30").run()  # Explicit measured setup, no implicit lab time.
         self.assertEqual(tt.value, "03:30")
         tt.set_value("04:45").run()
-        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
+        self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value, 8.25)
         restored = self.app(audit.round_trip(app.session_state.to_dict()))
         self.phase(restored, "phase7")
-        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hours').value, 8.25)
+        self.assertEqual(keyed_lab_widget(restored, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value, 8.25)
         self.assertEqual(restored.session_state["lab_qc_params"]["Main"]["thickening_time"], "04:45")
 
     def test_collection_validation_finite_nonnegative_and_missing(self):
@@ -210,7 +210,7 @@ class Phase7UAT(unittest.TestCase):
         saved = valid.session_state.to_dict()
         for field, prefix, label, value in (("free_water", '_qc_fw_in_main_', 'Free water collected (90° angle) (mL)', 1.5),
                                     ("free_water_45", '_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)', 2.5),
-                                    ("surface_hardened_hours", '_qc_surface_hours_in_main_', 'Surface Sample Hours', 9.25)):
+                                    ("surface_hardened_hours", '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 9.25)):
             with self.subTest(field=field):
                 app = self.app(deepcopy(saved))
                 self.phase(app, "phase7")
@@ -279,7 +279,7 @@ class Phase7UAT(unittest.TestCase):
                 app = self.configured_app(job)
                 for prefix, label, value in (('_qc_fw_in_main_', 'Free water collected (90° angle) (mL)', 1.5),
                                      ('_qc_fw45_in_main_', 'Free water collected (45° angle) (mL)', 2.5),
-                                     ('_qc_surface_hours_in_main_', 'Surface Sample Hours', 8.0)):
+                                     ('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 8.0)):
                     keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
                 app.session_state["lab_qc_params"]["Main"]["thickening_endpoint"] = "100 Bc"
                 app.run()  # Obsolete state cannot choose the report endpoint.

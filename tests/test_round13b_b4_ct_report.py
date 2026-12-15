@@ -31,7 +31,7 @@ def valid_ct():
     CASE.phase(app,'phase5')
     app.session_state['lab_qc_params']={'Main':{'rheology':audit.rheology_fixture(),**audit.thickening_fixture(),**audit.compressive_fixture()}}
     CASE.phase(app,'phase7')
-    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hours',8.)]:
+    for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)',8.)]:
         keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
     button=next(w for w in app.button if w.label=='Confirm measured lab results')
@@ -643,8 +643,8 @@ def test_ct_ui_build_restore_and_operational_edits_retire_download(valid_ct,tmp_
 def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
     import ast,subprocess
     before=ast.parse(subprocess.check_output(['git','show','f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6:test_regression_guardrails.py']))
-    from tests.hpna03c_compatibility import before_uat23_b1
-    after=ast.parse(before_uat23_b1(Path('test_regression_guardrails.py').read_bytes(), 'test_regression_guardrails.py', require_current=True))
+    from tests.hpna03c_compatibility import before_uat23_b1, uat24_b2_previous_source
+    after=ast.parse(before_uat23_b1(uat24_b2_previous_source('test_regression_guardrails.py'), 'test_regression_guardrails.py', require_current=True))
     approved=ast.parse(subprocess.check_output(['git','show','e4db7795135fc3039fe9ce281586ec80f42b75c5:test_regression_guardrails.py']))
     fixture_names={'test_master_context_contains_placement_keys','test_blank_volume_basis_exports_as_na',
                    'test_preflush_payload_recomputed_at_export_time','test_spacer_densities_sort_numerically'}
@@ -664,7 +664,7 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
         if name == 'project_io.py':
             import hashlib
             from tests.hpna03c_compatibility import before_uat23_b3
-            assert hashlib.sha256(before_uat23_b3(Path(name).read_bytes(),name)).hexdigest() == '20ec22a012d42de360cd84d54ffcbec923896b5a228e48b540d1e8f91a2518d2'
+            assert hashlib.sha256(before_uat23_b3(uat24_b2_previous_source(name),name)).hexdigest() == '20ec22a012d42de360cd84d54ffcbec923896b5a228e48b540d1e8f91a2518d2'
             continue
         if name == 'phase_7_lab.py':
             import hashlib
@@ -678,7 +678,7 @@ def test_unrelated_guardrails_and_all_frozen_authorities_are_unchanged():
             continue
         reference='f185c0f88bdcb9fc5342dcbf5eb306dd29c0cee6'
         from tests.hpna03c_compatibility import before_uat23_b3
-        source = before_uat23_b3(Path(name).read_bytes(),name)
+        source = before_uat23_b3(uat24_b2_previous_source(name),name)
         if name == 'centralizer_optimizer_engine.py':
             from test_uat_round9d_static_solver import cent_b1_original_engine
             source = cent_b1_original_engine(source)

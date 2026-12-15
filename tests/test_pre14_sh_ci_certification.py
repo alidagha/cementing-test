@@ -51,11 +51,16 @@ def test_supplied_unsupported_job_still_fails_closed(job):
 def test_valid_job_preflush_status_keeps_existing_applicability(job, measured):
     state = draft(measured)
     state['job_type'] = job
-    before = deepcopy(state)
-    status = tools.compute_phase_status(state)
     cement_only_jobs = {
         'CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT',
     }
+    if measured and job not in cement_only_jobs:
+        from project_state import confirm_operational_lab_review
+        state.update(bhct=150., bhst=200., preflush_config={'type': 'Fresh Water Only'})
+        assert tools.compute_phase_status(state)['phase7']['level'] == 'warning'
+        confirm_operational_lab_review(state, 'Pre Flush')
+    before = deepcopy(state)
+    status = tools.compute_phase_status(state)
     if job in cement_only_jobs:
         assert status['phase7']['level'] == 'empty'
     else:

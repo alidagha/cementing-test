@@ -815,9 +815,10 @@ def render():
                 st.rerun()
             edited_df = normalized
             for idx, row in edited_df.iterrows():
-                for field, catalog in (("Material Type", all_mats), ("Name", all_names)):
-                    value = str(row.get(field) or "").strip()
-                    if value == "Other (Custom)" or value not in catalog:
+                for field in ("Material Type", "Name"):
+                    raw_value = row.get(field)
+                    value = "" if pd.isna(raw_value) else str(raw_value).strip()
+                    if not value or value == "Other (Custom)":
                         key = f"_custom_{get_slurry_key(slurry, 'additives')}_{field}_{idx}_{load_sig}_{st.session_state.get(revision_key, 0)}_{fingerprint(value)}"
                         if key not in st.session_state:
                             st.session_state[key] = "" if value == "Other (Custom)" else value

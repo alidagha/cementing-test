@@ -211,6 +211,98 @@ def test_m5_same_job_navigation_and_json_preserve_explicit_values(field, label, 
     assert next(w for w in restored.number_input if w.label==label).value == value
 
 
+@pytest.mark.parametrize("phase, label, value", [
+    ("phase1", "Hole Size (in)", ""),
+    ("phase2_3", "Target shoe / treatment depth source", "__manual__"),
+])
+def test_uat24_reload_retires_widget_before_and_after_remount(phase, label, value):
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+    from streamlit.testing.v1 import AppTest
+    from project_io import content_signature, replace_project_state
+
+    app = AppTest.from_file(str(audit.ROOT / "main.py"), default_timeout=30)
+    app.session_state["job_type"] = 'CSG 9 5/8"'
+    app.session_state["hole_size"] = '12 1/4"'
+    app.session_state["hole_size_customized"] = False
+    app.run()
+    incoming = audit.round_trip(app.session_state.to_dict())
+    # The same incoming project and load signature are used twice.
+    raw = audit.json.dumps(audit.namespace["serialize_item"](incoming), allow_nan=False).encode()
+    signature = content_signature(raw)
+    replace_project_state(app.session_state, deepcopy(incoming), signature)
+    app._run(WidgetStates())
+    CASE.healthy(app)
+    CASE.phase(app, phase)
+
+    def widgets():
+        return app.text_input if phase == "phase1" else app.selectbox
+
+    outgoing = next(widget for widget in widgets() if widget.label == label)
+    old_id, old_key = outgoing.id, outgoing.key
+    app.run()
+    current = next(widget for widget in widgets() if widget.label == label)
+    assert (current.id, current.key) == (old_id, old_key)
+    old_frame = WidgetStates()
+    old_frame.widgets.add().CopyFrom(current.set_value(value)._widget_state)
+
+    replace_project_state(app.session_state, deepcopy(incoming), signature)
+    assert old_key not in app.session_state
+    app._run(old_frame)
+    CASE.healthy(app)
+    assert app.session_state["hole_size"] == incoming["hole_size"]
+    assert app.session_state["hole_size_customized"] is False
+    assert app.session_state["doc_control"]["hole_size"] == incoming["hole_size"]
+    assert app.session_state.get("placement_config", {}).get("target_row", "") == ""
+    CASE.phase(app, phase)
+    current = next(widget for widget in widgets() if widget.label == label)
+    assert current.key != old_key and current.id != old_id
+    before = deepcopy(app.session_state.to_dict())
+    remounted_frame = WidgetStates()
+    remounted_frame.CopyFrom(old_frame)
+    remounted_frame.widgets.add().CopyFrom(app.radio(key="_app_mode_key")._widget_state)
+    app._run(remounted_frame)
+    CASE.healthy(app)
+    after = app.session_state.to_dict()
+    for field in ("hole_size", "hole_size_customized", "doc_control", "placement_config"):
+        assert after.get(field) == before.get(field)
+    assert after["hole_size"] == incoming["hole_size"]
+    assert after["hole_size_customized"] is False
+    assert after.get("placement_config", {}).get("target_row", "") == ""
+
+    # Directly deliver the retired callback with its old value still present.
+    # This also proves no mutation to document state even if the old key is readable.
+    state = deepcopy(after)
+    stale(state)
+    state[old_key] = value
+    expected = deepcopy(state)
+    with patch.object(p1.st, "session_state", state):
+        if phase == "phase1":
+            p1._mark_hole_size_customized(old_key)
+            p1._commit_doc_widget("hole_size", old_key)
+        else:
+            p2._commit_placement("target_row", old_key)
+            p2._commit_placement("host_row", current.key)
+    for field in ("hole_size", "hole_size_customized", "doc_control", "placement_config", *DOC_KEYS):
+        assert state.get(field) == expected.get(field)
+
+    next(widget for widget in widgets() if widget.label == label).set_value(value).run()
+    CASE.healthy(app)
+    restored = audit.round_trip(app.session_state.to_dict())
+    assert "_hole_size_widget_owner" not in restored and "_placement_widget_owner" not in restored
+    if phase == "phase1":
+        assert restored["hole_size"] == restored["doc_control"]["hole_size"] == ""
+        assert restored["hole_size_customized"] is True
+    else:
+        assert restored["placement_config"]["target_row"] == "__manual__"
+
+    next(button for button in app.button if "Start New / Clear All Data" in button.label).click().run()
+    app.button(key="_confirm_clear_yes").click().run()
+    CASE.healthy(app)
+    CASE.phase(app, phase)
+    fresh = next(widget for widget in widgets() if widget.label == label)
+    assert fresh.id not in (old_id, current.id)
+
+
 @pytest.mark.parametrize('other_job', ['CMT PLUG', 'LNR 7"'])
 def test_m5_visited_intermediate_job_cannot_reuse_old_excess(other_job):
     app = CASE.app({'job_type':'CSG 9 5/8"'})

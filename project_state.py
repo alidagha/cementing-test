@@ -4,6 +4,7 @@ from copy import deepcopy
 import hashlib
 import json
 import math
+import re
 import numpy as np
 import pandas as pd
 import materials_db
@@ -220,6 +221,7 @@ def reconcile_fluid_applicability(state):
     if unique != active:
         cfg["active"] = unique
         invalidate_document(state)
+    _retire_inapplicable_operational_reviews(state)
     if "Diesel" in available_fluid_types(state):
         return
     if "Diesel" in cfg.get("active", []):
@@ -649,6 +651,97 @@ def phase7_lab_fluids(state, *, include_mud=False):
             if fluid in candidates and fluid in available_fluid_types(state)]
 
 
+OPERATIONAL_LAB_REVIEWS = "operational_lab_review_receipts"
+
+
+def validate_operational_lab_reviews(record):
+    if (not isinstance(record, dict) or set(record) != {"version", "receipts"}
+            or type(record["version"]) is not int or record["version"] != 1
+            or not isinstance(record["receipts"], dict)):
+        raise ValueError(f"{OPERATIONAL_LAB_REVIEWS}: expected version 1 and a receipt map.")
+    for fluid, digest in record["receipts"].items():
+        if (fluid not in materials_db.RHEOLOGY_ONLY_FLUIDS or not isinstance(digest, str)
+                or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
+            raise ValueError(f"{OPERATIONAL_LAB_REVIEWS}: invalid fluid or digest.")
+    return record["receipts"]
+
+
+def _retire_inapplicable_operational_reviews(state):
+    if OPERATIONAL_LAB_REVIEWS not in state:
+        return
+    receipts = validate_operational_lab_reviews(state[OPERATIONAL_LAB_REVIEWS])
+    retired = receipts.keys() - set(phase7_lab_fluids(state, include_mud=True))
+    for fluid in retired:
+        del receipts[fluid]
+    if retired:
+        invalidate_document(state)
+
+
+def operational_lab_review_digest(state, fluid):
+    if fluid not in materials_db.RHEOLOGY_ONLY_FLUIDS or phase7_lab_fluids(state).count(fluid) != 1:
+        raise ValueError("Select exactly one applicable fluid in Phase IV.")
+    qc = state.get("lab_qc_params", {}).get(fluid, {})
+    if not isinstance(qc, dict) or set(qc) - {"rheology"}:
+        raise ValueError("Use the measured Phase VII rheology record.")
+    measured = validate_lab_rheology(qc, fluid)
+    if any(value is None for row in measured.values() if row["selected"]
+           for value in row["readings"].values()):
+        raise ValueError("Enter all seven measured RPM values in each selected dataset.")
+    well = state.get("well_data", {})
+    bhct, bhst = well.get("bhct", state.get("bhct")), well.get("bhst", state.get("bhst"))
+    if not lab_temperature_valid(bhct, bhst):
+        raise ValueError("Correct BHCT/BHST before confirming the lab results.")
+    params = state.get("fluids_config", {}).get("params", {})
+    fluid_row = params.get(fluid, state.get("fluid_data", {}).get(fluid, {}))
+    if not isinstance(fluid_row, dict):
+        raise ValueError("Review the current Phase IV fluid inputs.")
+    default = materials_db.DEFAULT_MATERIAL_NAMES[fluid]
+    name = default if fluid == "Diesel" else fluid_row.get("material_name", default)
+    if fluid == "Pre Flush":
+        require_preflush_material_name(name)
+    else:
+        require_spacer_material_name(fluid, name)
+    density = fluid_row.get("density")
+    require_fluid_density(fluid, density)
+    composition = None
+    if fluid == "Pre Flush":
+        recipe = state.get("preflush_config", {})
+        if not isinstance(recipe, dict):
+            raise ValueError("Review the current Pre Flush formulation in Phase VI.")
+        # Reuse the recipe authority at unit scale without any field water inventory.
+        recipe = preflush_payload({k: v for k, v in recipe.items() if k != "dead_vol"},
+                                  {"density": density, "volume": 1.0})
+        composition = [recipe[key] for key in ("type", "nacl_multiplier", "wash_multiplier")]
+    selected = {name: row for name, row in qc["rheology"].items() if row.get("selected") is True}
+    return fingerprint(["app-operational-lab-review/1", fluid, name, density,
+                        float(bhct), float(bhst), composition, selected])
+
+
+def confirm_operational_lab_review(state, fluid):
+    digest = operational_lab_review_digest(state, fluid)
+    envelope = state.setdefault(OPERATIONAL_LAB_REVIEWS, {"version": 1, "receipts": {}})
+    validate_operational_lab_reviews(envelope)[fluid] = digest
+    invalidate_document(state)
+
+
+def require_measured_lab_review(state, fluid):
+    """App Lab admission for non-formulation fluids, separate from simulation."""
+    if fluid == materials_db.MUD_LAB_FLUID:
+        mud_lab_readings(state)
+        qc = state["lab_qc_params"][fluid]
+        validate_lab_rheology(qc, fluid)
+        if (qc.get("reviewed") is True
+                and state.get("lab_source_signatures", {}).get(fluid) == mud_lab_source_signature(state)
+                and qc.get("review_signature") == lab_review_signature(qc, None)):
+            return
+    else:
+        digest = operational_lab_review_digest(state, fluid)
+        if (OPERATIONAL_LAB_REVIEWS in state
+                and validate_operational_lab_reviews(state[OPERATIONAL_LAB_REVIEWS]).get(fluid) == digest):
+            return
+    raise ValueError("Confirm measured lab results for the current fluid and well conditions.")
+
+
 def mud_lab_source(state):
     """Read actual Phase-II/IV Mud authority; no volume/rate or cement defaults."""
     name = materials_db.MUD_LAB_FLUID
@@ -833,17 +926,19 @@ def lab_source_signature(state, slurry):
 
 def refresh_lab_payloads(state):
     issues = []
+    _retire_inapplicable_operational_reviews(state)
+    measured = phase7_lab_fluids(state, include_mud=True)
     cement_only = _cement_lab_only(state.get("job_type"))
     for slurry in state.get("fluids_config", {}).get("active", []):
         if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:
             continue
         if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
-            qc = state.get("lab_qc_params", {}).get(slurry, {})
-            if isinstance(qc, dict) and any(row.get("selected") is True for row in qc.get("rheology", {}).values()):
+            if slurry in measured:
                 try:
-                    validate_lab_rheology(qc, slurry)
+                    require_measured_lab_review(state, slurry)
                 except ValueError as exc:
-                    issues.append(f"{slurry}: Phase VII {exc}.")
+                    invalidate_document(state)
+                    issues.append(f"{slurry}: Phase VII {exc}")
             continue
         if slurry == "Spacer":
             try:

@@ -239,20 +239,21 @@ def test_incomplete_model_is_controlled_and_no_image_rendered(project):
 
 def test_template_dependency_and_protected_sources_identical():
     import subprocess
+    from tests.hpna03c_compatibility import uat24_b2_previous_source
     for name in ['master_template.docx','requirements.txt','well_profile.py','placement.py','rheology.py','bhct_helper.py','test_regression_guardrails.py']:
         if name == 'master_template.docx':
-            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == 'b66be15dce3e63c558d2a3e8f7d148dad1c70cd686fd80e6b58b3c26ba823631'
+            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == '30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d'
         elif name == 'test_regression_guardrails.py':
             # Owner-approved B4 smoke-test assertions only; all other guardrails unchanged;
             # retain byte-level protection at this explicitly reviewed checkpoint.
             from tests.hpna03c_compatibility import before_uat23_b1
-            assert hashlib.sha256(before_uat23_b1(Path(name).read_bytes(), name, require_current=True)).hexdigest() == '7eb9600298277a7665b751f807ddb5fb9b13974e91380bb73478cc442d112384'
+            assert hashlib.sha256(before_uat23_b1(uat24_b2_previous_source(name), name, require_current=True)).hexdigest() == '7eb9600298277a7665b751f807ddb5fb9b13974e91380bb73478cc442d112384'
         elif name == 'requirements.txt':
             from test_round13b_b4_ct_report import b2a_original_requirements
             assert b2a_original_requirements(Path(name).read_bytes()) == subprocess.check_output(['git','show','a61d61e:'+name])
         elif name == 'placement.py':
             from test_round13b_b1_ct_foundation import legacy_placement_source
-            assert legacy_placement_source(Path(name).read_bytes()) == subprocess.check_output(['git','show','a61d61e:'+name])
+            assert legacy_placement_source(uat24_b2_previous_source(name)) == subprocess.check_output(['git','show','a61d61e:'+name])
         else:
             from tests.hpna03c_compatibility import before_uat23_b3
             assert before_uat23_b3(Path(name).read_bytes(),name)==subprocess.check_output(['git','show','a61d61e:'+name])

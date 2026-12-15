@@ -188,7 +188,7 @@ VOLUME_BASES = ("auto", "unspecified", "excess", "client_request", "direct")
 TIE_BACK_ORIGINS = ("Target depth", "Tie Back Sleeve", "Shoe")
 SQUEEZE_SCOPES = ("", "Liner", "Liner Lap", "Casing Region")
 SUMMARY_SLURRIES = ("Lead", "Lead #1", "Lead #2", "Main", "Tail")
-SUMMARY_NUMBERS = ("excess_csg_oh_pct", "excess_csg_csg_pct", "wet_stands", "liner_lap_m")
+SUMMARY_NUMBERS = ("excess_csg_oh_pct", "excess_csg_csg_pct", "wet_stands", "liner_lap_m", "overlap_m")
 SUMMARY_TOKENS = ("wet_inside_host_row", "liner_lap_host_row")
 
 
@@ -232,6 +232,12 @@ def validate_executive_summary_config(config):
     return config
 
 
+def summary_overlap_applies(job_type):
+    import materials_db
+    return (job_type in materials_db.JOB_TYPES
+            and job_type.startswith(("LNR ", "TIE BACK LNR ")))
+
+
 def summary_config_for_job(config, job_type, active_slurries):
     """Ignore another job's metadata and inactive drafts in generation/signatures."""
     if config is None:
@@ -239,8 +245,15 @@ def summary_config_for_job(config, job_type, active_slurries):
     validate_executive_summary_config(config)
     if config["job_type"] != job_type:
         return {}
-    records = {name: record for name, record in config.get("per_slurry", {}).items()
-               if name in active_slurries}
+    records = {}
+    for name, record in config.get("per_slurry", {}).items():
+        if name not in active_slurries:
+            continue
+        if "overlap_m" in record and (record["overlap_m"] is None or not summary_overlap_applies(job_type)):
+            record = {key: value for key, value in record.items() if key != "overlap_m"}
+            if not record:
+                continue
+        records[name] = record
     effective = {key: value for key, value in config.items() if key != "per_slurry"}
     if records:
         effective["per_slurry"] = records
