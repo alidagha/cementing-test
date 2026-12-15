@@ -526,3 +526,128 @@ def test_cent_b1_unsampled_zone_keeps_numeric_standalone_export(tmp_path):
     path = tmp_path / 'standalone.csv'
     engine.export_centralizer_table(engine.run_full_analysis(well), str(path))
     assert '475.0,475.01,1/3,1/1,0,0.0,2.0,False' in path.read_text()
+
+
+def _agco_custom_plan(mode, *, target=0.25):
+    from test_uat_round9f_phase9 import custom
+
+    products = [custom("shallow"), custom("deep", max_od_in=11.5, min_od_in=11.5)]
+    regions = [{"product": {"source": "custom", "custom_product_id": "shallow"},
+                "target": target}]
+    if mode == "dual":
+        regions.append({"product": {"source": "custom", "custom_product_id": "deep"},
+                        "target": 0.30})
+    return {"mode": mode, "regions": regions}, products
+
+
+@pytest.mark.parametrize("mode", ["single", "dual"])
+def test_agco_custom_only_matches_independent_native_profile(mode):
+    from agco_runtime import run_optimize
+
+    state = fluid_state(**{"Displacement Fluid": 50., "Tail": 20.})
+    plan, selected = _agco_custom_plan(mode)
+    before = pickle.dumps(state)
+    result = run_optimize(state, plan, custom_products=selected)
+    assert pickle.dumps(state) == before
+    assert result["status"] == "ACHIEVED"
+    assert result["comparator"]["status"] == "feasible_comparator"
+    by_id = {p["custom_id"]: engine.CentralizerProduct(**adapter.to_engine_custom_product(p))
+             for p in selected}
+    choices = [(0., 500., 0.25, "shallow"),
+               (500., 1000., 0.30 if mode == "dual" else 0.25,
+                "deep" if mode == "dual" else "shallow")]
+    expected_md = {}
+    for md, product in result["per_md_product"]:
+        expected = choices[md >= 500.][3]
+        assert product == expected
+        expected_md[md] = by_id[expected]
+    assert list(expected_md) == result["profile"]["centralizer_md"]
+    assert len(expected_md) <= result["comparator"]["supports"]
+    assert {md >= 500. for md in expected_md} == {False, True}
+    zones = []
+    for (lo, hi), density in zip(result["zones"], result["density_vector"], strict=True):
+        _, _, target, product = choices[lo >= 500.]
+        zones.append({"top_md": lo, "bottom_md": hi, "density": density,
+                      "target_standoff_pct": target * 100, "custom_product_id": product})
+    native = adapter.build_static_payload(state, zones, [], custom_products=selected)
+    independent = engine.compute_standoff_profile(native, list(expected_md), expected_md)
+    assert result["profile"] == independent
+    points = list(zip(independent["centralizer_md"], independent["stdf_at"], strict=True))
+    points += list(zip(independent["between_md"], independent["between_stdf"], strict=True))
+    for (lo, hi, target, _), region in zip(choices, result["region_rows"], strict=True):
+        values = [value for md, value in points if lo - 1e-6 <= md <= hi + 1e-6]
+        assert min(values) == region["min"] >= target
+        assert region["target"] == target
+        assert region["samples"] == len(values)
+
+
+def test_agco_custom_provenance_edge_and_receipt_are_verified():
+    from agco_runtime import _derive, _replay
+    from agco_r7 import r2a_contract as contract, r3_search, r6g_region_lane as lane
+
+    state = fluid_state()
+    plan, selected = _agco_custom_plan("dual")
+
+    def derive():
+        return _derive(state, plan, selected)
+
+    desc, seed = derive()
+    ctx = contract.finalize_contract(desc, seed, contract.contract_spec(desc), native_derivation=derive)
+    assert ctx.product_nr is None
+    changed = deepcopy(desc)
+    changed["product_records"][0]["row_digest"] = "0" * 64
+    with pytest.raises(contract.ContractError, match="native_descriptor_mismatch"):
+        contract.finalize_contract(changed, seed, contract.contract_spec(changed), native_derivation=derive)
+    bound = lane.validate_region_plan(
+        {"schema": lane.PLAN_SCHEMA, "mode": "dual", "regions": desc["regions"],
+         "product_records": desc["product_records"], "custom_records": selected}, ctx, seed)
+    scope_ctx = lane.PlanCertContext.from_context(ctx, bound)
+    assert bound.product_ref_at_md(500.)["custom_product_id"] == "deep"
+    assert bound.product_ref_at_md(499.999999)["custom_product_id"] == "shallow"
+    with pytest.raises(contract.ContractError, match="canonical_md_conflict"):
+        lane.resolve_support_products([500., 499.9999999], bound, scope_ctx)
+
+    zones = [[0., 500.], [500., 1000.]]
+    density = ["1/4", "1/4"]
+    with lane.PlanRunScope(r3_search, bound):
+        replay, verified, mds = _replay(scope_ctx, seed, bound, zones, density, "custom-proof")
+        assert verified["full_result_verified"]
+        assert "catalog_row_digest" not in replay["receipt"]
+        for mutation in ("wrong", "missing", "legacy"):
+            receipt = deepcopy(replay["receipt"])
+            if mutation == "wrong":
+                receipt["native_plan_row_digests"]["CUSTOM-CENT-deep"] = "0" * 64
+            elif mutation == "missing":
+                del receipt["native_plan_row_digests"]
+            else:
+                receipt["catalog_row_digest"] = "0" * 64
+            report = lane.verify_plan_receipt(
+                receipt, scope_ctx, bound, payload=seed, result=replay["raw"], zones=zones,
+                density=density, mds=mds, common=replay["common"])
+            assert not report["full_result_verified"]
+            assert report["problems"]
+    assert lane.active_scope() is None
+
+
+def test_agco_completed_miss_is_diagnostic_and_has_no_native_floor():
+    from agco_runtime import run_optimize
+
+    state = fluid_state()
+    state["well_geometry"] = {
+        "type": "Directional",
+        "survey": pd.DataFrame({"MD": [0., 250., 800., 1200.],
+                                "Deviation": [0., 20., 60., 70.],
+                                "Azimuth": [0., 15., 30., 50.]}),
+    }
+    plan, products = _agco_custom_plan("single", target=1.0)
+    products[0]["min_od_in"] = products[0]["max_od_in"] = 9.9
+    result = run_optimize(state, plan, custom_products=products)
+    assert result["status"] == "TARGET_NOT_ACHIEVED"
+    assert result["comparator"]["status"] == "no_floor_claim"
+    assert "profile" not in result and "zones" not in result
+    diagnostic = result["diagnostic"]
+    best = diagnostic["best_observed"]
+    assert diagnostic["not_approved"] and diagnostic["consumption"]["ok"]
+    assert best["search_provenance_verified"] and best["per_product_counts_reconciled"]
+    assert any(row["achieved_min"] < row["target"] for row in best["regions"])
+    assert best["diagnostic_positions"]["positions_verified"]
