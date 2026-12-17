@@ -1,4 +1,6 @@
 """Phase IX inputs and transient execution. Word readiness is advisory in 9F."""
+from bisect import bisect_right
+from collections import Counter
 from copy import deepcopy
 from uuid import uuid4
 
@@ -8,7 +10,7 @@ import streamlit as st
 import centralizer_adapter as adapter
 import materials_db
 import rheology
-from project_state import fingerprint
+from project_state import fingerprint, invalidate_document
 
 
 AUX_FLUIDS = ("Pre Flush", "Spacer", "Spacer Ahead", "Spacer Behind")
@@ -18,22 +20,71 @@ DENSITIES = tuple(f"{p}/{q}" for p, q in adapter.centralizer_engine._DENSITY_LAD
 ZONE_FIELDS = {"top_md", "bottom_md", "density", "target_standoff_pct", "product_nr", "custom_product_id"}
 
 
+def _empty_plan(mode="single"):
+    return {"mode": mode, "regions": [{"product": None, "target_standoff_pct": None}
+                                      for _ in range(1 if mode == "single" else 2)]}
+
+
 def new_config():
-    return {"version": 1, "placement_mode": "optimize", "physics_mode": "static",
-            "zones": [], "custom_products": [], "aux_rheology": {}}
+    return {"version": 2, "placement_mode": "optimize", "physics_mode": "static",
+            "zones": [], "custom_products": [], "aux_rheology": {},
+            "optimize_plan": _empty_plan(), "legacy_optimize_zones": []}
+
+
+def _validate_plan(plan):
+    if (not isinstance(plan, dict) or set(plan) != {"mode", "regions"}
+            or plan["mode"] not in ("single", "dual") or not isinstance(plan["regions"], list)
+            or len(plan["regions"]) != (1 if plan["mode"] == "single" else 2)):
+        raise ValueError("Optimize requires a Single or ordered two-region Dual draft.")
+    for row in plan["regions"]:
+        if not isinstance(row, dict) or set(row) != {"product", "target_standoff_pct"}:
+            raise ValueError("Invalid Optimize region draft.")
+        ref = row["product"]
+        if ref is not None:
+            if isinstance(ref, dict) and set(ref) == {"source", "nr"} and ref["source"] == "official":
+                adapter._nr(ref)
+            elif not (isinstance(ref, dict) and set(ref) == {"source", "custom_product_id"}
+                      and ref["source"] == "custom" and isinstance(ref["custom_product_id"], str)
+                      and ref["custom_product_id"].strip()):
+                raise ValueError("Optimize product requires an explicit Official or Custom identity.")
+        if row["target_standoff_pct"] is not None:
+            adapter._number(row["target_standoff_pct"], "Optimize Target Standoff %")
 
 
 def validate_config(config):
-    """Current input schema only; incomplete numeric/selection drafts may reopen."""
-    if not isinstance(config, dict) or set(config) != set(new_config()):
-        raise ValueError("centralizer_config requires only the current version-1 input fields.")
-    if type(config["version"]) is not int or config["version"] != 1:
-        raise ValueError("centralizer_config.version must be 1.")
+    """Validate exact v1 and v2 inputs, including incomplete saved drafts."""
+    if not isinstance(config, dict) or type(config.get("version")) is not int:
+        raise ValueError("Centralizer configuration requires an integer version.")
+    v2_fields = set(new_config())
+    version = config["version"]
+    if version not in (1, 2) or set(config) != (
+            v2_fields if version == 2 else v2_fields - {"optimize_plan", "legacy_optimize_zones"}):
+        raise ValueError("Centralizer configuration fields do not match its version.")
+    if version == 2:
+        _validate_plan(config["optimize_plan"])
+        _validate_zones(config["legacy_optimize_zones"])
     if config["placement_mode"] not in ("direct", "optimize") or config["physics_mode"] != "static":
         raise ValueError("Centralizer requires Direct Check or Optimize and physics_mode 'static'.")
-    if not isinstance(config["zones"], list):
+    _validate_zones(config["zones"])
+    if not isinstance(config["custom_products"], list):
+        raise ValueError("Custom Centralizers must be a saved product list.")
+    adapter.validate_custom_products(config["custom_products"])
+    aux = config["aux_rheology"]
+    if not isinstance(aux, dict) or set(aux) - set(AUX_FLUIDS):
+        raise ValueError("Centralizer auxiliary rheology must contain auxiliary fluid records only.")
+    for fluid, readings in aux.items():
+        if not isinstance(readings, dict) or set(readings) - {str(rpm) for rpm in rheology.RPM_ORDER}:
+            raise ValueError(f"{fluid}: auxiliary rheology may contain only the seven RPM inputs.")
+        for value in readings.values():
+            if value is not None:
+                adapter._number(value, f"{fluid} RPM reading")
+
+
+
+def _validate_zones(zones):
+    if not isinstance(zones, list):
         raise ValueError("Centralizer zones must be a list of draft records.")
-    for zone in config["zones"]:
+    for zone in zones:
         if not isinstance(zone, dict) or set(zone) - ZONE_FIELDS:
             raise ValueError("Centralizer zone contains invalid draft fields.")
         for field in ("top_md", "bottom_md", "target_standoff_pct"):
@@ -47,18 +98,31 @@ def validate_config(config):
         if zone.get("custom_product_id") is not None and (
                 not isinstance(zone["custom_product_id"], str) or not zone["custom_product_id"].strip()):
             raise ValueError("Centralizer custom_product_id must be nonblank text or null.")
-    if not isinstance(config["custom_products"], list):
-        raise ValueError("Custom Centralizers must be a saved product list.")
-    adapter.validate_custom_products(config["custom_products"])
-    aux = config["aux_rheology"]
-    if not isinstance(aux, dict) or set(aux) - set(AUX_FLUIDS):
-        raise ValueError("Centralizer auxiliary rheology must contain auxiliary fluid records only.")
-    for fluid, readings in aux.items():
-        if not isinstance(readings, dict) or set(readings) - {str(rpm) for rpm in rheology.RPM_ORDER}:
-            raise ValueError(f"{fluid}: auxiliary rheology may contain only the seven RPM inputs.")
-        for value in readings.values():
-            if value is not None:
-                adapter._number(value, f"{fluid} RPM reading")
+
+
+def _effective_config(config):
+    if config["version"] == 2:
+        return config
+    effective = {**deepcopy(config), "version": 2, "optimize_plan": _empty_plan(),
+                 "legacy_optimize_zones": []}
+    if config["placement_mode"] == "optimize":
+        effective["legacy_optimize_zones"] = effective["zones"]
+        effective["zones"] = []
+    return effective
+
+
+def _owned_config(state):
+    config = _effective_config(state["centralizer_config"])
+    state["centralizer_config"] = config
+    return config
+
+
+def _retire(state, *, document=True):
+    for key in ("_centralizer_result", "_centralizer_signature", "_centralizer_diagnostic",
+                "_centralizer_error"):
+        state.pop(key, None)
+    if document:
+        invalidate_document(state)
 
 
 def product_candidates(products, custom_products, pipe_size_in):
@@ -94,6 +158,7 @@ def save_custom_product(state, draft, *, custom_id=None):
     if custom_id is None:
         replacement.append(record)
     adapter.validate_custom_products(replacement)
+    config = _owned_config(state)
     config["custom_products"] = replacement
     return record
 
@@ -103,7 +168,7 @@ def delete_custom_product(state, custom_id):
     products = state["centralizer_config"]["custom_products"]
     if sum(p["custom_id"] == custom_id for p in products) != 1:
         raise ValueError("Custom Centralizer to delete is missing or ambiguous.")
-    state["centralizer_config"]["custom_products"] = [p for p in products if p["custom_id"] != custom_id]
+    _owned_config(state)["custom_products"] = [p for p in products if p["custom_id"] != custom_id]
 
 
 def auto_populate(state):
@@ -126,10 +191,145 @@ def auto_populate(state):
     return zones
 
 
+def _optimize_source(state, config):
+    import agco_runtime
+
+    draft = config["optimize_plan"]
+    regions = []
+    for row in draft["regions"]:
+        target = row["target_standoff_pct"]
+        if row["product"] is None or target is None or not 0 < target <= 100:
+            raise ValueError("Select each product and enter its target greater than zero and at most 100%.")
+        regions.append({"product": row["product"], "target": target / 100})
+    plan = {"mode": draft["mode"], "regions": regions}
+    request = agco_runtime._request(state, plan, config["custom_products"])
+    return plan, fingerprint([request["binding"], request["runtime"]])
+
+
+def _project_achieved(reply, descriptor, payload):
+    """Project the certified placement and reconcile its partitions, owners and samples."""
+    regions = descriptor["regions"]
+    profile = reply["profile"]
+    supports = profile["centralizer_md"]
+    pairs = reply["per_md_product"]
+    zones, densities = reply["zones"], reply["density_vector"]
+    top, shoe = descriptor["domain"]
+    if (not supports or [md for md, _ in pairs] != supports
+            or sorted(set(supports), reverse=True) != supports
+            or any(round(adapter._number(md, "Installation MD"), 6) != md or not top <= md <= shoe
+                   for md in supports)
+            or not zones or len(zones) != len(densities)
+            or zones[0][0] != top or zones[-1][1] != shoe
+            or any(a >= b for a, b in zones)
+            or any(left[1] != right[0] for left, right in zip(zones, zones[1:]))):
+        raise ValueError("Optimize placement and design zones do not reconcile.")
+
+    points = []
+    for kind, depths, values in (("at", supports, profile["stdf_at"]),
+                                ("between", profile["between_md"], profile["between_stdf"])):
+        points.extend((kind, adapter._number(md, "Sample depth"), adapter._number(v, "Standoff"))
+                      for md, v in zip(depths, values, strict=True))
+    region_rows = reply["region_rows"]
+    region_starts = [r["top_md"] for r in regions]
+    products = {p["name"]: p for p in payload["products"]}
+    product_names = [r["engine_name"] for r in descriptor["product_records"]]
+    region_counts, product_counts = Counter(), Counter()
+    grouped = [[] for _ in zones]
+    zone_starts = [a for a, _ in zones]
+    for md, identity in pairs:
+        owner = bisect_right(region_starts, md) - 1
+        ref = regions[owner]["product"]
+        expected = ref.get("nr", ref.get("custom_product_id"))
+        if type(identity) is not type(expected) or identity != expected:
+            raise ValueError("Optimize support product does not match the selected region.")
+        grouped[bisect_right(zone_starts, md) - 1].append(md)
+        region_counts[owner] += 1
+        product_counts[product_names[owner]] += 1
+    for region, row in zip(regions, region_rows, strict=True):
+        a, b, target = region["top_md"], region["bottom_md"], region["target"]
+        samples = [v for v in points if a - 1e-6 <= v[1] <= b + 1e-6]
+        if not samples:
+            raise ValueError("Optimize has a region without sampled standoff.")
+        kind, md, value = min(samples, key=lambda x: (x[2], -x[1], 0 if x[0] == "at" else 1))
+        if row != {"region": [a, b], "target": target, "samples": len(samples),
+                   "min": value, "critical_md": md, "critical_type": kind, "verdict": "PASS"} or value < target:
+            raise ValueError("Optimize regional standoff evidence does not reconcile.")
+
+    rows = []
+    for (a, b), density, minimum, mds in zip(zones, densities, profile["zones_min"], grouped, strict=True):
+        owner = bisect_right(region_starts, a) - 1
+        region, name = regions[owner], product_names[owner]
+        target = region["target"]
+        if (b > region["bottom_md"] or density not in DENSITIES
+                or (minimum["top_md"], minimum["bottom_md"], minimum["density"], minimum["target"])
+                != (a, b, density, target)):
+            raise ValueError("Optimize generated zone does not match its region and native profile.")
+        achieved = None if minimum["min_stdf"] == 2.0 else adapter._number(minimum["min_stdf"], "Zone minimum")
+        depth = None if achieved is None else adapter._number(minimum["min_depth"], "Zone critical MD")
+        if achieved is not None and not any(md == depth and v == achieved and a - 1e-6 <= md <= b + 1e-6
+                                            for _, md, v in points):
+            raise ValueError("Optimize zone minimum is missing from native samples.")
+        p, q = map(int, density.split("/"))
+        ref = region["product"]
+        rows.append({"top_md": a, "bottom_md": b, "density_computed": density,
+                     "density_design": density, "target": target, "product_name": name,
+                     "product_kind": products[name]["kind"], "product_nr": ref.get("nr"),
+                     "custom_product_id": ref.get("custom_product_id"), "centralizer_md": mds,
+                     "count": len(mds), "spacing_m": q / p * payload["casing"]["joint_length"] if mds else None,
+                     "min_stdf": achieved, "min_depth": depth, "achieved_min_stdf": achieved,
+                     "meets_target": None if achieved is None else achieved >= target})
+    return {"mode": "optimize", "status": "ACHIEVED", "zones": rows, "profile": profile,
+            "region_rows": region_rows, "region_counts": [region_counts[i] for i in range(len(regions))],
+            "product_counts": dict(product_counts)}
+
+
+def _validated_diagnostic(reply, descriptor):
+    status = reply["status"]
+    if status == "NO_ELIGIBLE_DIAGNOSTIC":
+        return {"status": status}
+    if status != "TARGET_NOT_ACHIEVED":
+        raise ValueError("Unknown Optimize result status.")
+    diagnostic = reply["diagnostic"]
+    best = diagnostic["best_observed"]
+    positions = best["diagnostic_positions"]
+    pairs = positions["per_md_product"]
+    mds = positions["positions_md"]
+    regions = descriptor["regions"]
+    rows = best["regions"]
+    starts = [r["top_md"] for r in regions]
+    names = [r["engine_name"] for r in descriptor["product_records"]]
+    top, shoe = descriptor["domain"]
+    if (diagnostic["classification"] != status or diagnostic["not_approved"] is not True
+            or diagnostic["consumption"]["ok"] is not True or positions["positions_verified"] is not True
+            or best["search_provenance_verified"] is not True or best["per_product_counts_reconciled"] is not True
+            or not mds or len(mds) != best["unique_supports"] or [p["md"] for p in pairs] != mds
+            or sorted(set(mds), reverse=True) != mds):
+        raise ValueError("Optimize diagnostic evidence does not reconcile.")
+    for md, pair in zip(mds, pairs, strict=True):
+        if (round(adapter._number(md, "Diagnostic MD"), 6) != md or not top <= md <= shoe
+                or pair["product_name"] != names[bisect_right(starts, md) - 1]):
+            raise ValueError("Optimize diagnostic product ownership does not reconcile.")
+    counts = Counter(pair["product_name"] for pair in pairs)
+    if best["per_product_counts"] != [{"product_name": k, "count": counts[k]} for k in sorted(counts)]:
+        raise ValueError("Optimize diagnostic product counts do not reconcile.")
+    for row, region in zip(rows, regions, strict=True):
+        a, b, target = region["top_md"], region["bottom_md"], region["target"]
+        low = adapter._number(row["achieved_min"], "Diagnostic minimum")
+        md = adapter._number(row["critical_md"], "Diagnostic critical MD")
+        if (row["region"] != [a, b] or row["target"] != target or not a - 1e-6 <= md <= b + 1e-6
+                or type(row["samples"]) is not int or row["samples"] <= 0
+                or row["deficit"] != max(0., target - low)):
+            raise ValueError("Optimize diagnostic regional standoff does not reconcile.")
+    if not any(row["deficit"] > 0 for row in rows):
+        raise ValueError("Optimize diagnostic has no target shortfall.")
+    return {"status": status, "regions": rows, "positions": pairs, "product_counts": dict(counts)}
+
 def source_signature(state, products=None):
     """Pure fingerprint of sources consumed by the selected solver; no solver call."""
     config = state.get("centralizer_config")
     validate_config(config)
+    if config["placement_mode"] == "optimize":
+        return _optimize_source(state, _effective_config(config))[1]
     products = adapter.load_official_catalog() if products is None else products
     geometry = adapter.to_engine_geometry(state)
     snapshot = adapter.build_fluid_snapshot(state)
@@ -156,34 +356,61 @@ def source_signature(state, products=None):
 
 
 def result_is_current(state, products=None):
-    if state.get("_centralizer_result") is None or not state.get("_centralizer_signature"):
+    result = state.get("_centralizer_result")
+    if result is None or not state.get("_centralizer_signature"):
         return False
+    config = state.get("centralizer_config")
+    optimized = isinstance(result, dict) and result.get("mode") == "optimize"
     try:
-        return state["_centralizer_signature"] == source_signature(state, products)
-    except (ValueError, TypeError, KeyError, OverflowError, OSError):
-        return False
+        current = state["_centralizer_signature"] == source_signature(state, products)
+        if current and isinstance(config, dict) and config.get("placement_mode") == "optimize":
+            current = (optimized and result["status"] == "ACHIEVED"
+                       and result["integrity"] == fingerprint({k: v for k, v in result.items() if k != "integrity"}))
+    except (ValueError, TypeError, KeyError, AttributeError, OverflowError, OSError):
+        current = False
+    if not current and optimized:
+        _retire(state)
+    return current
 
 
 def execute(state, products=None):
-    """The only execution action; failed attempts retire any old successful result."""
-    state.pop("_centralizer_result", None)
-    state.pop("_centralizer_signature", None)
-    state.pop("_centralizer_error", None)
+    """Execute one current design and retire previous output even on failure."""
+    config = state.get("centralizer_config")
+    _retire(state, document=isinstance(config, dict) and config.get("placement_mode") == "optimize")
     if not adapter.centralizer_applicable(state.get("job_type")):
         return None
     try:
-        config = state.get("centralizer_config")
         validate_config(config)
-        products = adapter.load_official_catalog() if products is None else products
-        signature = source_signature(state, products)
-        args = dict(mode=config["placement_mode"], custom_products=config["custom_products"])
-        result = adapter.solve_static(state, config["zones"], products, **args)
+        config = _owned_config(state)
+        if config["placement_mode"] == "direct":
+            products = adapter.load_official_catalog() if products is None else products
+            signature = source_signature(state, products)
+            result = adapter.solve_static(state, config["zones"], products, mode="direct",
+                                          custom_products=config["custom_products"])
+        else:
+            import agco_runtime
+
+            plan, signature = _optimize_source(state, config)
+            reply = agco_runtime.run_optimize(state, plan, custom_products=config["custom_products"])
+            if fingerprint([reply["source_identity"], reply["runtime_identity"]]) != signature:
+                raise ValueError("Optimize result belongs to a different source or runtime.")
+            if signature != source_signature(state):
+                raise ValueError("Optimize inputs changed during execution.")
+            descriptor, payload = agco_runtime._derive(state, plan, config["custom_products"])
+            if reply["status"] != "ACHIEVED":
+                diagnostic = _validated_diagnostic(reply, descriptor)
+                state["_centralizer_diagnostic"] = (signature, diagnostic)
+                return diagnostic
+            result = _project_achieved(reply, descriptor, payload)
+            result["integrity"] = fingerprint(result)
         state["_centralizer_result"] = result
         state["_centralizer_signature"] = signature
         return result
-    except (ValueError, TypeError, KeyError, OverflowError, OSError) as exc:
-        state["_centralizer_error"] = str(exc)
-        raise ValueError(str(exc)) from None
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError, OSError) as exc:
+        code = getattr(exc, "code", None)
+        message = f"{code}: {exc}" if code else str(exc)
+        state["_centralizer_error"] = message
+        raise ValueError(message) from None
 
 
 def _commit(field, key, index=None, *, epoch=None):
@@ -192,7 +419,9 @@ def _commit(field, key, index=None, *, epoch=None):
         return
     if index is not None and epoch is not None and epoch != st.session_state.get("_centralizer_zone_epoch", 0):
         return  # Add/delete/Auto-Populate retired this zone's widget generation.
-    config = st.session_state["centralizer_config"]
+    if field == "placement_mode":
+        _commit_optimize_pending(st.session_state)
+    config = _owned_config(st.session_state)
     value = st.session_state[key]
     if index is not None and index < len(config["zones"]):
         if field == "product":
@@ -204,6 +433,10 @@ def _commit(field, key, index=None, *, epoch=None):
         else:
             config["zones"][index][field] = value
     elif index is None:
+        if config[field] != value:
+            _retire(st.session_state)
+            st.session_state.pop("_centralizer_opt_owner", None)
+            st.session_state["_centralizer_zone_epoch"] = st.session_state.get("_centralizer_zone_epoch", 0) + 1
         config[field] = value
     st.session_state.pop("_centralizer_error", None)
 
@@ -219,39 +452,31 @@ def commit_pending_zone_numbers():
     """Preserve received numeric edits and clears at the mounted zone epoch."""
     state = st.session_state
     owner = state.get("_centralizer_zone_numeric_owner")
-    if owner == _zone_numeric_owner(state):
+    if (owner == _zone_numeric_owner(state)
+            and state["centralizer_config"]["placement_mode"] == "direct"):
         epoch = owner[2]
         for index, zone in enumerate(state["centralizer_config"]["zones"]):
             for field in _ZONE_NUMERIC_FIELDS:
                 key = f"_centralizer_zone_{epoch}_{index}_{field}"
                 if key in state and state[key] != zone.get(field):
                     _commit(field, key, index, epoch=epoch)
+    _commit_optimize_pending(state)
     if state.get("_app_mode_key") != "phase9":
         state.pop("_centralizer_zone_numeric_owner", None)
+        state.pop("_centralizer_opt_owner", None)
 
 
 def _zones_action(action, index=None):
     commit_pending_zone_numbers()
-    config = st.session_state["centralizer_config"]
-    try:
-        if action == "auto":
-            if config["placement_mode"] != "optimize":
-                raise ValueError("Auto-Populate Zones requires Optimize.")
-            zones = auto_populate(st.session_state)
-            if zones == config["zones"]:
-                st.session_state.pop("_centralizer_error", None)
-                return
-            config["zones"] = zones
-        elif action == "add":
-            seed = DENSITIES[0] if config["placement_mode"] == "optimize" else None
-            config["zones"].append({"top_md": None, "bottom_md": None, "density": seed,
-                                    "target_standoff_pct": None, "product_nr": None, "custom_product_id": None})
-        elif action == "delete":
-            del config["zones"][index]
-        st.session_state["_centralizer_zone_epoch"] = st.session_state.get("_centralizer_zone_epoch", 0) + 1
-        st.session_state.pop("_centralizer_error", None)
-    except ValueError as exc:
-        st.session_state["_centralizer_error"] = str(exc)
+    config = _owned_config(st.session_state)
+    if config["placement_mode"] != "direct":
+        return
+    if action == "add":
+        config["zones"].append(dict.fromkeys(ZONE_FIELDS))
+    elif action == "delete":
+        del config["zones"][index]
+    st.session_state["_centralizer_zone_epoch"] = st.session_state.get("_centralizer_zone_epoch", 0) + 1
+    st.session_state.pop("_centralizer_error", None)
 
 
 def _render_custom_manager(config):
@@ -348,9 +573,143 @@ def _render_zones(config, candidates, geometry_ready):
                     ("Max OD (in)","max_od_in"), ("Min OD (in)","min_od_in"))})
         st.button(f"Delete zone {index + 1}", key=f"{prefix}_delete", on_click=_zones_action, args=("delete", index))
     st.button("Add zone", key="_centralizer_add_zone", on_click=_zones_action, args=("add",))
-    st.button("Auto-populate zones", key="_centralizer_auto_zones", on_click=_zones_action, args=("auto",),
-              disabled=not geometry_ready or config["placement_mode"] != "optimize",
-              help="Drafts zones for Optimize from measured Hardware. Products remain unselected.")
+def _optimize_owner(state):
+    config = state.get("centralizer_config", {})
+    if config.get("placement_mode") != "optimize":
+        return None
+    mode = config.get("optimize_plan", {}).get("mode", "single")
+    return fingerprint([state.get("last_loaded_hash"), state.get("job_type"), mode,
+                        state.get("placement_config"), state.get("hardware_table"),
+                        state.get("well_geometry"), state.get("_centralizer_opt_epoch", 0)])
+
+
+def _token(ref):
+    if ref is None:
+        return None
+    return (f"official:{ref['nr']}" if ref["source"] == "official"
+            else f"custom:{ref['custom_product_id']}")
+
+
+def _commit_optimize_pending(state):
+    owner = state.get("_centralizer_opt_owner")
+    if owner is None or owner != _optimize_owner(state):
+        return
+    config = _effective_config(state["centralizer_config"])
+    draft = config["optimize_plan"]
+    changed = deepcopy(draft)
+    mode_key = f"_centralizer_opt_{owner}_mode"
+    for i, row in enumerate(changed["regions"]):
+        product_key = f"_centralizer_opt_{owner}_{i}_product"
+        target_key = f"_centralizer_opt_{owner}_{i}_target"
+        if product_key in state:
+            token = state[product_key]
+            if token is None:
+                row["product"] = None
+            else:
+                source, identity = token.split(":", 1)
+                row["product"] = ({"source": source, "nr": int(identity)} if source == "official"
+                                  else {"source": source, "custom_product_id": identity})
+        if target_key in state:
+            row["target_standoff_pct"] = state[target_key]
+    selected_mode = state.get(mode_key, draft["mode"])
+    if selected_mode != draft["mode"]:
+        # A whole-string choice must never become an implied regional choice.
+        changed = _empty_plan(selected_mode)
+        state["_centralizer_opt_epoch"] = state.get("_centralizer_opt_epoch", 0) + 1
+        state.pop("_centralizer_opt_owner", None)
+    if changed != draft:
+        _owned_config(state)["optimize_plan"] = changed
+        _retire(state)
+
+
+def _render_optimize(config, candidates):
+    state = st.session_state
+    draft = config["optimize_plan"]
+    if config["legacy_optimize_zones"]:
+        with st.expander("Legacy Optimize zones (reference only)"):
+            st.dataframe(pd.DataFrame(config["legacy_optimize_zones"]), hide_index=True)
+    try:
+        top, shoe, _, walls = adapter.geometry_for_zones(state)
+        measured = [wall for wall in walls if wall["top_md"] < shoe and wall["bottom_md"] > top]
+        first_open = next((i for i, wall in enumerate(measured) if wall["description"] == "Open Hole Size"),
+                          len(measured))
+        seam = measured[first_open]["top_md"] if first_open < len(measured) else shoe
+        dual = (top < seam < shoe and adapter.cement_chart_model.chart_job_kind(state["job_type"]) != "tieback"
+                and all(wall["description"] == "Open Hole Size" for wall in measured[first_open:]))
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+        st.warning(f"Optimize geometry needs review: {exc}")
+        return False
+
+    owner = _optimize_owner(state)
+    state["_centralizer_opt_owner"] = owner
+    prefix = f"_centralizer_opt_{owner}"
+    mode_key = f"{prefix}_mode"
+    modes = ["single", "dual"] if dual or draft["mode"] == "dual" else ["single"]
+    mode_labels = {"single": "Single", "dual": "Dual" if dual else "Saved Dual needs correction"}
+    if mode_key not in state:
+        state[mode_key] = draft["mode"]
+    st.radio("Optimize design", modes, format_func=mode_labels.get, key=mode_key, horizontal=True)
+    unavailable = draft["mode"] == "dual" and not dual
+    if unavailable:
+        st.warning("Dual requires a cased and an open-hole region. Select Single for the current geometry.")
+        return False
+    options = {}
+    for c in candidates:
+        key = f"custom:{c['custom_product_id']}" if c["custom_product_id"] is not None else f"official:{c['product_nr']}"
+        view = product_view(c)
+        options[key] = f"{view['Identification']} | {view['Kind']} [{key}]"
+    bounds = [(top, shoe, "Active string")] if draft["mode"] == "single" else [
+        (top, seam, "Cased Hole"), (seam, shoe, "Open Hole")]
+    ready = True
+    for i, (row, (a, b, name)) in enumerate(zip(draft["regions"], bounds, strict=True)):
+        st.markdown(f"**{name} · {a:g}–{b:g} m MD**")
+        chosen = _token(row["product"])
+        choices = {None: "Select an Official or Custom product", **options}
+        if chosen is not None and chosen not in options:
+            choices[chosen] = f"Unavailable product [{chosen}]"
+            st.warning(f"{name}: select a product compatible with the current pipe size.")
+        product_key, target_key = f"{prefix}_{i}_product", f"{prefix}_{i}_target"
+        if product_key not in state:
+            state[product_key] = chosen
+        if target_key not in state:
+            state[target_key] = row["target_standoff_pct"]
+        st.selectbox(f"{name} Product", list(choices), format_func=choices.get, key=product_key, index=None)
+        st.number_input(f"{name} Target Standoff (%)", value=None, key=target_key)
+        target = row["target_standoff_pct"]
+        if target is not None and not 0 < target <= 100:
+            st.warning(f"{name}: enter a target greater than zero and at most 100%.")
+        ready &= chosen in options and target is not None and 0 < target <= 100
+    return st.button("Auto-Populate & Optimize", type="primary", key="_centralizer_optimize", disabled=not ready)
+
+
+def _render_diagnostic(state):
+    stored = state.get("_centralizer_diagnostic")
+    if stored is None:
+        return False
+    signature, diagnostic = stored
+    try:
+        current = signature == source_signature(state)
+    except (ValueError, TypeError, KeyError, OverflowError, OSError):
+        current = False
+    if not current:
+        state.pop("_centralizer_diagnostic", None)
+        return False
+    if diagnostic["status"] == "NO_ELIGIBLE_DIAGNOSTIC":
+        st.warning("Optimize completed without an eligible diagnostic design.")
+    else:
+        st.error("TARGET NOT ACHIEVED / NOT APPROVED")
+        st.caption("Best observed design. Counts and placements below are diagnostic only.")
+        st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
+                                    "Min Standoff (%)": row["achieved_min"] * 100,
+                                    "Shortfall (%)": row["deficit"] * 100, "Critical MD (m)": row["critical_md"]}
+                                   for row in diagnostic["regions"] for a, b in [row["region"]]]), hide_index=True)
+        st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
+                                   for product, count in diagnostic["product_counts"].items()]), hide_index=True)
+        with st.expander("Diagnostic support positions"):
+            st.dataframe(pd.DataFrame([{"MD (m)": row["md"], "Product": row["product_name"]}
+                                       for row in diagnostic["positions"]]), hide_index=True)
+    return True
+
 
 
 def render():
@@ -368,6 +727,7 @@ def render():
     config = st.session_state.setdefault("centralizer_config", new_config())
     try:
         validate_config(config)
+        config = _effective_config(config)
         products = adapter.load_official_catalog()
     except (ValueError, OSError) as exc:
         st.error(str(exc))
@@ -376,7 +736,7 @@ def render():
     st.session_state[key] = config["placement_mode"]
     st.radio("Placement", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
              key=key, horizontal=True,
-             help="Direct evaluates the entered density. Optimize uses the certified engine density ladder.",
+             help="Direct Check evaluates entered zones and densities. Optimize designs placement from the selected products and targets.",
              on_change=_commit, args=("placement_mode", key))
     _render_custom_manager(config)
     geometry_ready = False
@@ -388,8 +748,13 @@ def render():
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
         candidates = []
         st.warning(f"Complete current geometry in Phase II/III: {exc}")
-    _render_zones(config, candidates, geometry_ready)
-    if st.button("Execute centralizer", type="primary", key="_centralizer_execute"):
+    if config["placement_mode"] == "direct":
+        _render_zones(config, candidates, geometry_ready)
+        pressed = st.button("Execute centralizer", type="primary", key="_centralizer_execute")
+    else:
+        pressed = _render_optimize(config, candidates)
+    if pressed:
+        commit_pending_zone_numbers()
         try:
             with st.spinner("Calculating centralizer placement…"):
                 execute(st.session_state, products)
@@ -420,6 +785,20 @@ def render():
             return
         count = len(profile_mds)
         st.success(f"Current Centralizer calculation complete. Total centralizers: {count}.")
+        if result["mode"] == "optimize":
+            st.caption("Standoff is evaluated at sampled depths. Installation-path clearance and field approval require separate verification.")
+            st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
+                                        "Min Standoff (%)": row["min"] * 100, "Critical MD (m)": row["critical_md"],
+                                        "Centralizers": result["region_counts"][i]}
+                                       for i, row in enumerate(result["region_rows"])
+                                       for a, b in [row["region"]]]), hide_index=True)
+            st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
+                                       for product, count in result["product_counts"].items()]), hide_index=True)
+            from centralizer_report import prepare_report, render_chart_png
+            with st.expander("Pipe Standoff"):
+                prepared = prepare_report(st.session_state)
+                if prepared["analysis"] is not None:
+                    st.image(render_chart_png(prepared))
         rows = []
         for index, zone in enumerate(zones, 1):
             measured = zone["achieved_min_stdf"]
@@ -428,7 +807,9 @@ def render():
                 status = "Not assessed"
             else:
                 status = "Pass" if assessed else "Target missed"
-            rows.append({"Zone #": index, "Computed Density": zone["density_computed"],
+            rows.append({"Zone #": index, **({"Top MD (m)": zone["top_md"], "Bottom MD (m)": zone["bottom_md"],
+                                             "Product": zone["product_name"], "Kind": zone["product_kind"]}
+                                            if result["mode"] == "optimize" else {}), "Computed Density": zone["density_computed"],
                          "Count": zone["count"], "Spacing (m)": zone["spacing_m"],
                          "Min Standoff (%)": None if measured is None else measured * 100, "Status": status})
         st.dataframe(pd.DataFrame(rows), hide_index=True,
@@ -444,5 +825,7 @@ def render():
             with st.container(key="b8_static_installation_md", border=False, gap=None):
                 st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
                          height=300 if len(installations) > 8 else "content")
+    elif _render_diagnostic(st.session_state):
+        pass
     else:
         st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")

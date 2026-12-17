@@ -24,7 +24,7 @@ from project_state import fingerprint, is_project_key
 import test_audit_regressions as audit
 from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer, standalone_dynamic
 from test_uat_round9e_dynamic_solver import readings
-from test_uat_round9f_phase9 import configured
+from test_uat_round9f_phase9 import configured, historical_optimize
 from test_uat_round9g_centralizer_word import ix_region
 from test_audit_regressions import legacy_word_fixture
 
@@ -72,7 +72,13 @@ def test_all_jobs_navigate_without_implicit_execution_or_false_completion(job):
         else:
             assert adapter.centralizer_applicable(job)
             assert status["level"] == "warning"
-            assert any(button.label == "Execute centralizer" for button in app.button)
+            launch = [button for button in app.button if button.label == "Auto-Populate & Optimize"]
+            if launch:
+                assert len(launch) == 1 and launch[0].disabled
+            else:
+                assert job.startswith("TIE BACK")
+                assert any(warning.value.startswith("Optimize geometry needs review:") for warning in app.warning)
+            assert not app.session_state.get("_centralizer_result")
 
 
 @pytest.mark.parametrize("kind", ["casing", "liner", "tieback"])
@@ -99,7 +105,8 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
          patch.object(engine, "compute_standoff_profile", wraps=engine.compute_standoff_profile) as direct, \
          patch.object(engine, "optimize_placement", wraps=engine.optimize_placement) as optimize, \
          patch.object(engine, "run_full_analysis", side_effect=AssertionError("Wrong solver API")):
-        solve = standalone_dynamic if physics == "dynamic" else phase9.execute
+        solve = (standalone_dynamic if physics == "dynamic" else
+                 historical_optimize if mode == "optimize" else phase9.execute)
         result = solve(state, catalog)
         assert call.call_count == 1 and call.call_args.kwargs["mode"] == mode
         assert (optimize.call_count == 1) if mode == "optimize" else (optimize.call_count == 0)
@@ -115,9 +122,9 @@ def test_real_24_case_matrix_reaches_current_companion_view(catalog, kind, physi
         assert actual["product_name"] == adapter.resolve_zone_product(
             source, catalog, state["centralizer_config"]["custom_products"])["name"]
         assert type(actual["meets_target"]) is bool and math.isfinite(actual["min_stdf"])
-    if physics == "dynamic":
+    if physics == "dynamic" or mode == "optimize":
         assert "_centralizer_result" not in state
-        state["centralizer_config"]["physics_mode"] = "static"
+        state["centralizer_config"].update(physics_mode="static", placement_mode="direct")
         result = phase9.execute(state, catalog)
     assert result is state["_centralizer_result"]
     assert phase9.result_is_current(state, catalog)
@@ -266,7 +273,11 @@ def test_auto_populated_zones_remain_explicit_editable_and_reportable(catalog, k
         zone.update(product_nr=product, target_standoff_pct=70.)
     generated[0]["target_standoff_pct"] = 68.
     state["centralizer_config"]["zones"] = generated
-    assert phase9.execute(state, catalog)["mode"] == "optimize"
+    historical = historical_optimize(state, catalog)
+    assert historical["mode"] == "optimize" and len(historical["zones"]) == len(generated)
+    assert bridge.prepare_report(state)["current"] is False
+    state["centralizer_config"]["placement_mode"] = "direct"
+    assert phase9.execute(state, catalog)["mode"] == "direct"
     assert state["centralizer_config"]["zones"] == generated
     assert len(bridge.prepare_report(state)["view"]["zone_rows"]) == len(generated)
 
@@ -305,7 +316,7 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
         assert not app.exception and not app.error
     state = app.session_state.to_dict()
     if zones:
-        execute_centralizer(state, zones=zones, mode=mode, custom=custom,
+        execute_centralizer(state, zones=zones, mode="direct", custom=custom,
                             target=100. if miss else 70.)
         if miss:
             state["centralizer_config"]["custom_products"][0].update(kind="spring", bows=6,

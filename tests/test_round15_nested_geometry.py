@@ -651,6 +651,12 @@ def test_r18c_tapered_history_uses_full_nominal_flow_and_active_mechanical_domai
         assert_operational_dynamic_rejected(state)
         assert standalone_dynamic(state, centralizer_adapter.load_official_catalog())['profile']
         assert not phase9.result_is_current(state)
+    elif placement_mode == 'optimize':
+        config = state['centralizer_config']
+        historical = centralizer_adapter.solve_static(
+            state, config['zones'], centralizer_adapter.load_official_catalog(), mode='optimize')
+        assert historical['profile'] and historical['mode'] == 'optimize'
+        assert not phase9.result_is_current(state)
     else:
         assert phase9.execute(state)['profile']
         assert phase9.result_is_current(state)
@@ -908,13 +914,16 @@ def test_r18b_frozen_modes_use_active_body_and_preserve_measured_upstream_flow(p
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
         result = standalone_dynamic(state, catalog)
+    elif mode == 'optimize':
+        result = centralizer_adapter.solve_static(
+            state, state['centralizer_config']['zones'], catalog, mode='optimize')
     else:
         result = phase9.execute(state, catalog)
     solve = engine.compute_standoff_profile if mode=='direct' else engine.optimize_placement
     assert result['profile'] == solve(payload)
     assert pickle.dumps({k:v for k,v in state.items() if not k.startswith('_')}) == before
-    if physics == "dynamic":
-        state["centralizer_config"]["physics_mode"] = "static"
+    if physics == "dynamic" or mode == 'optimize':
+        state["centralizer_config"].update(physics_mode="static", placement_mode="direct")
         phase9.execute(state)
     assert phase9.result_is_current(state)
     restored = audit.round_trip(state)
@@ -1996,6 +2005,7 @@ def bug01_solver_state(job):
     top, shoe, seat = (geometry['wellbore'][k] for k in ('string_top','string_shoe','prev_shoe_depth'))
     bounds = [top, seat, shoe] if top < seat < shoe else [top, shoe]
     config = phase9.new_config()
+    config["placement_mode"] = "direct"
     config['zones'] = [{'top_md': a, 'bottom_md': b, 'density': '1/4', 'target_standoff_pct': 67.,
                        'product_nr': product['nr'], 'custom_product_id': None} for a,b in zip(bounds,bounds[1:])]
     state['centralizer_config'] = config
@@ -2023,6 +2033,9 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
         result = standalone_dynamic(state, catalog)
+    elif mode == 'optimize':
+        result = centralizer_adapter.solve_static(
+            state, state['centralizer_config']['zones'], catalog, mode='optimize')
     else:
         result = phase9.execute(state, catalog)
     assert result['mode'] == mode and result['profile']['centralizer_md']
@@ -2039,8 +2052,8 @@ def test_bug01_eight_hardware_resolved_jobs_execute_all_frozen_modes(job, physic
         assert payload['wellbore']['hole_size'] == payload['wellbore']['prev_casing_id']
         zones = phase9.auto_populate(state)
         assert zones and all(z['bottom_md'] <= 700. and z['product_nr'] is None for z in zones)
-    if physics == "dynamic":
-        state["centralizer_config"]["physics_mode"] = "static"
+    if physics == "dynamic" or mode == 'optimize':
+        state["centralizer_config"].update(physics_mode="static", placement_mode="direct")
         phase9.execute(state, catalog)
     assert phase9.result_is_current(state)
     assert centralizer_report.prepare_report(state)['analysis'] is not None

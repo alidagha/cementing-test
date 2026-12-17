@@ -713,20 +713,39 @@ def before_cent_b2(source):
     return reference
 
 
+def before_agco_b2_phase9(source):
+    """Use the exact reviewed AGCO integration bytes to enter the CENT-B2 inverse."""
+    assert hashlib.sha256(source).hexdigest() == "bcfcf0197ad30cb12181df79186dcdfe2f9de9a769a7534ae595c540dae57822"
+    parent = subprocess.check_output([
+        'git', 'show', '120411a1d21314bb5dc4b2cea95b733ee8070b1a:phase_9_centralizer.py'
+    ])
+    assert hashlib.sha256(parent).hexdigest() == "52604d0385f8b7fd3048786228fd63aa964cdacd0a7be2df06f08205206c0176"
+    return parent
+
+
 def optional_current_source(filename):
     """Live-source entry: a missing/reverted feature is never historical input."""
     from tests.hpna03c_compatibility import before_err_b1
     source = before_err_b1(ux_b1_historical_source(filename), filename, require_current=True)
     if filename == 'phase_9_centralizer.py':
-        source = before_cent_b2(source)
+        source = before_cent_b2(before_agco_b2_phase9(source))
     return before_optional_simulation(source, filename, require_current=True)
 
 
 def test_cent_b2_projection_preserves_b10_pin_and_rejects_mutations():
     filename = 'phase_9_centralizer.py'
     source = Path(filename).read_bytes()
-    historical = before_cent_b2(source)
+    parent = before_agco_b2_phase9(source)
+    historical = before_cent_b2(parent)
     assert_b10_exact(historical, filename)
+    native = b'reply = agco_runtime.run_optimize(state, plan, custom_products=config["custom_products"])'
+    assert source.count(native) == 1
+    for bad in (parent, source.replace(native, b'pass', 1), source.replace(native, native + native, 1),
+                native + source.replace(native, b'', 1), source.replace(b'6) != md', b'5) != md', 1)):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            before_agco_b2_phase9(bad)
+    source = parent
     selector = b'    st.radio("Placement", ["direct", "optimize"],'
     assert source.count(selector) == 1
     for bad in (historical, source + b'\n# unapproved\n',

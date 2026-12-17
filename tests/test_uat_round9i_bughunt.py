@@ -403,3 +403,98 @@ def test_repeated_phase_x_builds_one_two_five_eight_zone_reports(
         assert len(context["all_notes"]) == len(set(context["all_notes"]))
     assert len(set(signatures)) == len(set(pictures)) == 1
     assert set(companion.plt.get_fignums()) == figures
+
+
+def test_agco_worker_cancellation_staleness_and_repeat_are_isolated(monkeypatch):
+    from test_uat_round9c_fluid_snapshot import fluid_state
+    from test_uat_round9d_static_solver import _agco_custom_plan
+    import agco_runtime as runtime
+
+    state = fluid_state()
+    plan, products = _agco_custom_plan("single")
+    children = []
+    original_lookup = adapter.centralizer_engine._Survey.beam_angles_at
+    spawn = runtime.subprocess.Popen
+
+    def observe(*args, **kwargs):
+        worker = spawn(*args, **kwargs)
+        children.append(worker)
+        return worker
+
+    monkeypatch.setattr(runtime.subprocess, "Popen", observe)
+    with pytest.raises(runtime.AGCOError) as caught:
+        runtime.run_optimize(state, plan, custom_products=products, cancelled=lambda: True)
+    assert caught.value.code == "CANCELLED" and children[-1].poll() is not None
+
+    def change_source():
+        state["mud_density"] = "84-86"
+        return False
+
+    with pytest.raises(runtime.AGCOError) as caught:
+        runtime.run_optimize(state, plan, custom_products=products, cancelled=change_source)
+    assert caught.value.code == "STALE_INPUT"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = list(pool.map(lambda _: runtime.run_optimize(
+            state, plan, custom_products=products), range(2)))
+    assert a == b and a["status"] == "ACHIEVED"
+    assert len({worker.pid for worker in children}) == len(children) == 4
+    assert all(worker.poll() is not None for worker in children)
+    assert adapter.centralizer_engine._Survey.beam_angles_at is original_lookup
+
+
+@pytest.mark.parametrize("issue,code", [
+    ("od", "INVALID_INPUT"), ("target", "INVALID_INPUT"),
+    ("all-cased-dual", "INVALID_INPUT"), ("short survey", "INVALID_INPUT"),
+    ("plug", "NOT_APPLICABLE"), ("shallow", "NOT_APPLICABLE"),
+])
+def test_agco_rejects_bad_native_inputs_before_worker(issue, code, monkeypatch):
+    from test_uat_round9c_fluid_snapshot import fluid_state
+    from test_uat_round9d_static_solver import _agco_custom_plan
+    import agco_runtime as runtime
+
+    state = fluid_state("tieback" if issue == "all-cased-dual" else "casing")
+    plan, products = _agco_custom_plan("dual" if issue == "all-cased-dual" else "single")
+    if issue == "od":
+        products[0]["pipe_size_in"] = 7.
+    elif issue == "target":
+        plan["regions"][0]["target"] = 0.
+    elif issue == "short survey":
+        state["well_geometry"]["td_m"] = 999.
+    elif issue in ("plug", "shallow"):
+        state["job_type"] = "CMT PLUG" if issue == "plug" else 'CSG 20"'
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("An inadmissible AGCO request started a worker")
+
+    monkeypatch.setattr(runtime.subprocess, "Popen", forbidden)
+    with pytest.raises(runtime.AGCOError) as caught:
+        runtime.run_optimize(state, plan, custom_products=products)
+    assert caught.value.code == code
+
+
+def test_agco_tampered_package_and_worker_failure_are_not_results(tmp_path, monkeypatch):
+    from shutil import copytree
+    from test_uat_round9c_fluid_snapshot import fluid_state
+    from test_uat_round9d_static_solver import _agco_custom_plan
+    import agco_runtime as runtime
+
+    copied = tmp_path / "package"
+    copytree(runtime._PACKAGE, copied)
+    source = copied / "r6e_exact_lookup.py"
+    source.write_bytes(source.read_bytes() + bytes([10]) + b"# invalid source identity")
+    state, (plan, products) = fluid_state(), _agco_custom_plan("single")
+    with monkeypatch.context() as patch:
+        patch.setattr(runtime, "_PACKAGE", copied)
+        with pytest.raises(runtime.AGCOError) as caught:
+            runtime.run_optimize(state, plan, custom_products=products)
+        assert caught.value.code == "RUNTIME_INTEGRITY"
+
+    spawn = runtime.subprocess.Popen
+
+    def fail_worker(command, **kwargs):
+        return spawn([command[0], "-c", "raise RuntimeError('controlled worker exit')"], **kwargs)
+
+    monkeypatch.setattr(runtime.subprocess, "Popen", fail_worker)
+    with pytest.raises(runtime.AGCOError) as caught:
+        runtime.run_optimize(state, plan, custom_products=products)
+    assert caught.value.code == "RUNTIME_FAILURE"
