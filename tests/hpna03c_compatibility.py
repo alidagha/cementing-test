@@ -1853,7 +1853,102 @@ def before_uat24_ci_recovery(source, filename):
     return parent
 
 
+UAT25_A_PARENT = "12ce113b8e29f7ce288504a4e2845ae4c6a045f6"
+UAT25_A_PARENT_PINS = {
+    "standalone_spacer.py": "14c6fc836f737912cdb57f9956c357789d4ac7e60f5ece03362228debc928662",
+    "project_state.py": "35de9e4e9ff861fa010a9f9a1ca4da6f1dd15cc89ae78438c296f3565c344240",
+    "phase_6_spacer.py": "06a96d06a10c05f6e029b19916843dfa39fef33ef84ab4e5e0493069a49cde50",
+}
+UAT25_A_SPACER_CHANGES = {
+    "standalone_spacer.py": (
+        (
+            b'A = R["water"] + 126 + 10 + 2 / 42 * R["Surfactant"] + .5 / 42 * R["Defoamer"]\n'
+            b'BV = (R["water"] + 126) / R["brine"] + 10 / R["O-Spacer"] + 2 / 42 + .5 / 42\n',
+            b'DEFOAMER_LB_PER_BBL = 0.5\n'
+            b'A = R["water"] + 126 + 10 + 2 / 42 * R["Surfactant"] + DEFOAMER_LB_PER_BBL\n'
+            b'BV = (R["water"] + 126) / R["brine"] + 10 / R["O-Spacer"] + 2 / 42 + DEFOAMER_LB_PER_BBL / R["Defoamer"]\n',
+        ),
+        (
+            b'    components = [\n',
+            b'    defoamer_mass = DEFOAMER_LB_PER_BBL * water\n'
+            b'    components = [\n',
+        ),
+        (
+            b'        {"name": "Defoamer", "mass_lb": .5 / 42 * water * R["Defoamer"], "volume_bbl": .5 / 42 * water},\n',
+            b'        {"name": "Defoamer", "mass_lb": defoamer_mass, "volume_bbl": defoamer_mass / R["Defoamer"]},\n',
+        ),
+        (
+            b'        ("Defoamer", "Anti Foam", .5 * water, "gal", .5, "freshwater"),\n',
+            b'        ("Defoamer", "Anti Foam", defoamer_mass, "lb", DEFOAMER_LB_PER_BBL, "freshwater"),\n',
+        ),
+    ),
+    "project_state.py": ((
+        b'                   "defoamer": {"dose": defoamer["dose"], "basis": defoamer["basis"]}}\n',
+        b'                   "defoamer": {"dose": defoamer["dose"], "basis": defoamer["basis"], "unit": defoamer["unit"]}}\n',
+    ),),
+    "phase_6_spacer.py": (
+        (b'    st.markdown("Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.")\n', b""),
+        (
+            b'    st.info(recipe["note"])\n'
+            b'    st.markdown(f"Mixed volume: {recipe[\'mixed_volume_bbl\']:.1f} bbl; "\n'
+            b'               f"programmed pumped volume: {recipe[\'pumped_volume_bbl\']:.1f} bbl. "\n'
+            b'               f"Closure residuals \xe2\x80\x94 mass: {recipe[\'closure\'][\'mass_lb\']:.3g} lb; "\n'
+            b'               f"volume: {recipe[\'closure\'][\'volume_bbl\']:.3g} bbl; "\n'
+            b'               f"density: {recipe[\'closure\'][\'density_pcf\']:.3g} pcf.")\n',
+            b'    st.info(f"**Generated Note:** {recipe[\'note\']}")\n',
+        ),
+    ),
+}
+
+
+def before_uat25_a(source, filename):
+    if filename not in UAT25_A_SPACER_CHANGES:
+        return source
+    from subprocess import check_output
+
+    parent = check_output(["git", "show", f"{UAT25_A_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == UAT25_A_PARENT_PINS[filename], filename
+    expected = parent
+    for old, new in UAT25_A_SPACER_CHANGES[filename]:
+        assert expected.count(old) == 1, filename
+        expected = expected.replace(old, new, 1)
+    assert source == expected, filename
+    return parent
+
+
+UAT25_B_PARENT = "f5b0b3f92ef9111052f30a08524de8577e684661"
+# The approved B delta is a complete-byte gate before the strict A inverse.
+UAT25_B_SOURCE_PINS = {
+    "standalone_spacer.py": (
+        "5d542da9bfca7ef3d1191cbbe2507bec1a406c32c574172494d68dd04eedfb75",
+        "237e1a62a6e9c64396f5449c1e8a3d59652246907b09c15035ceaa2b019d6cc4",
+    ),
+    "phase_6_spacer.py": (
+        "fa92fd7e855d03fcaa1b578bd635241921e5edf9a029affec41c93323b9da3dc",
+        "f5ef4a5124d0dc062cfabd4a74a4637cd70f62a6dbaf749c6ea650eba334d2b2",
+    ),
+    "project_state.py": (
+        "e1c6a782a76d0b72fb939e4de45821505d3efc04f748d0bc992595badf4de509",
+        "e7e1595b3235d067cb17ce2254889015861ad56fc0f5dc1ce4fd163530280edd",
+    ),
+}
+
+
+def before_uat25_b(source, filename):
+    if filename not in UAT25_B_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, candidate_pin = UAT25_B_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT25_B_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat24_b2_previous_source(filename):
     from pathlib import Path
 
-    return before_uat24_b2(before_uat24_ci_recovery(Path(filename).read_bytes(), filename), filename)
+    source = before_uat25_b(Path(filename).read_bytes(), filename)
+    source = before_uat25_a(source, filename)
+    return before_uat24_b2(before_uat24_ci_recovery(source, filename), filename)

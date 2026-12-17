@@ -391,9 +391,11 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
     recipe = formulation_from_state(app.session_state)
     values = [m.value for m in app.markdown]
     assert f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); {recipe['water_total_bbl']:.2f} bbl (incl. dead volume)." in values
-    assert 'Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.' in values
+    assert 'Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.' not in values
     closure = f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; volume: {recipe['closure']['volume_bbl']:.3g} bbl; density: {recipe['closure']['density_pcf']:.3g} pcf."
-    assert closure in values and recipe['note'] in [i.value for i in app.info]
+    assert closure not in values
+    assert [info.value for info in app.info if recipe["note"] in info.value] == [
+        f"**Generated Note:** {recipe['note']}"]
     CASE.phase(app,'phase7'); sample = lab_sample(formulation_from_state(app.session_state))
     assert 'Calculated sample; all masses in g, including liquids. Only Lot No. is editable.' in [m.value for m in app.markdown]
     assert f"Total mass: {sample['mass_g']:.1f} g / 600 mL" in [m.value for m in app.markdown]

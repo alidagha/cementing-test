@@ -21,7 +21,7 @@ import pumping_simulation as pumping
 from well_schematic_adapter import prepare_schematic
 import test_audit_regressions as audit
 from centralizer_fixtures import ensure_current_centralizer
-from test_round13a_a2_spacer_lab import measured
+from test_round13a_a2_spacer_lab import install_gal_review, legacy_gal_spacer, measured
 from test_audit_regressions import legacy_word_fixture
 
 pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
@@ -91,7 +91,7 @@ def test_lab_word_units_are_presentation_only_and_freshwater_is_exact(source, mo
     rows = lab.rows[2:-1]
     assert [cell.text for cell in rows[0].cells[:5]] == ["Water", "Fresh Water", "Lab Sample", "1.0", "1.0"]
     units = {"Salt": "FW lb/bbl", "O-Spacer": "FW lb/bbl", "Surfactant": "FW gal/bbl",
-             "Defoamer": "FW gal/bbl", "Limestone": "FW lb/bbl", "Barite": "FW lb/bbl",
+             "Defoamer": "FW lb/bbl", "Limestone": "FW lb/bbl", "Barite": "FW lb/bbl",
              "Ferro Bar": "FW lb/bbl"}
     expected = cement_lab_display(sample)
     for row, ingredient in zip(rows[1:], sample["rows"][1:]):
@@ -138,10 +138,10 @@ def test_barite_lab_word_reference_uses_unrounded_total(source):
     signature = ps.fingerprint(state)
     doc = word(ctx)
     lab = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Lab Results")
-    assert [r.cells[3].text for r in lab.rows[2:-1]] == ["1.0", "126.00", "10.00", "2.00", "0.50", "413.461"]
-    assert [r.cells[5].text for r in lab.rows[2:-1]] == ["402.4", "144.9", "11.5", "18.0", "4.80", "475.5"]
+    assert [r.cells[3].text for r in lab.rows[2:-1]] == ["1.0", "126.00", "10.00", "2.00", "0.50", "408.640"]
+    assert [r.cells[5].text for r in lab.rows[2:-1]] == ["406.2", "146.3", "11.6", "18.2", "0.58", "474.4"]
     assert lab.rows[-1].cells[5].text == "1057.2" == f"{sample['mass_g']:.1f}"
-    assert f"{sum(float(r.cells[5].text) for r in lab.rows[2:-1]):.1f}" == "1057.1"
+    assert f"{sum(float(r.cells[5].text) for r in lab.rows[2:-1]):.1f}" == "1057.3"
     assert ps.fingerprint(state) == signature
     assert sp.formulation_from_state(state) == recipe
     assert sp.lab_sample(recipe) == sample
@@ -182,6 +182,7 @@ def test_canonical_field_table_and_reviewed_lab(source, mode, density, dead):
     assert "Spacer Formulation Data" not in body
     assert "{{" not in body and "{%" not in body
     assert recipe["note"] in body
+    assert "Generated Note:" not in body and "Generated Note:" not in ctx["standalone_spacer"]["note_body"]
     assert table._tbl.getnext().tag.endswith("}p")
     assert recipe["note"] in "".join(table._tbl.getnext().itertext())
     lab = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Lab Results")
@@ -245,17 +246,17 @@ def test_barite_benchmark_and_note_order(source):
     state = deepcopy(source)
     ctx = context(state)
     recipe = sp.formulation_from_state(state)
-    assert recipe["water_base_bbl"] == pytest.approx(13.4378344880)
-    assert recipe["water_total_bbl"] == pytest.approx(18.4378344880)
+    assert recipe["water_base_bbl"] == pytest.approx(13.5631691816)
+    assert recipe["water_total_bbl"] == pytest.approx(18.5631691816)
     stage = next(row for row in ctx["fluids_train"] if row["name"] == "Spacer")
     assert stage["volume"] == 20. and stage["duration_min"] == 5.
     assert len(ctx["fluids_train"]) == 3  # Ingredients never become pumping stages.
     doc = word(ctx, state)
     table = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Additives Data")
-    assert table.rows[6].cells[3].text == "6.7 gal"
+    assert table.rows[6].cells[3].text == "6.8 lb"
     paragraphs = [p.text for p in doc.paragraphs if re.match(r"NOTE \d+:", p.text.strip())]
     assert [int(re.search(r"NOTE (\d+)", p).group(1)) for p in paragraphs] == list(range(1, len(paragraphs) + 1))
-    assert any("18.4 bbl Fresh Water at Batch Mixer Tanks." in p for p in paragraphs)
+    assert any("18.6 bbl Fresh Water at Batch Mixer Tanks." in p for p in paragraphs)
 
 
 @pytest.mark.parametrize("standalone", [False, True])
@@ -332,14 +333,33 @@ def test_current_source_changes_document_signature_after_required_review(source,
     assert report.document_signature(context(state), report.TEMPLATE_PATH) != old
 
 
-def test_real_build_and_source_edit_retire_download(source):
+def test_real_build_and_source_edit_retire_download(source, legacy_gal_spacer, tmp_path):
     from test_uat_round10b_pumping_word import run_build
-    app, calls = run_build(source)
+
+    stale = deepcopy(source)
+    install_gal_review(stale, legacy_gal_spacer)
+    stale["_compiled_doc_bytes"] = b"stale Word"
+    with pytest.raises(ValueError, match="Spacer|Phase VII"):
+        context(stale, prepared=True)
+    assert "_compiled_doc_bytes" not in stale
+
+    case = audit.AuditRegressions()
+    reviewed = case.app(stale)
+    case.phase(reviewed, "phase7")
+    next(b for b in reviewed.button if (b.key or "").startswith("_confirm_lab_btn_spacer_")).click().run()
+    case.healthy(reviewed)
+    assert reviewed.session_state["lab_qc_params"]["Spacer"]["reviewed"]
+    app, calls = run_build(reviewed.session_state.to_dict())
     assert len(calls) == 1
     assert "_compiled_doc_bytes" in app.session_state
     doc = Document(BytesIO(app.session_state["_compiled_doc_bytes"]))
     assert sum(t.cell(0, 0).text == "Spacer Additives Data" for t in doc.tables) == 1
     assert sum(t.cell(0, 0).text == "Spacer Rheology" for t in doc.tables) == 1
+    lab = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Lab Results")
+    defoamer = next(row for row in lab.rows if row.cells[1].text == "Defoamer")
+    assert [c.text for c in defoamer.cells[2:]] == ["retain lot", "0.50", "FW lb/bbl", "0.58"]
+    assert not any("Generated Note:" in p.text for p in doc.paragraphs)
+    (tmp_path / "reconfirmed-spacer.docx").write_bytes(app.session_state["_compiled_doc_bytes"])
     audit.AuditRegressions().phase(app, "phase6")
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(6.).run()
     assert "_compiled_doc_bytes" not in app.session_state
@@ -453,7 +473,7 @@ def test_job_valid_cement_unit_tank_and_preflush_coexistence(job):
     doc = word(ctx)
     assert sum(t.cell(0, 0).text == "Pre Flush Data" for t in doc.tables) == 1
     assert sum(t.cell(0, 0).text == "Spacer Additives Data" for t in doc.tables) == 1
-    assert "18.4 bbl Fresh Water at Cement Unit Tanks." in " ".join(p.text for p in doc.paragraphs)
+    assert "18.6 bbl Fresh Water at Cement Unit Tanks." in " ".join(p.text for p in doc.paragraphs)
     assert [r["material_name"] for r in ctx["fluids_train"][:2]] == ["Actual Wash", "Weighted Spacer"]
 
 
@@ -516,9 +536,9 @@ def test_spacer_field_ui_uses_cement_liquid_and_dosage_precision(source):
     case.phase(app, "phase6")
     table = next(t.value for t in app.table if "Name" in t.value.columns)
     row = table.loc[table["Name"] == "Defoamer"].iloc[0]
-    assert row[sp.FIELD_COLUMNS[3]] == "6.72 gal"
-    assert row[sp.FIELD_COLUMNS[4]] == "0.500 gal/bbl"
-    assert row[sp.FIELD_COLUMNS[5]] == "9.22 gal"
+    assert row[sp.FIELD_COLUMNS[3]] == "6.8 lb"
+    assert row[sp.FIELD_COLUMNS[4]] == "0.500 lb/bbl"
+    assert row[sp.FIELD_COLUMNS[5]] == "9.3 lb"
 
 
 def test_spacer_lab_ui_formats_without_changing_reviewed_sources(source):
@@ -530,8 +550,8 @@ def test_spacer_lab_ui_formats_without_changing_reviewed_sources(source):
     case.phase(app, "phase7")
     editor = next(item for item in app.dataframe if "_editor_lab_tbl_spacer_" in item.proto.id)
     grid = editor.value.set_index("Material")
-    assert grid.loc["Defoamer", "Mass"] == "4.80"
-    assert grid.loc["Fresh Water", "Mass"] == "402.4"
+    assert grid.loc["Defoamer", "Mass"] == "0.58"
+    assert grid.loc["Fresh Water", "Mass"] == "406.2"
     assert grid.loc["Salt", "Concentration"] == "126.00"
     assert any("Total mass: 1057.2 g / 600 mL" in item.value for item in app.markdown)
     pd.testing.assert_frame_equal(app.session_state["lab_grid_dfs"]["Spacer"], canonical)
@@ -649,3 +669,44 @@ def test_spacer_lab_and_rheology_remain_separate_word_tables(source):
     assert etree.QName(separator).localname == "p"
     assert not "".join(separator.itertext())
     assert separator.getnext() == rheology._tbl
+
+
+def test_uat25_b_custom_postprocessed_word_uses_original_decimal_rules(source, tmp_path):
+    from test_round13a_a1_standalone_spacer import oracle
+    from test_uat_round10b_pumping_word import run_build
+
+    state = deepcopy(source)
+    state[sp.CONFIG_KEY].update(o_spacer_dose=12.345, surfactant_dose=1.234, defoamer_dose=.678)
+    state["_compiled_doc_bytes"] = b"previous Word"
+    with pytest.raises(ValueError, match="Spacer|Phase VII"):
+        context(state, prepared=True)
+    assert "_compiled_doc_bytes" not in state
+    case = audit.AuditRegressions()
+    measured_app = case.app(state)
+    case.phase(measured_app, "phase7")
+    next(b for b in measured_app.button if (b.key or "").startswith("_confirm_lab_btn_spacer_")).click().run()
+    case.healthy(measured_app)
+    app, calls = run_build(measured_app.session_state.to_dict())
+    assert len(calls) == 1
+    data = app.session_state["_compiled_doc_bytes"]
+    (tmp_path / "custom-spacer.docx").write_bytes(data)
+    doc = Document(BytesIO(data))
+    field = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Additives Data")
+    lab = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Lab Results")
+    field_rows = {r.cells[1].text: [c.text for c in r.cells] for r in field.rows[3:]}
+    lab_rows = {r.cells[1].text: [c.text for c in r.cells] for r in lab.rows[2:-1]}
+    water, _ = oracle(20, 110, "Barite", (12.345, 1.234, .678))
+    for name, dose, amount_unit, field_dose, lab_unit, gram_per_unit in (
+        ("O-Spacer", 12.345, "lb", "12.3", "FW lb/bbl", 453.59237),
+        ("Surfactant", 1.234, "gal", "1.2 gal/bbl", "FW gal/bbl", 940 * 158.987294928 / 42),
+        ("Defoamer", .678, "lb", "0.7", "FW lb/bbl", 453.59237),
+    ):
+        assert field_rows[name][3:] == [f"{dose * water:.1f} {amount_unit}", field_dose,
+                                       f"{dose * (water + 5):.1f} {amount_unit}"]
+        mass = dose * water * gram_per_unit * 600 / (20 * 158987.294928)
+        assert lab_rows[name][3:] == [f"{dose:.3f}", lab_unit, f"{mass:.1f}" if mass >= 10 else f"{mass:.2f}"]
+    assert any(f"{water + 5:.1f} bbl Fresh Water at Batch Mixer Tanks." in p.text for p in doc.paragraphs)
+    assert not any("Generated Note:" in p.text for p in doc.paragraphs)
+    assert any(p._p.xpath('.//wp:docPr[@descr="Pumping Simulation Charts"]') for p in doc.paragraphs)
+    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == (
+        "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d")
