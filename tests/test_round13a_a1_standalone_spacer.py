@@ -35,7 +35,7 @@ def state(mode="Barite", dead=5., job='CMT PLUG'):
                         "limestone_available_lb": 1500., "barite_available_lb": 5000.}}
 
 
-def oracle(volume, density, agent):
+def oracle(volume, density, agent, doses=(10, 2, .5)):
     """Independent high-precision solution of the handoff's two balances."""
     with localcontext() as ctx:
         ctx.prec = 45
@@ -44,8 +44,9 @@ def oracle(volume, density, agent):
         rw, br = rbbl("998.20675"), rbbl("1201.13")
         ro, rs, rd = rbbl(1620), rbbl(940), rbbl(1000)
         ra = rbbl({"Limestone": 2700, "Barite": 4200, "Ferro Bar": 4800}[agent])
-        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5")
-        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / rd
+        o, s, d = (D(str(value)) for value in doses)
+        a = rw + 126 + o + s / 42 * rs + d
+        b = (rw + 126) / br + o / ro + s / 42 + d / rd
         v, t = D(str(volume)), D(str(density)) * 42 / D("7.48051948051948")
         water = v * (1 - t / ra) / (b - a / ra)
         return float(water), float(v * t - a * water)
@@ -84,7 +85,7 @@ def test_solo_endpoints_and_decimal_oracle(agent, density):
     assert_closure(r)
 
 
-def mix_oracle(volume, density, dead, stock_l):
+def mix_oracle(volume, density, dead, stock_l, doses=(10, 2, .5)):
     """45-digit simultaneous balances plus the gross-stock quadratic root."""
     with localcontext() as context:
         context.prec = 45
@@ -92,8 +93,9 @@ def mix_oracle(volume, density, dead, stock_l):
         v, rho, dead, stock = map(lambda x: D(str(x)), (volume, density, dead, stock_l))
         rb = lambda r: D(str(r)) * D(".158987294928") * D("2.2046226218487758")
         rw, br, ro, rs, rd, rl, rh = map(rb, ("998.20675", "1201.13", 1620, 940, 1000, 2700, 4200))
-        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5")
-        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / rd
+        o, s, d = (D(str(value)) for value in doses)
+        a = rw + 126 + o + s / 42 * rs + d
+        b = (rw + 126) / br + o / ro + s / 42 + d / rd
         t = rho * 42 / D("7.48051948051948")
         t100 = D(100) * 42 / D("7.48051948051948")
         cap_water = v * (rl - t100) / (rl * b - a)
@@ -375,7 +377,10 @@ def test_job_tank_authority_and_input_only_roundtrip(job):
 
 @pytest.mark.parametrize("config", [[], {"mode": "Hematite"}, {"dead_vol": -1},
     {"dead_vol": True}, {"dead_vol": "5"}, {"dead_vol": float("inf")},
-    {"tank_name": "Invented Tank"}, {"barite_available_lb": -2}, {"recipe": {}}])
+    {"tank_name": "Invented Tank"}, {"barite_available_lb": -2}, {"recipe": {}},
+    {"o_spacer_dose": True}, {"surfactant_dose": "1.25"}, {"defoamer_dose": .1234},
+    {"o_spacer_dose": -1}, {"surfactant_dose": float("inf")}, {"defoamer_dose": float("nan")},
+    {"salt_dose": 126}, {"defoamer_unit": "gal"}, {"weighting_dose": 4}])
 def test_malformed_new_state_rejected_before_atomic_publication(config):
     current = {"well_name": "Keep me", "_app_mode_key": "phase6"}
     before = deepcopy(current)
@@ -607,3 +612,90 @@ def test_typo01br_shortage_cannot_render_stale_inventory_and_valid_restore_recov
     CASE.phase(restored, "phase6")
     assert not restored.exception and len(restored.table) == 2
     assert restored.table[1].value.iloc[1].tolist() == ["Barite", "5000.0", "4909.1", "90.9"]
+
+
+@pytest.mark.parametrize("mode,density", [
+    ("Limestone", 95), ("Barite", 110), ("Ferro Bar", 110), ("Limestone + Barite", 110)])
+@pytest.mark.parametrize("doses", [(12.345, 1.234, .678), (0., 0., 0.)])
+def test_uat25_b_custom_doses_close_against_decimal_reference(mode, density, doses):
+    dead, stock_l, stock_b = 1.5, 1500., 10000.
+    recipe = sp.calculate_spacer(20, density, mode, dead, stock_l, stock_b,
+                                o_spacer_dose=doses[0], surfactant_dose=doses[1], defoamer_dose=doses[2])
+    if mode == "Limestone + Barite":
+        water, limestone, barite, cap = mix_oracle(20, density, dead, stock_l, doses)
+        assert recipe["solids_lb"] == pytest.approx({"Limestone": limestone, "Barite": barite}, rel=2e-12)
+        assert 0 < limestone <= cap
+        assert recipe["inventory"]["Limestone"]["used_lb"] == pytest.approx(
+            limestone * (water + dead) / water, rel=2e-13)
+        assert recipe["inventory"]["Barite"]["used_lb"] == pytest.approx(
+            barite * (water + dead) / water, rel=2e-13)
+        if doses[0]:
+            assert (water, limestone, barite) == pytest.approx(
+                (13.142039665354, 1346.332884528104, 4453.368976415024), abs=1e-10)
+            assert recipe["inventory"]["Barite"]["used_lb"] == pytest.approx(4961.665529668711, abs=1e-10)
+    else:
+        water, solids = oracle(20, density, mode, doses)
+        assert recipe["solids_lb"][mode] == pytest.approx(solids, rel=2e-13)
+    assert recipe["water_base_bbl"] == pytest.approx(water, rel=2e-13)
+    assert recipe["pumped_volume_bbl"] == 20
+    assert_closure(recipe)
+    rows = {r["name"]: r for r in recipe["materials"]}
+    cup = sp.lab_sample(recipe)
+    grid = {r["Material"]: r for r in cup["rows"]}
+    assert cup["volume_ml"] == pytest.approx(600, abs=1e-9)
+    assert cup["density_pcf"] == pytest.approx(density, abs=1e-9)
+    for name, dose, unit, grams_per_unit in zip(
+        ("O-Spacer", "Surfactant", "Defoamer"), doses, ("lb", "gal", "lb"),
+        (453.59237, 940 * 158.987294928 / 42, 453.59237)
+    ):
+        assert rows[name]["dose"] == dose and rows[name]["unit"] == unit
+        assert rows[name]["base"] == pytest.approx(dose * water, rel=2e-13)
+        assert rows[name]["gross"] == pytest.approx(dose * (water + dead), rel=2e-13)
+        assert grid[name]["Concentration"] == dose and grid[name]["Unit"] == f"{unit}/bbl freshwater"
+        assert grid[name]["Mass"] == pytest.approx(
+            dose * water * grams_per_unit * 600 / (20 * 158987.294928), rel=2e-13)
+    assert rows["Salt"]["dose"] == 126
+
+
+def test_uat25_b_individual_ferro_reference_and_infeasible_bounds():
+    recipe = sp.calculate_spacer(40, 90, "Ferro Bar", 0, o_spacer_dose=12.)
+    expected = oracle(40, 90, "Ferro Bar", (12., 2., .5))
+    assert (recipe["water_base_bbl"], recipe["solids_lb"]["Ferro Bar"]) == pytest.approx(expected, rel=1e-13)
+    rows = {r["name"]: r["base"] for r in recipe["materials"]}
+    assert [rows[n] for n in ("O-Spacer", "Surfactant", "Defoamer", "Ferro Bar")] == pytest.approx(
+        [372.770455018566, 62.128409169761, 15.532102292440, 4554.034714398269], abs=2e-10)
+    doses = dict(o_spacer_dose=12.345, surfactant_dose=1.234, defoamer_dose=.678)
+    with pytest.raises(ValueError, match="weighting mass"):
+        sp.calculate_spacer(20, 75, "Limestone", 0, **doses)
+    with pytest.raises(ValueError, match="100 pcf Mix cap"):
+        sp.calculate_spacer(20, 110, "Limestone + Barite", 0, 1500, 10000,
+                            o_spacer_dose=1000000, surfactant_dose=0, defoamer_dose=0)
+    with pytest.raises(ValueError, match="Barite inventory shortage"):
+        sp.calculate_spacer(20, 110, "Limestone + Barite", 1.5, 1500, 4900, **doses)
+    with pytest.raises(ValueError, match="nonfinite mass/volume balance"):
+        sp.calculate_spacer(20, 110, "Barite", 0, surfactant_dose=1e308)
+
+
+@pytest.mark.parametrize("field,label", [
+    ("o_spacer_dose", "O-Spacer (lb/US bbl Fresh Water)"),
+    ("surfactant_dose", "Surfactant (US gal/US bbl Fresh Water)"),
+    ("defoamer_dose", "Defoamer (lb/US bbl Fresh Water)"),
+])
+def test_uat25_b_blank_draft_roundtrip_blocks_phase_x(field, label):
+    app = CASE.app(state(job='CSG 9 5/8"'))
+    CASE.phase(app, "phase6")
+    widget(app, "number_input", label).set_value(0.).run()
+    assert app.session_state[sp.CONFIG_KEY][field] == 0.
+    assert app.table
+    widget(app, "number_input", label).set_value(None).run()
+    CASE.healthy(app)
+    assert app.session_state[sp.CONFIG_KEY][field] is None
+    assert not app.table
+    restored = audit.round_trip(app.session_state.to_dict())
+    assert restored[sp.CONFIG_KEY][field] is None
+    with pytest.raises(ValueError, match=field):
+        sp.formulation_from_state(restored)
+    assert et.compute_phase_status(restored)["phase6"]["level"] != "ok"
+    restored["_compiled_doc_bytes"] = b"previous Word"
+    assert any(field in error for error in ps.prepare_calculations(restored))
+    assert "_compiled_doc_bytes" not in restored

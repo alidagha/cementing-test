@@ -669,3 +669,44 @@ def test_spacer_lab_and_rheology_remain_separate_word_tables(source):
     assert etree.QName(separator).localname == "p"
     assert not "".join(separator.itertext())
     assert separator.getnext() == rheology._tbl
+
+
+def test_uat25_b_custom_postprocessed_word_uses_original_decimal_rules(source, tmp_path):
+    from test_round13a_a1_standalone_spacer import oracle
+    from test_uat_round10b_pumping_word import run_build
+
+    state = deepcopy(source)
+    state[sp.CONFIG_KEY].update(o_spacer_dose=12.345, surfactant_dose=1.234, defoamer_dose=.678)
+    state["_compiled_doc_bytes"] = b"previous Word"
+    with pytest.raises(ValueError, match="Spacer|Phase VII"):
+        context(state, prepared=True)
+    assert "_compiled_doc_bytes" not in state
+    case = audit.AuditRegressions()
+    measured_app = case.app(state)
+    case.phase(measured_app, "phase7")
+    next(b for b in measured_app.button if (b.key or "").startswith("_confirm_lab_btn_spacer_")).click().run()
+    case.healthy(measured_app)
+    app, calls = run_build(measured_app.session_state.to_dict())
+    assert len(calls) == 1
+    data = app.session_state["_compiled_doc_bytes"]
+    (tmp_path / "custom-spacer.docx").write_bytes(data)
+    doc = Document(BytesIO(data))
+    field = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Additives Data")
+    lab = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Lab Results")
+    field_rows = {r.cells[1].text: [c.text for c in r.cells] for r in field.rows[3:]}
+    lab_rows = {r.cells[1].text: [c.text for c in r.cells] for r in lab.rows[2:-1]}
+    water, _ = oracle(20, 110, "Barite", (12.345, 1.234, .678))
+    for name, dose, amount_unit, field_dose, lab_unit, gram_per_unit in (
+        ("O-Spacer", 12.345, "lb", "12.3", "FW lb/bbl", 453.59237),
+        ("Surfactant", 1.234, "gal", "1.2 gal/bbl", "FW gal/bbl", 940 * 158.987294928 / 42),
+        ("Defoamer", .678, "lb", "0.7", "FW lb/bbl", 453.59237),
+    ):
+        assert field_rows[name][3:] == [f"{dose * water:.1f} {amount_unit}", field_dose,
+                                       f"{dose * (water + 5):.1f} {amount_unit}"]
+        mass = dose * water * gram_per_unit * 600 / (20 * 158987.294928)
+        assert lab_rows[name][3:] == [f"{dose:.3f}", lab_unit, f"{mass:.1f}" if mass >= 10 else f"{mass:.2f}"]
+    assert any(f"{water + 5:.1f} bbl Fresh Water at Batch Mixer Tanks." in p.text for p in doc.paragraphs)
+    assert not any("Generated Note:" in p.text for p in doc.paragraphs)
+    assert any(p._p.xpath('.//wp:docPr[@descr="Pumping Simulation Charts"]') for p in doc.paragraphs)
+    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == (
+        "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d")

@@ -284,3 +284,21 @@ def test_not_applicable_flows_need_no_spacer_rheology(job):
     state["lab_qc_params"].pop("Spacer")
     assert ca.solve_dynamic(state, [], [], mode="direct") is None
     assert not pumping.prepare_pumping_simulation(state)["applicable"]
+
+
+def test_uat25_b_custom_review_reaches_existing_hydraulic_consumers():
+    state = project()
+    initial_stage = pumping.prepare_pumping_simulation(state)["inputs"]["fluid_data"]["Spacer"]
+    initial_rheology = centralizer(state)["diagnostics"]["rheology"]["Spacer"]
+    state["standalone_spacer_config"].update(o_spacer_dose=12.345, surfactant_dose=1.234, defoamer_dose=.678)
+    for consumer in (centralizer, pumping.prepare_pumping_simulation):
+        with pytest.raises(ValueError, match="Spacer"):
+            consumer(state)
+    case = audit.AuditRegressions()
+    app = case.app(state)
+    case.phase(app, "phase7")
+    next(b for b in app.button if (b.key or "").startswith("_confirm_lab_btn_spacer_")).click().run()
+    case.healthy(app)
+    assert app.session_state["lab_qc_params"]["Spacer"]["reviewed"]
+    assert pumping.prepare_pumping_simulation(app.session_state)["inputs"]["fluid_data"]["Spacer"] == initial_stage
+    assert centralizer(app.session_state)["diagnostics"]["rheology"]["Spacer"] == initial_rheology

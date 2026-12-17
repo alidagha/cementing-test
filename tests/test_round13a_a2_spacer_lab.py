@@ -524,3 +524,64 @@ def test_superseded_defoamer_review_cannot_authorize_new_composition(mode, densi
     assert reloaded.session_state["lab_qc_params"]["Spacer"] == restored.session_state["lab_qc_params"]["Spacer"]
     assert ps.spacer_lab_payload(reloaded.session_state, rebuild=False)["grid"].equals(
         restored.session_state["lab_grid_dfs"]["Spacer"])
+
+
+def test_uat25_b_default_review_and_dosage_identity():
+    source = hydraulic_lab_state("Barite")
+    signature = ps.lab_source_signature(source, "Spacer")
+    # Accepted A browser receipt, Barite 110 pcf with BHCT/BHST 150/200 F.
+    assert signature == "c9383b24a55143f6333773e1402b4da083480fc0db9d157d98b7a63cac1331be"
+    baseline = measured(source)
+    raw = save_project(SimpleNamespace(session_state=baseline))
+    restored = restore_project(raw).session_state.to_dict()
+    assert not (sp.DEFAULT_DOSES.keys() & restored[sp.CONFIG_KEY].keys())
+    assert ps.spacer_lab_payload(restored, rebuild=False)["grid"].equals(baseline["lab_grid_dfs"]["Spacer"])
+    for field, default in sp.DEFAULT_DOSES.items():
+        trial = deepcopy(restored)
+        trial[sp.CONFIG_KEY][field] = default
+        assert ps.lab_source_signature(trial, "Spacer") == signature
+        trial[sp.CONFIG_KEY][field] = 0.
+        assert ps.lab_source_signature(trial, "Spacer") != signature
+        with pytest.raises(ValueError, match="Review|Confirm"):
+            ps.spacer_lab_payload(trial, rebuild=False)
+        grid = ps.spacer_lab_grid(trial)
+        name = {"o_spacer_dose": "O-Spacer", "surfactant_dose": "Surfactant",
+                "defoamer_dose": "Defoamer"}[field]
+        row = grid.loc[grid["Material"] == name].iloc[0]
+        assert row["Mass"] == row["Concentration"] == "0"
+
+
+def test_uat25_b_reset_keeps_other_inputs_and_cannot_reinstate_review():
+    source = hydraulic_lab_state("Barite")
+    ps.refresh_spacer_lab(source)
+    source["lab_grid_dfs"]["Spacer"].loc[4, "Lot No"] = "D047-lot"
+    source["lab_qc_params"]["Spacer"]["rheology"] = audit.valid_export_rheology_fixture()
+    app = CASE.app(source)
+    CASE.phase(app, "phase7")
+    widget(app, "button", "Confirm measured lab results").click().run()
+    before = deepcopy(app.session_state["lab_qc_params"]["Spacer"])
+    assert before["reviewed"]
+    config = deepcopy(app.session_state[sp.CONFIG_KEY])
+    CASE.phase(app, "phase6")
+    widget(app, "button", "Reset to Defaults").click().run()
+    assert app.session_state["lab_qc_params"]["Spacer"] == before
+    assert app.session_state[sp.CONFIG_KEY] == config
+    app.session_state["_compiled_doc_bytes"] = b"reviewed Word"
+    dose = widget(app, "number_input", "Defoamer (lb/US bbl Fresh Water)")
+    dose.set_value(.678)
+    CASE.phase(app, "phase1")
+    assert app.session_state[sp.CONFIG_KEY]["defoamer_dose"] == .678
+    assert not app.session_state["lab_qc_params"]["Spacer"]["reviewed"]
+    assert "Spacer" not in app.session_state["lab_source_signatures"]
+    assert "lab_payload_Spacer" not in app.session_state and "_compiled_doc_bytes" not in app.session_state
+    CASE.phase(app, "phase6")
+    widget(app, "button", "Reset to Defaults").click().run()
+    assert app.session_state[sp.CONFIG_KEY] == config
+    CASE.phase(app, "phase7")
+    assert not app.session_state["lab_qc_params"]["Spacer"]["reviewed"]
+    assert app.session_state["lab_qc_params"]["Spacer"]["rheology"] == before["rheology"]
+    assert app.session_state["lab_grid_dfs"]["Spacer"].loc[4, "Lot No"] == "D047-lot"
+    with pytest.raises(ValueError, match="Confirm"):
+        ps.spacer_lab_payload(app.session_state, rebuild=False)
+    widget(app, "button", "Confirm measured lab results").click().run()
+    assert ps.spacer_lab_payload(app.session_state, rebuild=False)["rheology"]

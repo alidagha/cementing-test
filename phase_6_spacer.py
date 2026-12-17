@@ -1,4 +1,5 @@
 # phase_6_spacer.py
+from uuid import uuid4
 import streamlit as st
 import pandas as pd
 import materials_db
@@ -6,7 +7,8 @@ from input_guard import repair_invalid_inputs
 from engineering_tools import round_half_up, clean_number, safe_float, require_fluid_density
 from editor_state import persistent_data_editor
 from phase_4_fluids import render_preflush_material_name
-from standalone_spacer import CONFIG_KEY, MODES, formulation_from_state, field_rows, FIELD_COLUMNS
+from standalone_spacer import (CONFIG_KEY, DEFAULT_DOSES, MODES, FIELD_COLUMNS, field_rows,
+                              formulation_from_state, validate_dose)
 from project_state import invalidate_document
 
 REQUIRED_SPACER_COLS = ["Chemical", "User Input (% or gal)", "Weighting Agent Type"]
@@ -33,11 +35,90 @@ def _commit_preflush_param(field: str, widget_key: str) -> None:
 
 
 def _commit_standalone_spacer(field, widget_key):
-    if "Spacer" in st.session_state.get("fluids_config", {}).get("active", []):
-        config = st.session_state.setdefault(CONFIG_KEY, {})
-        if config.get(field) != st.session_state[widget_key]:
-            invalidate_document(st.session_state)
-        config[field] = st.session_state[widget_key]
+    state = st.session_state
+    load_sig = str(state.get("last_loaded_hash", "default_project"))
+    if ("Spacer" not in state.get("fluids_config", {}).get("active", [])
+            or widget_key != f"_standalone_spacer_{field}_{load_sig}" or widget_key not in state):
+        return
+    config = state.setdefault(CONFIG_KEY, {})
+    if config.get(field) != state[widget_key]:
+        invalidate_document(state)
+    config[field] = state[widget_key]
+
+
+def _commit_spacer_doses(owner, field=None):
+    state = st.session_state
+    load_sig, generation = owner
+    if ("Spacer" not in state.get("fluids_config", {}).get("active", [])
+            or load_sig != str(state.get("last_loaded_hash", "default_project"))
+            or owner != state.get("_standalone_spacer_dose_owner")):
+        return
+    config = state.setdefault(CONFIG_KEY, {})
+    fields = DEFAULT_DOSES if field is None else (field,)
+    changed = remount = False
+    for name in fields:
+        key = f"_standalone_spacer_{name}_{load_sig}_{generation}"
+        default = DEFAULT_DOSES[name]
+        if field is None:
+            value = default
+            remount |= state.get(key, default) != default
+        elif key in state:
+            value = state[key]
+            if value is not None:
+                try:
+                    validate_dose(name, value)
+                except ValueError:
+                    # Keep an invalid widget value only in this view. The saved draft stays unfinished.
+                    value = None
+        else:
+            return
+        changed |= value != config.get(name, default)
+        if value == default:
+            config.pop(name, None)
+        else:
+            config[name] = value
+    if field is None and (changed or remount):
+        # A late value from a reset/replaced form cannot restore the old dose.
+        state.pop("_standalone_spacer_dose_owner", None)
+    if changed:
+        qc = state.get("lab_qc_params", {}).get("Spacer")
+        if isinstance(qc, dict):
+            qc["reviewed"] = False
+        state.pop("lab_payload_Spacer", None)
+        state.get("lab_source_signatures", {}).pop("Spacer", None)
+        invalidate_document(state)
+
+
+def _render_spacer_doses(config, load_sig):
+    state = st.session_state
+    owner = state.get("_standalone_spacer_dose_owner")
+    if owner is None or owner[0] != load_sig:
+        owner = state["_standalone_spacer_dose_owner"] = (load_sig, uuid4().hex)
+    generation = owner[1]
+    valid = True
+    with st.expander("Additive Dosage"):
+        for (field, label), column in zip((
+            ("o_spacer_dose", "O-Spacer (lb/US bbl Fresh Water)"),
+            ("surfactant_dose", "Surfactant (US gal/US bbl Fresh Water)"),
+            ("defoamer_dose", "Defoamer (lb/US bbl Fresh Water)"),
+        ), st.columns(3)):
+            key = f"_standalone_spacer_{field}_{load_sig}_{generation}"
+            value = config.get(field, DEFAULT_DOSES[field])
+            draft = state.get(key)
+            if draft is not None:
+                try:
+                    validate_dose(field, draft)
+                except ValueError:
+                    value = draft
+                    valid = False
+                    column.warning("Enter a finite nonnegative dosage with at most three decimal places.")
+            # Seed display state on each render without giving the native clear action a numeric fallback.
+            state[key] = value
+            column.number_input(label, value=None, step=.001, format="%.3f", key=key,
+                                on_change=_commit_spacer_doses, args=(owner, field))
+        st.button("Reset to Defaults", key=f"_standalone_spacer_reset_doses_{load_sig}_{generation}",
+                  on_click=_commit_spacer_doses, args=(owner,))
+    return valid
 
 
 def _standalone_field_display(recipe):
@@ -85,6 +166,8 @@ def _render_standalone_spacer(load_sig):
             st.session_state[key] = config.get(field)
         config[field] = st.number_input(label, min_value=0., value=None, step=1., key=key,
                                         on_change=_commit_standalone_spacer, args=(field, key))
+    if not _render_spacer_doses(config, load_sig):
+        return
     try:
         recipe = formulation_from_state(st.session_state)
     except ValueError as exc:

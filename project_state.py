@@ -830,15 +830,20 @@ def spacer_lab_grid(state):
 
 
 def _spacer_lab_source(state):
-    from standalone_spacer import formulation_from_state
+    from standalone_spacer import DEFAULT_DOSES, formulation_from_state
     recipe = formulation_from_state(state)
     well = state.get("well_data", {})
     # Solo composition is fixed by mode/density. Mix additionally depends on
     # the solved solids per target bbl, including inventory/Dead Volume effects.
     # Never use rounded table cells as the review's source authority.
-    defoamer = next(row for row in recipe["materials"] if row["name"] == "Defoamer")
+    materials = {row["name"]: row for row in recipe["materials"]}
+    defoamer = materials["Defoamer"]
     composition = {"mode": recipe["mode"], "density_pcf": recipe["density_pcf"],
                    "defoamer": {"dose": defoamer["dose"], "basis": defoamer["basis"], "unit": defoamer["unit"]}}
+    for name, field in (("O-Spacer", "o_spacer_dose"), ("Surfactant", "surfactant_dose")):
+        row = materials[name]
+        if row["dose"] != DEFAULT_DOSES[field]:
+            composition[field] = {key: row[key] for key in ("dose", "basis", "unit")}
     if recipe["mode"] == "Limestone + Barite":
         composition["solids_lb_per_bbl"] = {name: mass / recipe["volume_bbl"]
                                           for name, mass in recipe["solids_lb"].items()}

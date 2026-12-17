@@ -1811,10 +1811,10 @@ def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
 def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
     from tests.hpna03c_compatibility import (UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2,
                                            before_uat24_ci_recovery, UAT24_CI_SOURCE_PINS, UAT24_CI_PARENT,
-                                           before_uat25_a)
+                                           before_uat25_a, before_uat25_b)
 
     for filename in UAT24_B2_PINS:
-        live = before_uat25_a(Path(filename).read_bytes(), filename)
+        live = before_uat25_a(before_uat25_b(Path(filename).read_bytes(), filename), filename)
         current = before_uat24_ci_recovery(live, filename)
         if filename in UAT24_CI_SOURCE_PINS:
             assert current == subprocess.check_output(["git", "show", f"{UAT24_CI_PARENT}:{filename}"])
@@ -1842,9 +1842,9 @@ def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
     ("phase_6_spacer.py", b"    st.info(f\"**Generated Note:** {recipe['note']}\")\n"),
 ])
 def test_uat25_a_projection_rejects_nonapproved_bytes(filename, marker):
-    from tests.hpna03c_compatibility import UAT25_A_PARENT, before_uat25_a
+    from tests.hpna03c_compatibility import UAT25_A_PARENT, before_uat25_a, before_uat25_b
 
-    source = Path(filename).read_bytes()
+    source = before_uat25_b(Path(filename).read_bytes(), filename)
     parent = subprocess.check_output(["git", "show", f"{UAT25_A_PARENT}:{filename}"])
     assert before_uat25_a(source, filename) == parent
     assert source.count(marker) == 1
@@ -1855,3 +1855,25 @@ def test_uat25_a_projection_rejects_nonapproved_bytes(filename, marker):
         assert bad != source
         with pytest.raises(AssertionError):
             before_uat25_a(bad, filename)
+
+
+@pytest.mark.parametrize("filename,marker", [
+    ("standalone_spacer.py", b'o_spacer_dose=DEFAULT_DOSES["o_spacer_dose"]'),
+    ("phase_6_spacer.py", b'with st.expander("Additive Dosage"):'),
+    ("project_state.py", b'composition[field] = {key: row[key] for key in ("dose", "basis", "unit")}'),
+])
+def test_uat25_b_projection_rejects_nonapproved_bytes(filename, marker):
+    from tests.hpna03c_compatibility import UAT25_B_PARENT, before_uat25_a, before_uat25_b
+
+    source = Path(filename).read_bytes()
+    parent = subprocess.check_output(["git", "show", f"{UAT25_B_PARENT}:{filename}"])
+    assert before_uat25_b(source, filename) == parent
+    assert before_uat25_a(parent, filename) != parent
+    assert source.count(marker) == 1
+    for bad in (parent, source + b"\n# unauthorized\n",
+                source.replace(marker, b"", 1), source.replace(marker, marker * 2, 1),
+                marker + source.replace(marker, b"", 1),
+                source.replace(marker, bytes([marker[0] ^ 1]) + marker[1:], 1)):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            before_uat25_b(bad, filename)
