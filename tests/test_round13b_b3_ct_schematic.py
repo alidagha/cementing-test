@@ -1810,10 +1810,11 @@ def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
 
 def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
     from tests.hpna03c_compatibility import (UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2,
-                                           before_uat24_ci_recovery, UAT24_CI_SOURCE_PINS, UAT24_CI_PARENT)
+                                           before_uat24_ci_recovery, UAT24_CI_SOURCE_PINS, UAT24_CI_PARENT,
+                                           before_uat25_a)
 
     for filename in UAT24_B2_PINS:
-        live = Path(filename).read_bytes()
+        live = before_uat25_a(Path(filename).read_bytes(), filename)
         current = before_uat24_ci_recovery(live, filename)
         if filename in UAT24_CI_SOURCE_PINS:
             assert current == subprocess.check_output(["git", "show", f"{UAT24_CI_PARENT}:{filename}"])
@@ -1833,3 +1834,24 @@ def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
             assert bad != current
             with pytest.raises(AssertionError):
                 before_uat24_b2(bad, filename)
+
+
+@pytest.mark.parametrize("filename,marker", [
+    ("standalone_spacer.py", b"DEFOAMER_LB_PER_BBL = 0.5\n"),
+    ("project_state.py", b', "unit": defoamer["unit"]'),
+    ("phase_6_spacer.py", b"    st.info(f\"**Generated Note:** {recipe['note']}\")\n"),
+])
+def test_uat25_a_projection_rejects_nonapproved_bytes(filename, marker):
+    from tests.hpna03c_compatibility import UAT25_A_PARENT, before_uat25_a
+
+    source = Path(filename).read_bytes()
+    parent = subprocess.check_output(["git", "show", f"{UAT25_A_PARENT}:{filename}"])
+    assert before_uat25_a(source, filename) == parent
+    assert source.count(marker) == 1
+    for bad in (parent, source + b"\n# unauthorized\n",
+                source.replace(marker, b"", 1), source.replace(marker, marker * 2, 1),
+                marker + source.replace(marker, b"", 1),
+                source.replace(marker, bytes([marker[0] ^ 1]) + marker[1:], 1)):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            before_uat25_a(bad, filename)

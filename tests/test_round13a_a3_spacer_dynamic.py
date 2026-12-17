@@ -18,6 +18,8 @@ from test_uat_round10c_integration import save_project, restore_project
 import rheology
 from centralizer_fixtures import assert_operational_dynamic_rejected
 
+from test_round13a_a2_spacer_lab import install_gal_review, legacy_gal_spacer
+
 
 def confirm(state):
     ps.refresh_spacer_lab(state)
@@ -124,6 +126,28 @@ def test_both_consumers_use_identical_bingham_values_units_and_current_stage_ide
             assert stage["pv_pa_s"] == expected["pv_cp"] * ca.CP_TO_PA_S
             assert stage["ty_pa"] == expected["ty_lbf_100ft2"] * ca.LBF_100FT2_TO_PA
     assert pickle.dumps(state) == before
+
+
+def test_uat25_a_hydraulic_inputs_after_gal_review_is_reconfirmed(legacy_gal_spacer):
+    state = project()
+    frozen = pumping.prepare_pumping_simulation(state)["inputs"]["fluid_data"]["Spacer"]
+    dynamic = centralizer(state)["diagnostics"]["rheology"]["Spacer"]
+    signature = p9.source_signature(state)
+    install_gal_review(state, legacy_gal_spacer)
+    with pytest.raises(ValueError, match="Spacer"):
+        pumping.prepare_pumping_simulation(state)
+    with pytest.raises(ValueError, match="Spacer"):
+        centralizer(state)
+    assert p9.source_signature(state) == signature
+
+    case = audit.AuditRegressions()
+    app = case.app(state)
+    case.phase(app, "phase7")
+    next(b for b in app.button if (b.key or "").startswith("_confirm_lab_btn_spacer_")).click().run()
+    case.healthy(app)
+    assert app.session_state["lab_qc_params"]["Spacer"]["reviewed"]
+    assert pumping.prepare_pumping_simulation(app.session_state)["inputs"]["fluid_data"]["Spacer"] == frozen
+    assert centralizer(app.session_state)["diagnostics"]["rheology"]["Spacer"] == dynamic
 
 
 @pytest.mark.parametrize("fault", ["missing", "qc_shape", "unselected", "incomplete", "zero", "boolean", "extra_rpm",

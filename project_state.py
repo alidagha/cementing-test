@@ -838,7 +838,7 @@ def _spacer_lab_source(state):
     # Never use rounded table cells as the review's source authority.
     defoamer = next(row for row in recipe["materials"] if row["name"] == "Defoamer")
     composition = {"mode": recipe["mode"], "density_pcf": recipe["density_pcf"],
-                   "defoamer": {"dose": defoamer["dose"], "basis": defoamer["basis"]}}
+                   "defoamer": {"dose": defoamer["dose"], "basis": defoamer["basis"], "unit": defoamer["unit"]}}
     if recipe["mode"] == "Limestone + Barite":
         composition["solids_lb_per_bbl"] = {name: mass / recipe["volume_bbl"]
                                           for name, mass in recipe["solids_lb"].items()}

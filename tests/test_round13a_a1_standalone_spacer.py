@@ -44,8 +44,8 @@ def oracle(volume, density, agent):
         rw, br = rbbl("998.20675"), rbbl("1201.13")
         ro, rs, rd = rbbl(1620), rbbl(940), rbbl(1000)
         ra = rbbl({"Limestone": 2700, "Barite": 4200, "Ferro Bar": 4800}[agent])
-        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5") / 42 * rd
-        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / 42
+        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5")
+        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / rd
         v, t = D(str(volume)), D(str(density)) * 42 / D("7.48051948051948")
         water = v * (1 - t / ra) / (b - a / ra)
         return float(water), float(v * t - a * water)
@@ -58,10 +58,10 @@ def assert_closure(recipe):
     kg_lb, bbl_m3 = 2.2046226218487758, .158987294928
     per_bbl = lambda rho: rho * bbl_m3 * kg_lb
     mass = water * per_bbl(998.20675) + q["Salt"] + q["O-Spacer"]
-    mass += q["Surfactant"] / 42 * per_bbl(940) + q["Defoamer"] / 42 * per_bbl(1000)
+    mass += q["Surfactant"] / 42 * per_bbl(940) + q["Defoamer"]
     mass += sum(recipe["solids_lb"].values())
     volume = (water * per_bbl(998.20675) + q["Salt"]) / per_bbl(1201.13)
-    volume += q["O-Spacer"] / per_bbl(1620) + q["Surfactant"] / 42 + q["Defoamer"] / 42
+    volume += q["O-Spacer"] / per_bbl(1620) + q["Surfactant"] / 42 + q["Defoamer"] / per_bbl(1000)
     volume += sum(m / per_bbl({"Limestone": 2700, "Barite": 4200, "Ferro Bar": 4800}[n])
                   for n, m in recipe["solids_lb"].items())
     assert volume == pytest.approx(recipe["volume_bbl"], rel=1e-12)
@@ -92,8 +92,8 @@ def mix_oracle(volume, density, dead, stock_l):
         v, rho, dead, stock = map(lambda x: D(str(x)), (volume, density, dead, stock_l))
         rb = lambda r: D(str(r)) * D(".158987294928") * D("2.2046226218487758")
         rw, br, ro, rs, rd, rl, rh = map(rb, ("998.20675", "1201.13", 1620, 940, 1000, 2700, 4200))
-        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5") / 42 * rd
-        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / 42
+        a = rw + 126 + 10 + D(2) / 42 * rs + D(".5")
+        b = (rw + 126) / br + 10 / ro + D(2) / 42 + D(".5") / rd
         t = rho * 42 / D("7.48051948051948")
         t100 = D(100) * 42 / D("7.48051948051948")
         cap_water = v * (rl - t100) / (rl * b - a)
@@ -140,8 +140,8 @@ def test_dead_volume_full_composition_and_display_bases():
     before = ps.fingerprint(source)
     r = sp.formulation_from_state(source)
     assert ps.fingerprint(source) == before
-    assert r["water_base_bbl"] == pytest.approx(13.4378344880, abs=1e-10)
-    assert r["water_total_bbl"] == pytest.approx(18.4378344880, abs=1e-10)
+    assert r["water_base_bbl"] == pytest.approx(13.5631691816, abs=1e-10)
+    assert r["water_total_bbl"] == pytest.approx(18.5631691816, abs=1e-10)
     assert r["mixed_volume_bbl"] == pytest.approx(20 * (1 + 5 / oracle(20, 110, "Barite")[0]), rel=1e-13)
     assert r["pumped_volume_bbl"] == source["fluids_config"]["params"]["Spacer"]["volume"] == 20.
     rows = sp.field_rows(r)
@@ -150,7 +150,7 @@ def test_dead_volume_full_composition_and_display_bases():
     assert [row[sp.FIELD_COLUMNS[5]] for row in rows] == [f"{et.round_half_up(row['base'] * (1 + 5 / oracle(20, 110, 'Barite')[0]), 1):.1f} {row['unit']}" for row in r["materials"]]
     assert r["materials"][3]["basis"] == "freshwater"
     assert r["materials"][3]["gross"] == pytest.approx(.5 * r["water_total_bbl"], rel=1e-14)
-    assert r["note"] == f"Mix above Additives in 18.4 bbl Fresh Water at {db.get_tank_name('CMT PLUG')}."
+    assert r["note"] == f"Mix above Additives in 18.6 bbl Fresh Water at {db.get_tank_name('CMT PLUG')}."
     assert_closure(r)
 
 
@@ -326,7 +326,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     CASE.phase(app, "phase6")
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] == "ok"
     assert len(app.get("data_editor")) == 0
-    assert any("18.4 bbl" in note.value for note in app.info)
+    assert any("18.6 bbl" in note.value for note in app.info)
     app.session_state["_compiled_doc_bytes"] = b"old"
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(6.)
     CASE.phase(app, "phase1")  # last edit commits in callback before phase disposal
@@ -466,18 +466,35 @@ def test_incomplete_phase10_has_no_legacy_download_or_review_loss():
     assert app.session_state["report_text_state"]["procedure_text"] == before["procedure_text"]
 
 
+def test_uat25_a_ferro_bar_screenshot_discriminator():
+    recipe = sp.calculate_spacer(40, 90, "Ferro Bar", 0)
+    materials = {row["name"]: row for row in recipe["materials"]}
+    antifoam = materials["Defoamer"]
+    component = next(row for row in recipe["components"] if row["name"] == "Defoamer")
+    assert antifoam["unit"] == "lb"
+    assert antifoam["dose"] == .5 and antifoam["basis"] == "freshwater"
+    assert recipe["water_base_bbl"] == pytest.approx(31.144873794420, abs=1e-12)
+    assert [materials[n]["base"] for n in ("Salt", "O-Spacer", "Surfactant", "Ferro Bar")] == pytest.approx(
+        [3924.254098096918, 311.448737944200, 62.289747588840, 4575.661710950335], abs=2e-10)
+    assert antifoam["base"] == antifoam["gross"] == component["mass_lb"]
+    assert antifoam["base"] == pytest.approx(15.572436897210, abs=1e-12)
+    assert component["volume_bbl"] * 42 == pytest.approx(1.865989478010, abs=1e-12)
+    assert recipe["pumped_volume_bbl"] == recipe["mixed_volume_bbl"] == 40
+    assert_closure(recipe)
+
+
 @pytest.mark.parametrize("mode,density,dead,water,gross", [
-    ("Limestone", 95, 5, 12.9669852355, 8.9834926177),
-    ("Barite", 110, 5, 13.4378344880, 9.2189172440),
-    ("Ferro Bar", 140, 5, 11.7501266437, 8.3750633218),
-    ("Limestone + Barite", 110, 1, 12.8299828150, 6.9149914075)])
+    ("Limestone", 95, 5, 13.0953447155, 9.0476723578),
+    ("Barite", 110, 5, 13.5631691816, 9.2815845908),
+    ("Ferro Bar", 140, 5, 11.8585985630, 8.4292992815),
+    ("Limestone + Barite", 110, 1, 12.9492392531, 6.9746196266)])
 def test_corrected_freshwater_defoamer_independent_references(mode, density, dead, water, gross):
     recipe = sp.calculate_spacer(20, density, mode, dead, 1500, 5000)
     assert recipe["water_base_bbl"] == pytest.approx(water, abs=6e-11)
     defoamer = next(row for row in recipe["materials"] if row["name"] == "Defoamer")
     assert defoamer["base"] == .5 * recipe["water_base_bbl"]
     assert defoamer["gross"] == pytest.approx(gross, abs=6e-11)
-    assert defoamer["basis"] == "freshwater"
+    assert defoamer["basis"] == "freshwater" and defoamer["unit"] == "lb"
     assert_closure(recipe)
 
 
@@ -518,7 +535,7 @@ def test_parametric_freshwater_recipe_and_finished_sample(mode, density, volume,
     assert sample["volume_ml"] == pytest.approx(600, abs=1e-9)
     assert sample["density_pcf"] == pytest.approx(density, abs=1e-9)
     grams = {row["Material"]: row["Mass"] for row in sample["rows"]}
-    assert grams["Defoamer"] == pytest.approx(.5 * water / volume / 42 * 600, rel=2e-13)
+    assert grams["Defoamer"] == pytest.approx(.5 * water * 453.59237 * 600 / (volume * 158987.294928), rel=2e-13)
     # Independently reconstruct the final cup using grams and physical SGs.
     ml = (grams["Fresh Water"] + grams["Salt"]) / 1.20113
     ml += grams["O-Spacer"] / 1.62 + grams["Surfactant"] / .94 + grams["Defoamer"]
@@ -546,9 +563,22 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
     assert not app.exception
     assert sp.formulation_from_state(app.session_state) == recipe
     assert source == original
+    markdown = [item.value for item in app.markdown]
+    assert f"Volume: {recipe['volume_bbl']:.1f} bbl | Weight: {density:g} pcf" in markdown
+    assert (f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
+            f"{recipe['water_total_bbl']:.2f} bbl (incl. dead volume).") in markdown
+    assert recipe["water_total_bbl"] > recipe["water_base_bbl"]
+    assert not any("Doses per bbl fresh water" in text or "Mixed volume:" in text
+                   or "Closure residuals" in text for text in markdown)
+    assert [info.value for info in app.info if recipe["note"] in info.value] == [
+        f"**Generated Note:** {recipe['note']}"]
+    assert not recipe["note"].startswith("**Generated Note:**")
+    assert_closure(recipe)
     assert list(app.table[0].value.columns) == sp.FIELD_COLUMNS
     assert len(app.table) == (2 if recipe["inventory"] else 1)
     if recipe["inventory"]:
+        assert "Weighting solids: " + "; ".join(
+            f"{name}: {percentage:.2f}%" for name, percentage in recipe["weighting_pct"].items()) in markdown
         keys = ["available_lb", "used_lb", "remaining_lb"]
         headers = ["Material", "Available (lb)", "Used (lb)", "Remaining (lb)"]
         assert all(list(row) == keys for row in recipe["inventory"].values())
@@ -558,7 +588,7 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
         assert frame.values.tolist() == [[name, *[f"{et.round_half_up(row[key], 1):.1f}" for key in keys]]
                                          for name, row in recipe["inventory"].items()]
         assert frame.values.tolist() == [["Limestone", "1500.0", "1500.0", "0.0"],
-                                          ["Barite", "5000.0", "4928.3", "71.7"]]
+                                          ["Barite", "5000.0", "4909.1", "90.9"]]
     restored = audit.round_trip(app.session_state.to_dict())
     assert sp.formulation_from_state(restored) == recipe
     assert restored[sp.CONFIG_KEY] == app.session_state[sp.CONFIG_KEY]
@@ -576,4 +606,4 @@ def test_typo01br_shortage_cannot_render_stale_inventory_and_valid_restore_recov
     restored = CASE.app(state("Limestone + Barite", 1.25))
     CASE.phase(restored, "phase6")
     assert not restored.exception and len(restored.table) == 2
-    assert restored.table[1].value.iloc[1].tolist() == ["Barite", "5000.0", "4928.3", "71.7"]
+    assert restored.table[1].value.iloc[1].tolist() == ["Barite", "5000.0", "4909.1", "90.9"]

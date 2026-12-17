@@ -18,8 +18,9 @@ R = {name: density * BBL_M3 * KG_LB for name, density in (
     ("water", 998.20675), ("brine", 1201.13), ("O-Spacer", 1620.),
     ("Surfactant", 940.), ("Defoamer", 1000.),
     ("Limestone", 2700.), ("Barite", 4200.), ("Ferro Bar", 4800.))}
-A = R["water"] + 126 + 10 + 2 / 42 * R["Surfactant"] + .5 / 42 * R["Defoamer"]
-BV = (R["water"] + 126) / R["brine"] + 10 / R["O-Spacer"] + 2 / 42 + .5 / 42
+DEFOAMER_LB_PER_BBL = 0.5
+A = R["water"] + 126 + 10 + 2 / 42 * R["Surfactant"] + DEFOAMER_LB_PER_BBL
+BV = (R["water"] + 126) / R["brine"] + 10 / R["O-Spacer"] + 2 / 42 + DEFOAMER_LB_PER_BBL / R["Defoamer"]
 
 
 def _number(value, label, *, positive=False):
@@ -119,12 +120,13 @@ def calculate_spacer(volume_bbl, density_pcf, mode, dead_vol_bbl,
     scale = (water + dead) / water
     mixed = scale * volume
     # Dissolved salt occupies the working-brine model, never crystalline SG.
+    defoamer_mass = DEFOAMER_LB_PER_BBL * water
     components = [
         {"name": "Working brine", "mass_lb": (R["water"] + 126) * water,
          "volume_bbl": (R["water"] + 126) * water / R["brine"]},
         {"name": "O-Spacer", "mass_lb": 10 * water, "volume_bbl": 10 * water / R["O-Spacer"]},
         {"name": "Surfactant", "mass_lb": 2 / 42 * water * R["Surfactant"], "volume_bbl": 2 / 42 * water},
-        {"name": "Defoamer", "mass_lb": .5 / 42 * water * R["Defoamer"], "volume_bbl": .5 / 42 * water},
+        {"name": "Defoamer", "mass_lb": defoamer_mass, "volume_bbl": defoamer_mass / R["Defoamer"]},
         *[{"name": name, "mass_lb": mass, "volume_bbl": mass / R[name]} for name, mass in solids.items()],
     ]
     mass = math.fsum(c["mass_lb"] for c in components)
@@ -140,7 +142,7 @@ def calculate_spacer(volume_bbl, density_pcf, mode, dead_vol_bbl,
         ("Salt", "NaCl", 126 * water, "lb", 126., "freshwater"),
         ("O-Spacer", "Spacer", 10 * water, "lb", 10., "freshwater"),
         ("Surfactant", "Surfactant", 2 * water, "gal", 2., "freshwater"),
-        ("Defoamer", "Anti Foam", .5 * water, "gal", .5, "freshwater"),
+        ("Defoamer", "Anti Foam", defoamer_mass, "lb", DEFOAMER_LB_PER_BBL, "freshwater"),
         *[(name, "Weighting Agent", mass, "lb", mass / water, "freshwater") for name, mass in solids.items()],
     ]
     return {"volume_bbl": volume, "density_pcf": density, "mode": mode,

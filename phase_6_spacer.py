@@ -97,7 +97,6 @@ def _render_standalone_spacer(load_sig):
              f"{recipe['water_total_bbl']:.2f} bbl (incl. dead volume).")
     with st.container(key="b8_static_spacer_additives", border=False, gap=None):
         st.table(pd.DataFrame(_standalone_field_display(recipe)))
-    st.markdown("Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.")
     if recipe["inventory"]:
         inventory_headers = {
             "available_lb": "Available (lb)",
@@ -108,12 +107,7 @@ def _render_standalone_spacer(load_sig):
             st.table(pd.DataFrame([{"Material": name, **{inventory_headers.get(key, key): f"{round_half_up(value, 1):.1f}"
                                  for key, value in values.items()}} for name, values in recipe["inventory"].items()]))
         st.markdown("Weighting solids: " + "; ".join(f"{name}: {pct:.2f}%" for name, pct in recipe["weighting_pct"].items()))
-    st.info(recipe["note"])
-    st.markdown(f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; "
-               f"programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. "
-               f"Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; "
-               f"volume: {recipe['closure']['volume_bbl']:.3g} bbl; "
-               f"density: {recipe['closure']['density_pcf']:.3g} pcf.")
+    st.info(f"**Generated Note:** {recipe['note']}")
 
 def get_spacer_key(name: str, prefix: str) -> str:
     sanitized = "".join(c if c.isalnum() else "_" for c in str(name)).lower()
