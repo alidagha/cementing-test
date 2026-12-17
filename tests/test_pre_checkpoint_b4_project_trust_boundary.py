@@ -253,7 +253,7 @@ def malformed_project(project, fault):
     elif fault == "additive table": state["cement_additives_dfs"]["Main"] = []
     elif fault == "lab record": state["lab_qc_params"]["Main"] = []
     elif fault == "formation": state["formation_pressure_config"] = {"mode": "advanced", "profile": {}}
-    elif fault == "centralizer": state["centralizer_config"]["version"] = 2
+    elif fault == "centralizer": state["centralizer_config"]["version"] = 3
     elif fault == "schematic": state["schematic_config"] = []
     elif fault == "future material": state["material_property_schema"] = eng.MATERIAL_PROPERTY_SCHEMA + 1
     elif fault == "archive identity": state["inactive_slurry_drafts"] = {"Foreign Slurry": {}}

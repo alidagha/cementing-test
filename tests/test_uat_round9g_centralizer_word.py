@@ -249,7 +249,23 @@ def test_all_four_modes_actual_word_without_execution_during_export(word_state,p
         engineering_tools.validate_lab_rheology(qc,'Main')
         qc['reviewed']=True
         qc['review_signature']=engineering_tools.lab_review_signature(qc,state['lab_grid_dfs']['Main'])
-    execute_centralizer(state,mode=mode,custom=physics=='dynamic')
+    execute_centralizer(state, mode="direct", custom=physics == "dynamic")
+    if mode == "optimize":
+        from test_uat_round9f_phase9 import custom, historical_optimize
+        catalog = adapter.load_official_catalog()
+        legacy = historical_optimize(state, catalog)
+        assert legacy["profile"]["centralizer_md"] and legacy["mode"] == "optimize"
+        geometry = adapter.to_engine_geometry(state)
+        pipe = geometry["casing"]["od"] / adapter.INCH_TO_M
+        hole = min(geometry["wellbore"]["hole_size"], geometry["wellbore"]["prev_casing_id"]) / adapter.INCH_TO_M
+        cfg = state["centralizer_config"]
+        product = custom("word-agco", pipe_size_in=pipe, hole_size_in=hole,
+                         max_od_in=hole - .02, min_od_in=hole - .02)
+        cfg["custom_products"].append(product)
+        cfg["placement_mode"] = "optimize"
+        cfg["optimize_plan"]["regions"][0].update(
+            product={"source": "custom", "custom_product_id": "word-agco"}, target_standoff_pct=1.)
+        assert phase9.execute(state)["status"] == "ACHIEVED"
     if physics == 'dynamic':
         invalid = deepcopy(state)
         invalid['centralizer_config']['physics_mode'] = 'dynamic'
@@ -450,6 +466,13 @@ def test_mixed_official_custom_kinds_bind_by_identity_and_counts(catalog,mode):
         dict(top_md=0.,bottom_md=300.,density='1/3',target_standoff_pct=70.,product_nr=spring['nr'],custom_product_id=None),
         dict(top_md=300.,bottom_md=600.,density='1/3',target_standoff_pct=70.,product_nr=None,custom_product_id='opaque-one'),
         dict(top_md=600.,bottom_md=1000.,density='1/3',target_standoff_pct=70.,product_nr=rigid['nr'],custom_product_id=None)]
+    if mode == "optimize":
+        from test_uat_round9f_phase9 import historical_optimize
+        legacy = historical_optimize(state, catalog)
+        assert [row["product_kind"] for row in legacy["zones"]] == ["spring", "rigid", "rigid"]
+        assert sum(row["count"] for row in legacy["zones"]) == len(legacy["profile"]["centralizer_md"])
+        assert bridge().prepare_report(state)["current"] is False
+        state["centralizer_config"]["placement_mode"] = "direct"
     phase9.execute(state,catalog)
     prepared=bridge().prepare_report(state);view=prepared['view']
     assert view['n_rigid']>0 and view['n_spring']>0
@@ -623,6 +646,14 @@ def test_uat22_integration_unsampled_zone_cannot_supply_numeric_word_row(catalog
         assert dynamic['profile']['zones_min'][1]['min_stdf'] == 2.0
         assert dynamic['zones'][1]['achieved_min_stdf'] is None
         assert dynamic['zones'][1]['meets_target'] is False
+    if mode == "optimize":
+        from test_uat_round9f_phase9 import historical_optimize
+        legacy = historical_optimize(state, catalog)
+        assert legacy["profile"]["zones_min"][1]["min_stdf"] == 2.0
+        assert legacy["zones"][1]["achieved_min_stdf"] is None
+        assert legacy["zones"][1]["meets_target"] is False
+        assert bridge().prepare_report(state)["current"] is False
+        state["centralizer_config"]["placement_mode"] = "direct"
     result = phase9.execute(state, catalog)
     assert phase9.result_is_current(state, catalog)
     assert result['zones'][1]['target'] > 0.

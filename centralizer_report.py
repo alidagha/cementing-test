@@ -48,17 +48,21 @@ def prepare_report(state):
     config = state["centralizer_config"]
     catalog = adapter.load_official_catalog()
     products = {}
-    if len(result["zones"]) != len(config["zones"]):
+    optimized = result["mode"] == "optimize"
+    if not optimized and len(result["zones"]) != len(config["zones"]):
         raise ValueError("Phase IX: Current zone diagnostics do not match the saved design.")
     unassessed = []
-    for index, (zone, source) in enumerate(zip(result["zones"], config["zones"])):
+    for index, zone in enumerate(result["zones"]):
+        source = zone if optimized else config["zones"][index]
         mapped = adapter.resolve_zone_product(zone, catalog, config["custom_products"])
         if zone.get("product_name") != mapped["name"] or type(zone.get("count")) is not int or zone["count"] < 0:
             raise ValueError("Phase IX: Current zone product/count diagnostics are incomplete.")
-        # A numeric design assessment can exist even when the final profile did not sample this zone.
         if zone.get("achieved_min_stdf") is None or zone.get("min_stdf") is None:
+            if optimized:
+                return {"applicable": True, "current": False, "analysis": None,
+                        "view": None, "source": None, "warning": True}
             raise ValueError(f"Phase IX: Word requires an evaluated minimum standoff for Zone {index + 1}.")
-        if result["mode"] == "direct" and source.get("target_standoff_pct") is None:
+        if not optimized and source.get("target_standoff_pct") is None:
             if "meets_target" not in zone or zone["meets_target"] is not None or zone.get("target") is not None:
                 raise ValueError("Phase IX: A Direct Check without a target cannot report a target comparison.")
             unassessed.append(index)

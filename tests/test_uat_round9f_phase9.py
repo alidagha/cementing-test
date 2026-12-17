@@ -61,6 +61,12 @@ def configured(catalog, kind="casing", physics="static", mode="direct", use_cust
     return state
 
 
+def historical_optimize(state, catalog):
+    config = state["centralizer_config"]
+    return adapter.solve_static(state, config["zones"], catalog, mode="optimize",
+                                custom_products=config["custom_products"])
+
+
 def test_custom_engine_mapping_is_pure_and_explicit():
     assert callable(getattr(adapter, "to_engine_custom_product", None)), "Custom product mapper is absent"
     product = custom()
@@ -98,9 +104,16 @@ def test_all_routes_execute_once_and_report_current(catalog, physics, mode, kind
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
     before = pickle.dumps({k:v for k,v in state.items() if is_project_key(k)})
-    result = phase9().execute(state, catalog)
-    assert result is state["_centralizer_result"] and result["zones"]
+    result = historical_optimize(state, catalog) if mode == "optimize" else phase9().execute(state, catalog)
+    assert result["zones"] and result["mode"] == mode
+    if mode == "optimize":
+        assert "_centralizer_result" not in state
+    else:
+        assert result is state["_centralizer_result"]
     assert before == pickle.dumps({k:v for k,v in state.items() if is_project_key(k)})
+    if mode == "optimize":
+        state["centralizer_config"]["placement_mode"] = "direct"
+        phase9().execute(state, catalog)
     assert tools.compute_phase_status(state)["phase9"]["level"] == "ok"
     with patch.object(adapter, "solve_static", side_effect=AssertionError("Rerun executed solver")), \
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Rerun executed solver")):
@@ -310,7 +323,7 @@ def test_invalid_auto_populate_preserves_current_zones(catalog):
     assert state["centralizer_config"]["zones"] is existing
     assert pickle.dumps(state["centralizer_config"]) == before
     assert state["_centralizer_zone_epoch"] == 6
-    assert state["_centralizer_error"]
+    assert "_centralizer_error" not in state  # Retired action cannot execute.
 
 
 def test_uat22_equal_cased_sections_coalesce_and_measured_id_change_splits():
@@ -362,29 +375,29 @@ def test_uat22_phase9_can_draft_and_select_products_before_chart_or_fluids(catal
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Implicit solver")):
         app = case.app(state)
         case.phase(app, "phase9")
-        assert not app.button(key="_centralizer_auto_zones").disabled
         assert any("Active centralizer string: 0–1000 m MD" in cap.value for cap in app.markdown)
         assert not any("Active centralizer string:" in cap.value for cap in app.caption)
-        assert len(app.selectbox(key="_centralizer_zone_0_0_product").options) > 1
-        app.button(key="_centralizer_auto_zones").click().run()
+        button = app.button(key="_centralizer_optimize")
+        assert button.disabled
+        design = next(radio for radio in app.radio if radio.label == "Optimize design")
+        design.set_value("dual").run()
         case.healthy(app)
-        config = app.session_state["centralizer_config"]
-        assert [(z["top_md"], z["bottom_md"]) for z in config["zones"]] == [(0., 500.), (500., 1000.)]
-        assert all(z["product_nr"] is None and z["custom_product_id"] is None for z in config["zones"])
-        epoch = app.session_state["_centralizer_zone_epoch"]
-        generated = pickle.dumps(config)
-        app.button(key="_centralizer_auto_zones").click().run()
-        assert app.session_state["_centralizer_zone_epoch"] == epoch
-        assert pickle.dumps(app.session_state["centralizer_config"]) == generated
+        selectors = [box for box in app.selectbox if box.label in {"Cased Hole Product", "Open Hole Product"}]
+        assert len(selectors) == 2 and all(len(box.options) > 1 for box in selectors)
+        assert all(box.value is None for box in selectors)
+        plan = app.session_state["centralizer_config"]["optimize_plan"]
+        assert [row["product"] for row in plan["regions"]] == [None, None]
+        assert app.button(key="_centralizer_optimize").disabled
         app.radio(key="_centralizer_placement").set_value("direct").run()
         case.healthy(app)
-        assert app.button(key="_centralizer_auto_zones").disabled
+        assert not any(button.key == "_centralizer_auto_zones" for button in app.button)
         assert not app.button(key="_centralizer_add_zone").disabled
         assert "_centralizer_result" not in app.session_state
 
 
 @pytest.mark.parametrize("physics", ["static","dynamic"])
 @pytest.mark.parametrize("edit", ["volume","density","survey","hardware","zone","mode","selected_custom"])
+
 def test_consumed_source_edits_stale_without_execution(catalog, physics, edit):
     state = configured(catalog, use_custom=True)
     if physics == "dynamic":
@@ -462,10 +475,15 @@ def test_low_target_result_is_success_not_export_requirement(catalog, physics, m
     state = configured(catalog, mode=mode)
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
+    if mode == "optimize":
+        result = historical_optimize(state, catalog)
+        assert result["mode"] == "optimize" and result["zones"]
+        assert not phase9().result_is_current(state, catalog)
+        state["centralizer_config"]["placement_mode"] = "direct"
     result = {"zones":[{"meets_target":False}], "profile":{}}
     with patch.object(adapter, "solve_static", return_value=result) as call:
         assert phase9().execute(state,catalog) is result
-        assert call.call_count == 1 and call.call_args.kwargs["mode"] == mode
+        assert call.call_count == 1 and call.call_args.kwargs["mode"] == "direct"
     assert tools.compute_phase_status(state)["phase9"]["level"] == "ok"
 
 
@@ -480,6 +498,13 @@ def test_low_target_result_is_success_not_export_requirement(catalog, physics, m
 ])
 def test_project_input_types_rejected_transactionally(catalog, path, value):
     config = configured(catalog, use_custom=True)["centralizer_config"]
+    if path == ("version",) and value == 2:
+        # Keep the original negative: changing just the version of a v1 record
+        # must not turn it into a valid v2 record.
+        config.pop("optimize_plan")
+        config.pop("legacy_optimize_zones")
+        config["version"] = 1
+        phase9().validate_config(config)
     cursor = config
     for part in path[:-1]: cursor = cursor[part]
     cursor[path[-1]] = value
@@ -612,9 +637,12 @@ def test_fresh_phase9_defaults_and_products_are_not_auto_selected(catalog):
     app = ui_app(state)
     assert app.session_state["centralizer_config"] == phase9().new_config()
     assert next(widget for widget in app.selectbox if widget.label=="Kind").value is None
+    assert app.button(key="_centralizer_optimize").disabled
+    assert next(box for box in app.selectbox if box.label == "Active string Product").value is None
+    app.radio(key="_centralizer_placement").set_value("direct").run()
     app.button(key="_centralizer_add_zone").click().run()
-    assert app.selectbox(key="_centralizer_zone_1_0_product").value is None
-    assert app.number_input(key="_centralizer_zone_1_0_top_md").value is None
+    assert app.selectbox(key="_centralizer_zone_2_0_product").value is None
+    assert app.number_input(key="_centralizer_zone_2_0_top_md").value is None
     assert app.session_state["centralizer_config"]["zones"][0]["product_nr"] is None
 
 
@@ -734,7 +762,12 @@ def test_saved_spring_custom_product_executes_through_frozen_engine(catalog,phys
         min_od_in=10.,max_od_in=12.25,restoring_force_lbf=1000.,starting_force_lbf=100.,running_force_lbf=50.)
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
-    result = standalone_dynamic(state, catalog) if physics == "dynamic" else phase9().execute(state, catalog)
+    if physics == "dynamic":
+        result = standalone_dynamic(state, catalog)
+    elif mode == "optimize":
+        result = historical_optimize(state, catalog)
+    else:
+        result = phase9().execute(state, catalog)
     assert result["zones"][0]["product_kind"] == "spring"
 
 
@@ -843,12 +876,12 @@ def test_uat22b_auto_open_hole_seed_permits_sparser_design(catalog):
     for zone in generated:
         zone.update(product_nr=product, target_standoff_pct=0.1)
     config['zones'] = generated
-    result = phase9().execute(state, catalog)
+    result = historical_optimize(state, catalog)
     sparse = result['zones'][-1]
     assert sparse['meets_target'] is True
     assert sparse['density_computed'] == '1/4'
     generated[-1]['density'] = '1/1'
-    dense = phase9().execute(state, catalog)['zones'][-1]
+    dense = historical_optimize(state, catalog)['zones'][-1]
     assert dense['meets_target'] is True and dense['count'] > sparse['count']
 
 
@@ -869,7 +902,8 @@ def test_uat22b_placed_mds_counts_spacing_and_minimum_are_engine_results(catalog
     before = pickle.dumps(config)
     if physics == 'dynamic':
         assert_operational_dynamic_rejected(state, catalog)
-    solve = standalone_dynamic if physics == 'dynamic' else phase9().execute
+    solve = (standalone_dynamic if physics == 'dynamic' else
+             historical_optimize if mode == 'optimize' else phase9().execute)
     result = solve(state, catalog)
     profile = result['profile']
     rows = result['zones']
@@ -893,29 +927,30 @@ def test_uat22b_placed_mds_counts_spacing_and_minimum_are_engine_results(catalog
 
 @pytest.mark.parametrize('physics', ['static', 'dynamic'])
 def test_uat22b_auto_draft_needs_user_target_and_failed_execute_is_stale(catalog, physics):
-    state = configured(catalog, mode='optimize')
-    funcs = adapter.centralizer_engine
+    state = configured(catalog)
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
     phase9().execute(state, catalog)
     config = state['centralizer_config']
     product = config['zones'][0]['product_nr']
-    config['zones'] = phase9().auto_populate(state)
-    assert all(z['density'] == '1/4' and z['target_standoff_pct'] is None for z in config['zones'])
+    generated = phase9().auto_populate(state)
+    assert all(z['density'] == '1/4' and z['target_standoff_pct'] is None for z in generated)
+    config['placement_mode'] = 'optimize'
     assert not phase9().result_is_current(state, catalog)
-    with patch.object(funcs, 'optimize_placement', side_effect=AssertionError('Engine called on unfinished design')):
-        for zone in config['zones']:
-            zone['product_nr'] = product
-        with pytest.raises(ValueError, match='Target Standoff is required for Optimize'):
+    plan = config['optimize_plan']['regions'][0]
+    with patch('agco_runtime.run_optimize', side_effect=AssertionError('Engine called on unfinished design')):
+        plan['product'] = {'source': 'official', 'nr': product}
+        with pytest.raises(ValueError, match='target'):
             phase9().execute(state, catalog)
-        for zone in config['zones']:
-            zone.update(product_nr=None, target_standoff_pct=65.)
-        with pytest.raises(ValueError, match='select exactly one Official or Custom'):
+        plan.update(product=None, target_standoff_pct=25.)
+        with pytest.raises(ValueError, match='Select each product'):
             phase9().execute(state, catalog)
     assert '_centralizer_result' not in state and '_centralizer_signature' not in state
-    for zone in config['zones']:
-        zone['product_nr'] = product
-    assert phase9().execute(state, catalog)['mode'] == 'optimize'
+    for zone in generated:
+        zone.update(product_nr=product, target_standoff_pct=25.)
+    config['zones'] = generated
+    result = historical_optimize(state, catalog)
+    assert result['mode'] == 'optimize' and result['zones']
 
 
 def test_uat22b_direct_and_optimize_ui_preserve_legacy_seed_and_optional_target(catalog):
@@ -931,15 +966,15 @@ def test_uat22b_direct_and_optimize_ui_preserve_legacy_seed_and_optional_target(
     app.radio(key='_centralizer_placement').set_value('optimize').run()
     assert not app.exception
     assert not [box for box in app.selectbox if box.label.startswith('Design Density')]
-    assert any('Saved starting density: 1/1' in c.value for c in app.caption)
-    assert sum(m.value == '**Zone 1**' for m in app.markdown) == 1
+    assert not any(m.value == '**Zone 1**' for m in app.markdown)
+    assert app.button(key='_centralizer_optimize').disabled
+    assert next(box for box in app.selectbox if box.label == "Active string Product").value is None
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
-    app.button(key='_centralizer_execute').click().run()
-    assert not app.exception and any('required for Optimize' in error.value for error in app.error)
+    assert not any(b.key == '_centralizer_execute' for b in app.button)
     assert '_centralizer_result' not in app.session_state
     app.radio(key='_centralizer_placement').set_value('direct').run()
-    assert app.selectbox(key='_centralizer_zone_0_0_density').value == '1/1'
-    assert app.button(key='_centralizer_auto_zones').disabled
+    assert next(box for box in app.selectbox if box.label.startswith('Design Density')).value == '1/1'
+    assert not any(button.key == '_centralizer_auto_zones' for button in app.button)
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
 
 
@@ -974,14 +1009,28 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
             zone['target_standoff_pct'] = None
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
+    if mode == "optimize":
+        legacy = historical_optimize(state, catalog)
+        assert legacy["profile"]["centralizer_md"] and not phase9().result_is_current(state, catalog)
+        plan_state = _agco_app_state()
+        state["centralizer_config"]["custom_products"] = plan_state["centralizer_config"]["custom_products"]
+        geometry = adapter.to_engine_geometry(state)
+        od = geometry["casing"]["od"] / adapter.INCH_TO_M
+        hole = min(geometry["wellbore"]["hole_size"], geometry["wellbore"]["prev_casing_id"]) / adapter.INCH_TO_M
+        selected = state["centralizer_config"]["custom_products"][0]
+        selected.update(pipe_size_in=od, hole_size_in=hole, max_od_in=hole - .02, min_od_in=hole - .02)
+        state["centralizer_config"]["optimize_plan"] = plan_state["centralizer_config"]["optimize_plan"]
+        state["centralizer_config"]["optimize_plan"]["regions"][0]["target_standoff_pct"] = 1.
     app = ui_app(state)
     assert not any(item.label == 'Installation MD' for item in app.expander)
-    app.button(key='_centralizer_execute').click().run()
+    app.button(key='_centralizer_execute' if mode == 'direct' else '_centralizer_optimize').click().run()
     assert not app.exception and not app.error
     result = app.session_state['_centralizer_result']
     assert phase9().result_is_current(app.session_state.to_dict(), catalog)
     whole_string = result['profile']['centralizer_md']
-    assert len(whole_string) > 10
+    assert whole_string
+    if mode == 'direct':
+        assert len(whole_string) > 10
     matching = [item for item in app.expander if item.label == 'Installation MD']
     assert len(matching) == 1
     disclosure = matching[0]
@@ -997,15 +1046,23 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
     assert len(installation) == len(whole_string) == sum(zone['count'] for zone in result['zones'])
     assert sorted(installation['Installation MD (m)']) == sorted(whole_string)
     summary = next(table.value for table in app.dataframe if 'Computed Density' in table.value.columns)
-    assert list(summary.columns) == ['Zone #', 'Computed Density', 'Count', 'Spacing (m)', 'Min Standoff (%)', 'Status']
+    details = [] if mode == 'direct' else ['Top MD (m)', 'Bottom MD (m)', 'Product', 'Kind']
+    assert list(summary.columns) == ['Zone #', *details, 'Computed Density', 'Count', 'Spacing (m)', 'Min Standoff (%)', 'Status']
     for index, zone in enumerate(result['zones']):
         row = summary.iloc[index]
         assert row['Count'] == zone['count'] and row['Computed Density'] == zone['density_computed']
-        assert row['Spacing (m)'] == zone['spacing_m'] and row['Min Standoff (%)'] == zone['achieved_min_stdf'] * 100
-        if mode == 'direct':
-            assert row['Status'] == 'Not assessed'
+        if zone['spacing_m'] is None:
+            assert pd.isna(row['Spacing (m)']) and zone['count'] == 0
         else:
-            assert row['Status'] == ('Pass' if zone['meets_target'] else 'Target missed')
+            assert row['Spacing (m)'] == zone['spacing_m']
+        if zone['achieved_min_stdf'] is None:
+            assert pd.isna(row['Min Standoff (%)']) and row['Status'] == 'Not assessed'
+        else:
+            assert row['Min Standoff (%)'] == zone['achieved_min_stdf'] * 100
+            if mode == 'direct':
+                assert row['Status'] == 'Not assessed'
+            else:
+                assert row['Status'] == ('Pass' if zone['meets_target'] else 'Target missed')
     assert any(f'Total centralizers: {len(whole_string)}.' in item.value for item in app.success)
 
 
@@ -1127,10 +1184,12 @@ def test_uat22c_empty_zone_has_no_synthetic_installation_or_minimum(catalog):
 
 
 def test_uat22c_target_miss_warning_stays_outside_installation_disclosure(catalog):
-    state = configured(catalog, mode='optimize')
+    state = configured(catalog)
     state['well_geometry'] = {'version': 1, 'type': 'Directional', 'survey': pd.DataFrame(
         [[0., 0., 0.], [450., 65., 30.], [1200., 85., 80.]], columns=['MD', 'Deviation', 'Azimuth'])}
     state['centralizer_config']['zones'][0]['target_standoff_pct'] = 100.
+    legacy = adapter.solve_static(state, state['centralizer_config']['zones'], catalog, mode='optimize')
+    assert legacy['zones'][0]['meets_target'] is False
     app = ui_app(state)
     app.button(key='_centralizer_execute').click().run()
     assert not app.exception and not app.error
@@ -1178,3 +1237,96 @@ def test_b6_applicable_current_and_stale_caption_are_not_na(catalog):
     next(w for w in app.number_input if w.label=='Bottom MD (m)').set_value(2999.).run()
     assert tools.compute_phase_status(app.session_state)['phase9']['level']=='warning'
     assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs review'
+
+
+def _agco_app_state(mode="single", target=25.):
+    from test_uat_round9c_fluid_snapshot import fluid_state
+
+    state = fluid_state(**{"Displacement Fluid": 50., "Tail": 20.})
+    cfg = phase9().new_config()
+    cfg["custom_products"] = [custom("shallow"), custom("deep", max_od_in=11.5, min_od_in=11.5)]
+    entries = [{"product": {"source": "custom", "custom_product_id": "shallow"},
+                "target_standoff_pct": target}]
+    if mode == "dual":
+        entries.append({"product": {"source": "custom", "custom_product_id": "deep"},
+                        "target_standoff_pct": 30.})
+    cfg["optimize_plan"] = {"mode": mode, "regions": entries}
+    state["centralizer_config"] = cfg
+    return state
+
+
+@pytest.mark.parametrize("mode", ["single", "dual"])
+def test_agco_phase9_executes_layered_native_design_and_reports(mode, monkeypatch):
+    from centralizer_report import prepare_report, render_chart_png
+
+    state = _agco_app_state(mode)
+    def forbidden(*args, **kwargs):
+        pytest.fail("Legacy Optimize used")
+    monkeypatch.setattr(adapter, "solve_static", forbidden)
+    result = phase9().execute(state)
+    assert result["status"] == "ACHIEVED" and phase9().result_is_current(state)
+    assert state["centralizer_config"]["zones"] == []
+    ids = {zone["custom_product_id"] for zone in result["zones"]}
+    assert ids == ({"shallow", "deep"} if mode == "dual" else {"shallow"})
+    assert sum(result["region_counts"]) == len(result["profile"]["centralizer_md"])
+    assert sorted(result["region_rows"][i]["target"] for i in range(2)) == [0.25, 0.30 if mode == "dual" else 0.25]
+    prepared = prepare_report(state)
+    assert prepared["view"]["n_rigid"] == prepared["view"]["n_cent"] == sum(result["product_counts"].values())
+    assert render_chart_png(prepared).startswith(bytes.fromhex("89504e470d0a1a0a"))
+    result["zones"][0]["count"] += 1
+    assert not phase9().result_is_current(state)
+    assert prepare_report(state) == {"applicable": True, "current": False, "analysis": None,
+                                     "view": None, "source": None, "warning": True}
+
+
+def test_agco_v1_restore_view_does_not_infer_selection():
+    import test_audit_regressions as audit
+    from copy import deepcopy
+
+    state = _agco_app_state()
+    cfg = state["centralizer_config"]
+    cfg.pop("optimize_plan")
+    cfg.pop("legacy_optimize_zones")
+    cfg["version"] = 1
+    cfg["zones"] = [{"top_md": 1., "bottom_md": 25., "density": "1/4",
+                     "custom_product_id": "shallow", "target_standoff_pct": 55.}]
+    for column in ("Grade", "Collapse (psi)", "Burst (psi)"):
+        state["hardware_table"][column] = None
+    restored = audit.round_trip(state)
+    assert restored["centralizer_config"] == cfg
+    app = ui_app(restored)
+    assert not app.exception
+    assert app.session_state["centralizer_config"] == cfg
+    assert next(b for b in app.button if b.label == "Auto-Populate & Optimize").disabled
+    assert not any(b.label == "Add zone" for b in app.button)
+    assert next(x for x in app.selectbox if x.label == "Active string Product").value is None
+    with pytest.raises(ValueError, match="Select each product"):
+        phase9().execute(restored)
+    migrated = restored["centralizer_config"]
+    assert migrated["version"] == 2 and migrated["legacy_optimize_zones"] == cfg["zones"]
+    assert migrated["zones"] == [] and migrated["custom_products"] == cfg["custom_products"]
+    assert "_centralizer_result" not in restored
+    mixed = deepcopy(state)
+    mixed["centralizer_config"]["optimize_plan"] = migrated["optimize_plan"]
+    with pytest.raises(ValueError, match="fields do not match"):
+        audit.round_trip(mixed)
+
+
+def test_agco_miss_is_advisory_and_source_edit_retires_diagnostic():
+    import pandas as pd
+    from centralizer_report import prepare_report
+
+    state = _agco_app_state(target=100.)
+    state["centralizer_config"]["custom_products"][0].update(max_od_in=9.9, min_od_in=9.9)
+    state["well_geometry"] = {"type": "Directional", "survey": pd.DataFrame(
+        {"MD": [0., 250., 800., 1200.], "Deviation": [0., 20., 60., 70.],
+         "Azimuth": [0., 15., 30., 50.]})}
+    result = phase9().execute(state)
+    assert result["status"] == "TARGET_NOT_ACHIEVED"
+    assert result["positions"] and any(row["deficit"] > 0 for row in result["regions"])
+    assert not phase9().result_is_current(state) and prepare_report(state)["analysis"] is None
+    assert "_centralizer_result" not in state
+    state["centralizer_config"]["optimize_plan"]["regions"][0]["target_standoff_pct"] = None
+    with pytest.raises(ValueError, match="Select each product"):
+        phase9().execute(state)
+    assert "_centralizer_diagnostic" not in state

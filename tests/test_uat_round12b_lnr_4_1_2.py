@@ -260,11 +260,13 @@ def test_real_centralizer_runs_existing_modes_with_explicit_catalog_identity(phy
     if physics == 'dynamic':
         assert_operational_dynamic_rejected(state, catalog)
         result = standalone_dynamic(state, catalog)
+    elif mode == 'optimize':
+        result = centralizer.solve_static(state, config['zones'], catalog, mode='optimize')
     else:
         result = phase9.execute(state, catalog)
     assert result['profile']['centralizer_md']
     assert all(math.isfinite(value) for value in result['profile']['tension_force'])
-    assert phase9.result_is_current(state, catalog) == (physics == "static")
+    assert phase9.result_is_current(state, catalog) == (physics == "static" and mode == "direct")
     if physics == 'dynamic' and diesel:
         assert result['diagnostics']['rheology']['Diesel']['source'] == 'lab_bhct_down'
     assert result['zones'][0]['product_nr'] == config['zones'][0]['product_nr']

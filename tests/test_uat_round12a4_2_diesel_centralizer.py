@@ -130,10 +130,14 @@ def test_auxiliary_family_and_version_remain_protected():
     assert "Diesel" in materials_db.PHASE7_LAB_FLUIDS
     assert "Diesel" not in materials_db.RHEOLOGY_LAB_FLUIDS
     config = phase9.new_config()
-    assert config["version"] == 1
-    config["aux_rheology"]["Diesel"] = readings()
-    with pytest.raises(ValueError, match="auxiliary fluid records only"):
-        phase9.validate_config(config)
+    assert config["version"] == 2
+    v1 = {**{k: v for k, v in deepcopy(config).items()
+             if k not in {"optimize_plan", "legacy_optimize_zones"}}, "version": 1}
+    for record in (v1, config):
+        phase9.validate_config(record)
+        record["aux_rheology"]["Diesel"] = readings()
+        with pytest.raises(ValueError, match="auxiliary fluid records only"):
+            phase9.validate_config(record)
 
 
 @pytest.mark.parametrize("kind", ["casing", "liner", "tieback"])
@@ -231,11 +235,13 @@ def test_real_diesel_execute_is_finite_current_and_uses_frozen_engine(catalog, k
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
         result = standalone_dynamic(state, catalog)
+    elif mode == "optimize":
+        result = adapter.solve_static(state, zones, catalog, mode="optimize")
     else:
         result = phase9.execute(state, catalog)
     assert result["profile"] == expected and result["mode"] == mode
     assert all(math.isfinite(value) for value in result["profile"]["tension_force"])
-    assert phase9.result_is_current(state, catalog) == (physics == "static")
+    assert phase9.result_is_current(state, catalog) == (physics == "static" and mode == "direct")
     for key in ("_centralizer_result", "_centralizer_signature"):
         state.pop(key, None)
     assert project_state.fingerprint(state) == before
