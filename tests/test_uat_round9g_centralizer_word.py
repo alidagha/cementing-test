@@ -21,7 +21,7 @@ import phase_9_centralizer as phase9
 import phase_10_procedure as report
 import well_report
 import test_audit_regressions as audit
-from test_uat_round9f_phase9 import configured
+from test_uat_round9f_phase9 import configured, historical_optimize
 from centralizer_fixtures import assert_operational_dynamic_rejected, execute_centralizer
 from test_audit_regressions import legacy_word_fixture
 
@@ -93,15 +93,20 @@ def test_direct_context_cannot_bypass_current_result(word_state, catalog, condit
     if condition != "never":
         geometry = adapter.to_engine_geometry(state)
         config = phase9.new_config()
+        config["placement_mode"] = "direct"
         product = adapter.filter_official_products(catalog, geometry["casing"]["od"] / .0254)[0]
         config["zones"] = [dict(top_md=0., bottom_md=3000., density="1/3", target_standoff_pct=70.,
             product_nr=product["nr"], custom_product_id=None)]
         state["centralizer_config"] = config
-        phase9.execute(state, catalog)
-        if condition == "stale": state["centralizer_config"]["zones"][0]["target_standoff_pct"] = 71.
+        result = phase9.execute(state, catalog)
+        assert result["mode"] == "direct" and phase9.result_is_current(state, catalog)
+        if condition == "stale":
+            state["centralizer_config"]["zones"][0]["target_standoff_pct"] = 71.
         else:
             with patch.object(adapter, "solve_static", side_effect=ValueError("failed")):
-                with pytest.raises(ValueError): phase9.execute(state, catalog)
+                with pytest.raises(ValueError, match="failed"):
+                    phase9.execute(state, catalog)
+            assert "_centralizer_result" not in state and "_centralizer_signature" not in state
     prepared = context(state)["centralizer_report"]
     assert prepared["current"] is False and prepared["view"] is None
     assert not phase9.result_is_current(state)
@@ -111,16 +116,37 @@ def test_direct_context_cannot_bypass_current_result(word_state, catalog, condit
 @pytest.mark.parametrize("mode", ["direct", "optimize"])
 @pytest.mark.parametrize("custom", [False, True])
 def test_companion_view_owns_report_without_solver_rerun(catalog, physics, mode, custom):
+    import agco_runtime
     import cement_charts_engine as companion
+
     state = configured(catalog, mode=mode, use_custom=custom)
     if physics == "dynamic":
         assert_operational_dynamic_rejected(state, catalog)
-    phase9.execute(state, catalog)
+    if mode == "optimize":
+        config = state["centralizer_config"]
+        selected = config["zones"][0]
+        legacy = historical_optimize(state, catalog)
+        assert legacy["profile"]["centralizer_md"] and legacy["mode"] == "optimize"
+        assert legacy["zones"][0]["product_name"] == adapter.resolve_zone_product(
+            selected, catalog, config["custom_products"])["name"]
+        product = ({"source": "custom", "custom_product_id": selected["custom_product_id"]} if custom
+                   else {"source": "official", "nr": selected["product_nr"]})
+        # A low target establishes an achieved receipt for this consumer test.
+        config["optimize_plan"]["regions"][0].update(product=product, target_standoff_pct=1.)
+        config["zones"] = []
+        with patch.object(adapter, "solve_static", side_effect=AssertionError("Legacy Optimize used")):
+            result = phase9.execute(state, catalog)
+        assert result["status"] == "ACHIEVED"
+        assert all(zone["product_name"] == legacy["zones"][0]["product_name"] for zone in result["zones"])
+    else:
+        result = phase9.execute(state, catalog)
+    assert result["mode"] == mode and phase9.result_is_current(state, catalog)
     before = deepcopy(state)
     with patch.object(adapter, "solve_static", side_effect=AssertionError("report ran Static")), \
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("report ran Dynamic")), \
          patch.object(adapter.centralizer_engine, "compute_standoff_profile", side_effect=AssertionError("report ran physics")), \
-         patch.object(adapter.centralizer_engine, "optimize_placement", side_effect=AssertionError("report optimized")):
+         patch.object(adapter.centralizer_engine, "optimize_placement", side_effect=AssertionError("report optimized")), \
+         patch.object(agco_runtime, "run_optimize", side_effect=AssertionError("report ran AGCO")):
         prepared = bridge().prepare_report(state)
     assert prepared["view"] == companion.build_view(prepared["analysis"])
     view = prepared["view"]
@@ -712,6 +738,7 @@ def test_cent_b2_static_word_equivalence(word_state, tmp_path):
 
 def test_cent_b2_operational_dynamic_admission(catalog):
     import json
+    import agco_runtime
     from project_io import decode_project
     from test_uat_round9f_phase9 import ui_app
 
@@ -727,11 +754,31 @@ def test_cent_b2_operational_dynamic_admission(catalog):
     assert not any(e.label == 'Calculation sources' for e in app.expander)
     with patch.object(adapter, 'solve_dynamic', side_effect=AssertionError('Dynamic dispatched')), \
          patch.object(adapter, 'build_dynamic_payload', side_effect=AssertionError('Dynamic prepared')), \
-         patch.object(adapter, 'solve_static', wraps=adapter.solve_static) as called:
-        for mode in ('direct', 'optimize'):
-            app.radio(key='_centralizer_placement').set_value(mode).run()
-            app.button(key='_centralizer_execute').click().run()
-            assert not app.exception and not app.error
-            assert app.session_state['_centralizer_result']['mode'] == mode
-            assert phase9.result_is_current(app.session_state.to_dict(), catalog)
-        assert [call.kwargs['mode'] for call in called.call_args_list] == ['direct', 'optimize']
+         patch.object(adapter, 'solve_static', wraps=adapter.solve_static) as direct, \
+         patch.object(agco_runtime, 'run_optimize', wraps=agco_runtime.run_optimize) as optimize:
+        app.button(key='_centralizer_execute').click().run()
+        assert not app.exception and not app.error
+        assert app.session_state['_centralizer_result']['mode'] == 'direct'
+        assert phase9.result_is_current(app.session_state.to_dict(), catalog)
+        direct.assert_called_once()
+        assert direct.call_args.kwargs['mode'] == 'direct'
+        optimize.assert_not_called()
+
+        app.radio(key='_centralizer_placement').set_value('optimize').run()
+        assert '_centralizer_result' not in app.session_state
+        assert app.button(key='_centralizer_optimize').disabled
+        assert not any(b.key == '_centralizer_execute' for b in app.button)
+        nr = state['centralizer_config']['zones'][0]['product_nr']
+        next(box for box in app.selectbox if box.label == 'Active string Product').set_value(f'official:{nr}').run()
+        assert app.button(key='_centralizer_optimize').disabled
+        next(entry for entry in app.number_input if entry.label == 'Active string Target Standoff (%)').set_value(1.).run()
+        assert not app.button(key='_centralizer_optimize').disabled
+        app.button(key='_centralizer_optimize').click().run()
+        assert not app.exception and not app.error
+        result = app.session_state['_centralizer_result']
+        assert result['mode'] == 'optimize' and result['status'] == 'ACHIEVED'
+        assert phase9.result_is_current(app.session_state.to_dict(), catalog)
+        direct.assert_called_once()
+        optimize.assert_called_once()
+        assert optimize.call_args.args[1] == {
+            'mode': 'single', 'regions': [{'product': {'source': 'official', 'nr': nr}, 'target': .01}]}

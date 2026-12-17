@@ -234,7 +234,13 @@ def test_real_centralizer_changes_are_significant_after_default_only_mount(contr
     elif control == 'placement':
         app.radio(key='_centralizer_placement').set_value('direct').run()
     elif control == 'zone':
+        # Isolate the Add zone edit from the explicit switch to Direct Check.
+        app.radio(key='_centralizer_placement').set_value('direct').run()
+        checkpoint = mark_saved(app, downloads)
+        assert json.loads(checkpoint['data'])['centralizer_config']['zones'] == []
+        assert not dirty(app)
         app.button(key='_centralizer_add_zone').click().run()
+        assert len(app.session_state['centralizer_config']['zones']) == 1
     elif control == 'auxiliary':
         app.session_state['centralizer_config']['aux_rheology']['Pre Flush'] = {'300': 168.}
         app.run()
