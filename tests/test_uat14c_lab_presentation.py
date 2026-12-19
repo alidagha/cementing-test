@@ -110,9 +110,23 @@ def test_final_template_sha_rejects_one_byte_and_unrelated_parts():
     # The expected pin is a fixed literal in the actual existing protected test.
     expected = next(n.value for n in ast.walk(identity) if isinstance(n, ast.Constant)
                     and isinstance(n.value, str) and len(n.value) == 64)
-    actual = Path('master_template.docx').read_bytes()
+    from test_round13b_post_b4_word_quality import before_uat26_b_template
+    live = Path('master_template.docx').read_bytes()
+    actual = before_uat26_b_template(live)
     assert hashlib.sha256(actual).hexdigest() == expected
     assert hashlib.sha256(bytes([actual[0] ^ 1]) + actual[1:]).hexdigest() != expected
+    with pytest.raises(AssertionError):
+        before_uat26_b_template(bytes([live[0] ^ 1]) + live[1:])
+    modified = BytesIO()
+    with ZipFile(BytesIO(live)) as source, ZipFile(modified, 'w') as archive:
+        for info in source.infolist():
+            data = source.read(info)
+            if info.filename == 'word/settings.xml':
+                assert b'updateFields' in data
+                data = data.replace(b'updateFields', b'updateFieldX', 1)
+            archive.writestr(info, data)
+    with pytest.raises(AssertionError):
+        before_uat26_b_template(modified.getvalue())
 
 
 def test_surface_hours_original_callback_and_independent_admission(cement):

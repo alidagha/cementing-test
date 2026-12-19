@@ -312,15 +312,29 @@ def test_strict_dependency_inverse_negatives(fault,pin):
 @pytest.mark.parametrize('fault', ['missing','changed','duplicated','alias','relocated','middle','extra'])
 def test_strict_adapter_hook_inverse_negatives(fault,tmp_path):
     from test_round15_nested_geometry import gate3_assert_numeric_imports
-    from tests.hpna03c_compatibility import original_source
-    raw=original_source(Path('cfw128_er03_numeric_adapter.py').read_bytes(), 'cfw128_er03_numeric_adapter.py');hook=b'from cfw128_accelerator_bootstrap import current_runtime\n'
+    from tests.hpna03c_compatibility import original_source, uat26_a_accepted_source
+    filename = 'cfw128_er03_numeric_adapter.py'
+    raw = original_source(uat26_a_accepted_source(filename), filename)
+    p = tmp_path / 'adapter.py'
+    p.write_bytes(raw)
+    gate3_assert_numeric_imports(p)
+    hook=b'from cfw128_accelerator_bootstrap import current_runtime\n'
+    assert raw.count(hook) == 1
     bad={'missing':raw.replace(hook,b''),'changed':raw.replace(b'runtime = current_runtime()',b'runtime = None',1),
          'duplicated':raw.replace(hook,hook+hook,1),'alias':raw.replace(hook,b'from cfw128_accelerator_bootstrap import current_runtime as other\n'),
          'relocated':hook+raw.replace(hook,b'',1),
          'middle':raw.replace(hook,b'',1).replace(b'import math\n',b'import math\n'+hook,1),
          'extra':raw+b'\nimport subprocess\n'}[fault]
-    p=tmp_path/'adapter.py';p.write_bytes(bad)
-    with pytest.raises(AssertionError):gate3_assert_numeric_imports(p)
+    assert bad != raw
+    p.write_bytes(bad)
+    with pytest.raises(AssertionError) as rejected:
+        gate3_assert_numeric_imports(p)
+    frames = []
+    traceback = rejected.value.__traceback__
+    while traceback is not None:
+        frames.append(traceback.tb_frame.f_code.co_name)
+        traceback = traceback.tb_next
+    assert "cfw09_original_adapter_source" in frames
 
 
 def test_fallback_notice_is_live_session_local_and_nonpersistent():
