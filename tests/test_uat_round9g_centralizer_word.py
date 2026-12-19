@@ -1,4 +1,6 @@
 """Round 9G consumes current calculations; the frozen Companion owns presentation."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 from io import BytesIO
 import hashlib
@@ -171,7 +173,7 @@ def test_centralizer_note_is_sequential_and_applicable(job):
 
 
 def test_template_is_byte_frozen():
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
 
 
 def test_companion_renderer_is_real_and_temp_is_removed(catalog):
@@ -196,7 +198,7 @@ def test_actual_docx_tables_chart_note_and_page_transition(word_state, job):
     assert prepare_calculations(state) == []
     execute_centralizer(state, zones=3, custom=job.startswith("LNR"))
     ctx = context(state)
-    before = hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest()
+    before = hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest()
     png = None
     if adapter.centralizer_applicable(job):
         png = bridge().render_chart_png(ctx["centralizer_report"])
@@ -239,7 +241,7 @@ def test_actual_docx_tables_chart_note_and_page_transition(word_state, job):
         extent=inline.find(qn('wp:extent'))
         assert int(extent.get('cx'))<=3381375 and int(extent.get('cy'))<=5000625
         assert int(extent.get('cx'))/int(extent.get('cy')) == pytest.approx(3.2/6.,abs=1e-6)
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == before == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == before == TEMPLATE_SHA
 
 
 @pytest.mark.parametrize("job", ['CSG 30"','CSG 24"','CSG 20"','CSG 18 5/8"'])

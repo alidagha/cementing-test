@@ -1145,10 +1145,7 @@ def compute_phase_status(ss) -> dict:
     # Phase VII: Lab Report
     from project_state import phase7_lab_fluids, spacer_lab_payload, require_measured_lab_review
     active_lab = phase7_lab_fluids(ss, include_mud=True)
-    if "Spacer" in active and "Spacer" not in active_lab:
-        from standalone_spacer import spacer_system
-        if spacer_system(ss) == "Mud System":
-            active_lab.append("Spacer")
+    from standalone_spacer import mud_system_spacer_active
     rheology_only = any(fluid == "Spacer" or fluid in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for fluid in active_lab)
     if not active_lab:
         status["phase7"] = {"level": "empty", "message": "No cement slurry to report on."}
@@ -1159,7 +1156,10 @@ def compute_phase_status(ss) -> dict:
         for slurry in active_lab:
             if slurry == "Spacer":
                 try:
-                    spacer_lab_payload(ss, rebuild=False)
+                    if mud_system_spacer_active(ss):
+                        require_measured_lab_review(ss, slurry)
+                    else:
+                        spacer_lab_payload(ss, rebuild=False)
                 except ValueError:
                     missing.append(slurry)
                 continue

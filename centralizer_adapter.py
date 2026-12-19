@@ -623,21 +623,32 @@ def spacer_bhct_down(state):
     Legacy Phase-IX Spacer drafts are deliberately never read. Review metadata
     gates admission, but only consumed readings enter hydraulic fingerprints.
     """
-    from project_state import spacer_lab_payload
+    from project_state import (spacer_lab_payload, measured_lab_qc, require_measured_lab_review,
+                               operational_lab_review_digest)
+    from standalone_spacer import mud_system_spacer_active
     try:
-        lab = state.get("lab_qc_params", {})
-        if not isinstance(lab, dict) or not isinstance(lab.get("Spacer"), dict):
-            raise ValueError("Spacer lab data is missing or malformed.")
-        payload = spacer_lab_payload(state, rebuild=False)
-        row = payload["rheology"]["bhct_down"]
-        if not row["selected"]:
-            raise ValueError("Select BHCT — Ramp-Down.")
-        readings = lab["Spacer"]["rheology"]["bhct_down"]["readings"]
+        if mud_system_spacer_active(state):
+            require_measured_lab_review(state, "Spacer")
+            readings = measured_lab_qc(state, "Spacer")["rheology"]["bhct_down"]["readings"]
+            review = operational_lab_review_digest(state, "Spacer")
+        else:
+            lab = state.get("lab_qc_params", {})
+            if not isinstance(lab, dict) or not isinstance(lab.get("Spacer"), dict):
+                raise ValueError("Spacer lab data is missing or malformed.")
+            payload = spacer_lab_payload(state, rebuild=False)
+            row = payload["rheology"]["bhct_down"]
+            if not row["selected"]:
+                raise ValueError("Select BHCT — Ramp-Down.")
+            readings = lab["Spacer"]["rheology"]["bhct_down"]["readings"]
+            review = None
     except (ValueError, TypeError, KeyError) as exc:
         raise ValueError(f"[MissingRheology] Spacer: review current Phase VII BHCT — Ramp-Down. {exc}") from None
     fit = _dynamic_fann(readings, "Spacer")
-    return {"source": {"selected": True, "readings": {str(rpm): rheology._numeric(readings[str(rpm)])
-                                                    for rpm in rheology.RPM_ORDER}}, "fit": fit}
+    source = {"selected": True, "readings": {str(rpm): rheology._numeric(readings[str(rpm)])
+                                             for rpm in rheology.RPM_ORDER}}
+    if review is not None:
+        source.update(system="Mud System", review=review)
+    return {"source": source, "fit": fit}
 
 
 def build_dynamic_payload(state, zones, products, *, mode="optimize", aux_rheology=None, override=None, custom_products=()):

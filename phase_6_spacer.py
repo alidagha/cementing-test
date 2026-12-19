@@ -9,7 +9,7 @@ from editor_state import persistent_data_editor
 from phase_4_fluids import render_preflush_material_name
 from standalone_spacer import (CONFIG_KEY, DEFAULT_DOSES, MODES, FIELD_COLUMNS, field_rows,
                               formulation_from_state, validate_dose, SYSTEM_CONFIG_KEY, SPACER_SYSTEMS,
-                              DEFAULT_THINNER_DOSE, MUD_SYSTEM_HOLD, mud_system_formulation,
+                              DEFAULT_THINNER_DOSE, mud_system_formulation,
                               mud_system_spacer_density, spacer_system, validate_system_config)
 from project_state import invalidate_document, refresh_mud_system_spacer, retire_spacer_review
 
@@ -154,6 +154,7 @@ def _commit_spacer_system(owner, field):
             row.update(density=raw, effective_density=density,
                        material_name=draft.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES["Spacer"]))
         state.pop("_spacer_system_owner", None)
+        state.pop("_spacer_system_lab_owner", None)
         state.pop("_standalone_spacer_dose_owner", None)
     else:
         if current != "Mud System":
@@ -188,13 +189,15 @@ def _render_spacer_system(load_sig):
     fluids = state["fluids_config"]
     config = fluids[SYSTEM_CONFIG_KEY]
     source = fluids.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
-    st.markdown(f"Programmed Volume: **{source.get('volume', 'Not set')} bbl** (Phase IV)")
+    volume = safe_float(source.get("volume"), None)
+    programmed = "Not set" if volume is None else f"{round_half_up(volume, 1):,.1f} bbl"
+    st.markdown(f"Programmed volume: **{programmed}** (Phase IV)")
     try:
         weight = mud_system_spacer_density(state)
     except ValueError:
         st.warning("Enter valid Mud Weight in Phase II & III.")
     else:
-        st.markdown(f"Mud Weight: **{weight:g} pcf** (Phase II & III)")
+        st.markdown(f"Mud weight: **{weight:g} pcf** (Phase II & III)")
     for column, field, label, default in zip(
             st.columns(2), ("dead_vol", "thinner_dose"), ("Dead volume (bbl)", "Magneset Thinner (lb/bbl)"),
             (None, DEFAULT_THINNER_DOSE)):
@@ -215,9 +218,8 @@ def _render_spacer_system(load_sig):
     except ValueError as exc:
         st.warning(str(exc))
     else:
-        st.markdown(f"Required Mud: **{recipe['required_mud_bbl']:,.3f} bbl**")
-        st.markdown(f"Required Magneset Thinner: **{recipe['required_thinner_lb']:,.3f} lb**")
-    st.info(MUD_SYSTEM_HOLD)
+        st.markdown(f"Required Mud: **{round_half_up(recipe['required_mud_bbl'], 1):,.1f} bbl**")
+        st.markdown(f"Required Magneset Thinner: **{round_half_up(recipe['required_thinner_lb'], 1):,.1f} lb**")
 
 
 def _standalone_field_display(recipe):

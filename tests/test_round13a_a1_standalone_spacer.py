@@ -783,7 +783,8 @@ def test_uat26_mud_system_drafts_and_cached_review_restore_without_admission():
         "system": "Mud System", "dead_vol": None, "thinner_dose": 0}
     assert restored["fluid_data"]["Spacer"]["effective_density"] == 147.
     assert "lab_payload_Spacer" not in restored and "Spacer" not in restored["lab_source_signatures"]
-    assert restored["lab_qc_params"]["Spacer"] == {"reviewed": False}
+    assert restored["lab_qc_params"]["Spacer"]["reviewed"] is False
+    assert "review_signature" not in restored["lab_qc_params"]["Spacer"]
     ps.purge_inactive_slurries(restored, [])
     assert sp.SYSTEM_CONFIG_KEY not in restored["fluids_config"]
 
@@ -792,7 +793,9 @@ def test_uat26_special_operation_keeps_spacer_word_hold_without_simulation():
     s = mud_system_case(dead_vol=0)
     s["job_type"] = "CMT PLUG"
     assert et.compute_phase_status(s)["phase7"]["level"] == "warning"
-    assert any("pending UAT26-B" in issue for issue in ps.refresh_lab_payloads(s))
+    assert any("Phase VII" in issue and "Spacer" in issue for issue in ps.refresh_lab_payloads(s))
+    with pytest.raises(ValueError, match="does not use a conventional"):
+        sp.formulation_from_state(s)
     assert not pumping_simulation.simulation_applicable(s["job_type"])
 
 

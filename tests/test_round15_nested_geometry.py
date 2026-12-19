@@ -1546,6 +1546,9 @@ def test_protected_geometry_engines_catalog_template_and_negative_mutation():
     root = Path(__file__).resolve().parents[1]
     for name, digest in expected.items():
         original = (root / name).read_bytes()
+        if name == "master_template.docx":
+            from test_round13b_post_b4_word_quality import before_uat26_b_template
+            original = before_uat26_b_template(original)
         if name == "cement_charts_engine.py":
             from test_uat_round9a_catalog import original_companion_source
             original = original_companion_source(original)
@@ -5477,7 +5480,10 @@ def test_cfw128_c2e5_import_and_no_production_caller_isolation(monkeypatch):
     root=Path('.');path=root/'cfw128_c2e5_effective_schedule.py'
     def verify():
         tree=ast.parse(path.read_text());names={n.module for n in ast.walk(tree) if isinstance(n,ast.ImportFrom)}|{a.name for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names}
-        assert names<={'dataclasses','fractions','math','re','typing','cement_chart_model','project_state','materials_db','engineering_tools'}
+        from tests.hpna03c_compatibility import before_uat26_b
+        before_uat26_b(path.read_text().encode(), path.name)
+        assert names<={'dataclasses','fractions','math','re','typing','cement_chart_model','project_state',
+                       'materials_db','engineering_tools','standalone_spacer','decimal'}
         assert not {'eval','exec','__import__','import_module','open'}&{n.id for n in ast.walk(tree) if isinstance(n,ast.Name)}
         for other in root.glob('*.py'):
             if other.name=='cfw128_integration_abi.py':
@@ -6169,7 +6175,9 @@ def cfw09_original_adapter_source(source, required=False):
 
 def gate3_assert_numeric_imports(path):
     import ast
-    tree=ast.parse(gate3_original_numeric_font_source(cfw09_original_adapter_source(path.read_text().encode(), required=True)))
+    from tests.hpna03c_compatibility import before_uat26_b
+    source = before_uat26_b(path.read_text().encode(), path.name)
+    tree=ast.parse(gate3_original_numeric_font_source(cfw09_original_adapter_source(source, required=True)))
     expected={'DOC58_SI_CANDIDATE_03_TF2R_ER03':'vertical','DOC58_G2D1_DIR_SCRATCH_01_ER03':'directional',
         'cfw128_er03_event_aligned_vertical':'event_vertical','cfw128_er03_event_aligned_directional':'event_directional'}
     actual=[(a.name,a.asname) for n in ast.walk(tree) if isinstance(n,ast.Import) for a in n.names]
@@ -10510,7 +10518,8 @@ def test_stage3_admits_only_current_phase_vii_auxiliary_sources(bug01_reviewed_r
 def test_arial_numeric_presentation_import_inverse_negatives(fault, tmp_path):
     import subprocess
     from pathlib import Path
-    source = Path('cfw128_er03_numeric_adapter.py').read_bytes()
+    from tests.hpna03c_compatibility import uat26_a_accepted_source
+    source = uat26_a_accepted_source('cfw128_er03_numeric_adapter.py')
     original = gate3_original_numeric_font_source(cfw09_original_adapter_source(source, required=True))
     assert original == subprocess.check_output(['git', 'show', 'da0b60bc0e79d967144bd676db59fc71ac08e9c0:cfw128_er03_numeric_adapter.py'])
     stage = b'    from chart_fonts import apply_arial\n'
@@ -11619,3 +11628,101 @@ def test_err_b1_unavailable_geometry_advisory_keeps_well_editor(bug01_reviewed_r
     app.run()
     assert not app.exception
     assert not any('geometry check unavailable' in item.value for item in app.warning)
+
+
+def test_uat26_b_live_app_mud_system_r4a_and_word(bug01_reviewed_report_base, monkeypatch, tmp_path):
+    import cfw128_er03_numeric_adapter as adapter
+    from cfw128_integration_abi import compose_nominal_tracking
+    from project_state import MUD_SYSTEM_SPACER_QC, OPERATIONAL_LAB_REVIEWS
+    from standalone_spacer import SYSTEM_CONFIG_KEY
+    from rheology import RPM_ORDER
+    from docx import Document
+    from io import BytesIO
+
+    case = R4A_UNIFIED_B1_CASES[0]
+    owner, app = r4a_unified_b3_reviewed_app(bug01_reviewed_report_base, case)
+    cfg = app.session_state["fluids_config"]
+    cfg["active"].append("Spacer")
+    cfg["params"]["Spacer"] = {"volume": 10., "density": "110", "pump_rate": "8",
+                               "material_name": "Conventional draft"}
+    cfg[SYSTEM_CONFIG_KEY] = {"system": "Mud System", "dead_vol": 2., "thinner_dose": 12.345}
+    # Measured-style independent synthetic fixture, confirmed through the actual Phase VII control.
+    dials = tuple(map(str, (120, 98, 70, 50, 26, 17, 15)))
+    app.session_state[MUD_SYSTEM_SPACER_QC] = {"rheology": {"bhct_down": {
+        "selected": True, "readings": dict(zip(RPM_ORDER, dials)),
+        "gel_10_sec": "5", "gel_10_min": "9"}}}
+    # Persisted RPM keys are strings; adjacent fluids retain their own reviewed records.
+    row = app.session_state[MUD_SYSTEM_SPACER_QC]["rheology"]["bhct_down"]
+    row["readings"] = {str(rpm): value for rpm, value in row["readings"].items()}
+    owner.phase(app, "phase7")
+    confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+    assert not confirm.disabled
+    confirm.click().run()
+    assert "Spacer" in app.session_state[OPERATIONAL_LAB_REVIEWS]["receipts"]
+
+    captured = []
+    real_run = adapter.run_app_prediction
+    def observe(source, **scope):
+        solved = real_run(source, **scope)
+        captured.append((deepcopy(source), scope, solved))
+        return solved
+    monkeypatch.setattr(adapter, "run_app_prediction", observe)
+    owner.phase(app, "phase10")
+    assert not app.error, [item.value for item in app.error]
+    assert app.toggle(key="_include_simulation_widget").value
+    button = next(b for b in app.button if b.label == "Build Word Document")
+    assert not button.disabled
+    button.click().run(timeout=150)
+    owner.healthy(app)
+    assert not app.error, [item.value for item in app.error]
+    assert len(captured) == 1
+    source, scope, solved = captured[0]
+    assert solved.method[:2] == ("R4A_COMPILED_ONLY_V1", "R4A_COMPILED")
+    adapter.validate_app_prediction(source, solved, **scope)
+    composition = compose_nominal_tracking(source, expected_app_source_sha=scope["expected_app_source_sha"])
+    spacer = next(stage for stage in composition.schedule.stages if stage.name == "Spacer")
+    assert spacer.density_pcf == 118. and spacer.volume_bbl == 10.
+    assert ("Spacer", "material_name", "Mud") in composition.numerical_source_fields
+    assert ("Spacer", "pump_rate", "8") in composition.numerical_source_fields
+    proof = next(fluid for fluid in solved.fluids if fluid.name == "Spacer")
+    assert proof.raw_readings == tuple(zip(RPM_ORDER, dials))
+    assert proof.density_ppg == adapter.vertical.pcf_to_ppg(118.)
+    assert proof.gel_pa == 9 * adapter.vertical.LBF100FT2_TO_PA
+    assert proof.tau_y_pa > 0
+    data = app.session_state["_compiled_doc_bytes"]
+    (tmp_path / "mud-system-r4a.docx").write_bytes(data)
+    doc = Document(BytesIO(data))
+    table = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Data")
+    assert [cell.text for cell in table.rows[-1].cells] == ["2", "Magneset Thinner", "Dispersant", "148.1 lb", "12.3"]
+    assert sum(p.text == "VII. Laboratory Report" for p in doc.paragraphs) == 1
+    captions = [p.text for p in doc.paragraphs]
+    assert not any("Spacer Laboratory" in text or "Spacer Sample" in text for text in captions)
+    assert {t.cell(0, 0).text for t in doc.tables}.isdisjoint({"Spacer Additives Data", "Spacer Lab Report"})
+
+
+@pytest.mark.parametrize("job", ['CSG 9 5/8"', 'LNR 7"', 'TIE BACK LNR 7"'])
+def test_uat26_b_nominal_source_projection_uses_mud_system_for_existing_jobs(bug01_reviewed_report_base, job):
+    from app_build_identity import current_app_build_identity
+    from cfw128_integration_abi import compose_nominal_tracking
+    from cfw128_c2e_volume_tracking import preview_fluid_tracking
+    from standalone_spacer import SYSTEM_CONFIG_KEY
+    s = b2_measured_source(bug01_reviewed_report_base, job)
+    s["fluids_config"]["active"].append("Spacer")
+    s["fluids_config"]["params"]["Spacer"] = {
+        "volume": 10., "density": "110", "pump_rate": "8", "material_name": "Conventional draft"}
+    s["fluids_config"][SYSTEM_CONFIG_KEY] = {"system": "Mud System", "dead_vol": 2.}
+    s["mud_density"] = "148-152"
+    s["fluids_config"]["params"]["Displacement Fluid"]["volume"] = 20.
+    sha = current_app_build_identity()
+    source = compose_nominal_tracking(s, expected_app_source_sha=sha)
+    stage = next(v for v in source.schedule.stages if v.name == "Spacer")
+    assert stage.density_pcf == 150. and stage.volume_bbl == 10.
+    assert ("Spacer", "material_name", "Mud") in source.numerical_source_fields
+    assert ("Spacer", "pump_rate", "8") in source.numerical_source_fields
+    preview = preview_fluid_tracking(source.geometry, s, expected_app_source_sha=sha)
+    projected = next(v for v in preview.stages if v.name == "Spacer")
+    assert projected.density_pcf == 150. and projected.volume_bbl == 10.
+    assert s["fluids_config"]["params"]["Spacer"]["density"] == "110"
+    s["mud_density"] = ""
+    with pytest.raises(ValueError):
+        compose_nominal_tracking(s, expected_app_source_sha=sha)

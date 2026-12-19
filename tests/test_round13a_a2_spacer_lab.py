@@ -585,3 +585,28 @@ def test_uat25_b_reset_keeps_other_inputs_and_cannot_reinstate_review():
         ps.spacer_lab_payload(app.session_state, rebuild=False)
     widget(app, "button", "Confirm measured lab results").click().run()
     assert ps.spacer_lab_payload(app.session_state, rebuild=False)["rheology"]
+
+
+def test_uat26_b_received_mud_gel_survives_navigation_without_touching_conventional_qc():
+    from unittest.mock import patch
+    from phase_7_lab import commit_pending_mud_rpm
+    from project_state import MUD_SYSTEM_SPACER_QC
+    from standalone_spacer import SYSTEM_CONFIG_KEY
+
+    owner = ("default_project", "proof")
+    key = "_rheo_spacer_mud_system_bhct_down_gel_10_min_default_project_proof"
+    state = {
+        "_spacer_system_lab_owner": owner, "_app_mode_key": "phase6", key: "9",
+        "fluids_config": {"active": ["Spacer"], SYSTEM_CONFIG_KEY: {"system": "Mud System"}},
+        MUD_SYSTEM_SPACER_QC: {"rheology": {"bhct_down": {"selected": True, "readings": {}}}},
+        "lab_qc_params": {"Spacer": {"rheology": {"bhct_down": {"gel_10_min": "17"}}}},
+    }
+    import streamlit as st
+    with patch.object(st, "session_state", state):
+        commit_pending_mud_rpm()
+        assert state[MUD_SYSTEM_SPACER_QC]["rheology"]["bhct_down"]["gel_10_min"] == "9"
+        assert state["lab_qc_params"]["Spacer"]["rheology"]["bhct_down"]["gel_10_min"] == "17"
+        assert "_spacer_system_lab_owner" not in state
+        state[key] = "90"
+        commit_pending_mud_rpm()
+        assert state[MUD_SYSTEM_SPACER_QC]["rheology"]["bhct_down"]["gel_10_min"] == "9"

@@ -49,8 +49,36 @@ def assert_procedure_indent_delta(candidate, baseline):
             assert current.read(name) == original, name
 
 
+UAT26_B_TEMPLATE = "416499940dc9c989759c9f2094ead282e42fc661a81b686f48555edf324624f9"
+UAT26_B_SPACER_REGION = "8e960e688e394fd0a4e67bbd7b85bdfdebcc1962e168db837ffb78b71aa25663"
+
+
+def before_uat26_b_template(template):
+    """Match the exact Mud System insertion and restore only the original Section VI XML."""
+    from tests.hpna03c_compatibility import UAT26_B_PARENT
+    assert sha256(template).hexdigest() == UAT26_B_TEMPLATE
+    baseline = subprocess.check_output(["git", "show", UAT26_B_PARENT + ":master_template.docx"])
+    assert sha256(baseline).hexdigest() == APPROVED_TEMPLATE_SHA
+    with ZipFile(BytesIO(template)) as live, ZipFile(BytesIO(baseline)) as prior:
+        assert live.namelist() == prior.namelist()
+        source = prior.read("word/document.xml")
+        current = live.read("word/document.xml")
+        opening = re.findall(rb'<w:p w14:paraId="33878366"[^>]*>.*?</w:p>', source, re.S)
+        inserted = re.findall(rb'<w:p w14:paraId="67260000"[^>]*>.*?<w:p w14:paraId="33878366"[^>]*>.*?</w:p>', current, re.S)
+        assert len(opening) == len(inserted) == 1
+        assert sha256(inserted[0]).hexdigest() == UAT26_B_SPACER_REGION
+        active, inactive = b'{%p if not has_spacer %}', b'{%p if not has_spacer and not mud_system_spacer %}'
+        assert source.count(active) == current.count(inactive) == 1
+        assert current.replace(inserted[0], opening[0], 1).replace(inactive, active, 1) == source
+        for name in prior.namelist():
+            if name != "word/document.xml":
+                assert live.read(name) == prior.read(name), name
+    return baseline
+
+
 def before_template_alignment(template):
     """Prove the current local indent, then recover the fixed historical reference."""
+    template = before_uat26_b_template(template)
     assert sha256(template).hexdigest() == APPROVED_TEMPLATE_SHA
     assert_procedure_indent_delta(template, pre_indent_template())
     historical = subprocess.check_output(['git', 'show', PRE_ALIGNMENT_TEMPLATE + ':master_template.docx'])
@@ -234,7 +262,7 @@ def test_ct_duration_is_one_decimal_minute_projection(valid_ct, volume, rate, di
 
 def test_procedure_template_delta_rejects_wrong_missing_or_unrelated_changes():
     original = pre_indent_template()
-    current = Path(report.TEMPLATE_PATH).read_bytes()
+    current = before_uat26_b_template(Path(report.TEMPLATE_PATH).read_bytes())
     assert_procedure_indent_delta(current, original)
     for part, old, new in (
         ('word/document.xml', PROCEDURE_INDENT, b''),
@@ -314,3 +342,23 @@ def test_rendered_procedure_indent_preserves_generated_and_reviewed_content(vali
             props.remove(indent)
         assert before.styles['Normal']._element.xml == after.styles['Normal']._element.xml
         assert before._element.xml == after._element.xml
+
+
+def test_uat26_b_template_scope_rejects_outside_and_spacer_mutations():
+    current = Path(report.TEMPLATE_PATH).read_bytes()
+    assert sha256(before_uat26_b_template(current)).hexdigest() == APPROVED_TEMPLATE_SHA
+    for part, token in (
+        ("word/document.xml", b"Spacer Data"),
+        ("word/document.xml", b"VI. Pre-flush Program"),
+        ("word/settings.xml", b"updateFields"),
+    ):
+        modified = BytesIO()
+        with ZipFile(BytesIO(current)) as live, ZipFile(modified, "w") as out:
+            for info in live.infolist():
+                data = live.read(info)
+                if info.filename == part:
+                    assert token in data
+                    data = data.replace(token, token[:-1] + b"X", 1)
+                out.writestr(info, data)
+        with pytest.raises(AssertionError):
+            before_uat26_b_template(modified.getvalue())

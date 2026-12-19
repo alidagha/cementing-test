@@ -1,4 +1,6 @@
 """A-5: Diesel uses existing Procedure, Word, persistence and review authorities."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
@@ -119,7 +121,7 @@ def test_diesel_changes_do_not_drift_manual_executive_summary(projects, field, v
 
 
 def test_protected_template_generic_sequence_contract_already_accepts_diesel(projects):
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
     state = projects()
     ctx = context(state)
     rows = [row for row in ctx['fluids_train'] if row['name'] == 'Diesel']
@@ -132,7 +134,7 @@ def test_protected_template_generic_sequence_contract_already_accepts_diesel(pro
     diesel = [r for r in table.rows if any(c.text.strip() == 'Diesel' for c in r.cells)]
     assert len(diesel) == 1
     print('Diesel Word row:', [cell.text for cell in diesel[0].cells])
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
 
 
 @pytest.mark.parametrize('source', ['canonical', 'legacy'])
@@ -336,7 +338,7 @@ def test_real_build_and_active_obm_save_restore_keep_diesel_and_current_consumer
     assert current['_pumping_simulation_source'] == pumping.source_signature(current)
     assert current['fluid_data']['Diesel']['material_name'] == 'Diesel'
     assert_diesel_word_scope(Document(BytesIO(data)), True)
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
     # Retire the actual compiled output on the first active operational edit.
     CASE.phase(restored, 'phase4')
     restored.number_input(key='vol_Diesel').set_value(24.).run()

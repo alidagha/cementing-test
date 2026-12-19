@@ -1992,10 +1992,90 @@ def before_uat26_a(source, filename):
     return parent
 
 
-def uat24_b2_previous_source(filename):
+UAT26_B_PARENT = "fa2d15c501bd7164edbc1faaa291c90b13c724cc"
+UAT26_B_SOURCE_PINS = {
+    "centralizer_adapter.py": (
+        "afdc10cfe558ef557e5e2e52e73ad1c83bc44550e6a0099e62457bebe5ea846f",
+        "244c7efe95fb45b9c3d818791c1ccc71b62e2a8238cfa5d24fb59e4ddeac0d36",
+    ),
+    "cfw128_c2e5_effective_schedule.py": (
+        "1cac1549eeaeff3259f3843ebfc4ac98d31df25a11bb3b7e01f5011ccabc0441",
+        "48e0481ba1d8464b8db54c542ccbb5a0e006c7e6f18a15d79398608fc564afa7",
+    ),
+    "cfw128_c2e_volume_tracking.py": (
+        "0ee0d6b1ea151701e766a1b377a2e681fe92f104e64d5b9e0ae2bbc2febd73e3",
+        "c4b9dfdd197672d9768420ab20472748ebe3ade7bf35c0162a17df101973c9d8",
+    ),
+    "cfw128_er03_numeric_adapter.py": (
+        "494c3bcf493fe922167bfc0593ffc3d013cbf054199c65a9873061b68d05ba1f",
+        "b7723634ed01fb9dad643d4b885daf22b45054e7b8ca24b1cf3d51f51228011a",
+    ),
+    "cfw128_integration_abi.py": (
+        "86608839571a0e10265a334a38c2861b7bd3489f5d9bb7ce60bf63dacbbf6839",
+        "90b28b716d317edcab98f934c92c6b655d38cb4f0f2a9febda0d228407b027a9",
+    ),
+    "engineering_tools.py": (
+        "1a363ebd1b398a9283698cb01b66a801eeeb56a3268c219704451d02f7239a4c",
+        "cd162f8f5043e77e69601318aa91bd3ab52ccf21466705ecbeb8538f8b793fa4",
+    ),
+    "phase_10_procedure.py": (
+        "d4f18ae614672869c8f6ad25fc1a49bdd17b145b09d815186cd7d4c558d206cd",
+        "1e157b584066fd121150f777de32f747de9265b85e39fd004acf23faf22588f2",
+    ),
+    "phase_6_spacer.py": (
+        "6c08665ef8e98a0059c531d3bb7927297f772f133a9c7942a86ef951e1640706",
+        "f7122eac25e2082862dc75548ee74199ee4dd7d25231c5e06408a9a7a9e69b74",
+    ),
+    "phase_7_lab.py": (
+        "4f51f348b81d346d61456efbb991bd1a00459d9409c80e6ba694e50cff2e80b4",
+        "5b2fe18ba6a19be3153e6729b88b6fac478fa32b1e236c190550f1ce062c9bd4",
+    ),
+    "project_io.py": (
+        "61d8c307d6d2f2e8f2768b84bcfa0ebdbeb119be50f98a215c69cc91b2e96f0b",
+        "87d5d117f7b8e30393b8473c28e08b0d5ee5c99d906efec25bc139d5318379be",
+    ),
+    "project_state.py": (
+        "55aa86377c277dfe35480275cecf3f3e775f275c1722abe8975aee2912824896",
+        "c14621054885837c88e170691a54fec1e9d5f15f60b18d6da9e813d9b425212d",
+    ),
+    "pumping_simulation.py": (
+        "1864b59463d8a117227ab3b5540a4dc75263a3c0f33199093c7fc9b676602888",
+        "843f2fb98d81a206aee09688bff47b4c4d0e7d02b2c4f4efc666875acb0b34cc",
+    ),
+    "standalone_spacer.py": (
+        "9be5516fe5c21a2785cc1c4a3a72815b052c1df226e36ee972c49d6f7d7826fc",
+        "a0a5e5b5570a09b553ec40e49e6e6aac095bfbd5d2d9bb9cfbe2323f313bf273",
+    ),
+    "well_report.py": (
+        "d5925bf9d7d738605e972788d7169a3833a473ac72889e830b7db74251c8466e",
+        "c8a3c92dd37a90e468029e0328954d7353c8dcf76de2899b4fb684b69e972a28",
+    ),
+}
+
+
+def before_uat26_b(source, filename):
+    if filename not in UAT26_B_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, candidate_pin = UAT26_B_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT26_B_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+def uat26_a_accepted_source(filename):
     from pathlib import Path
 
-    source = before_uat26_a(Path(filename).read_bytes(), filename)
+    if filename == "master_template.docx":
+        from test_round13b_post_b4_word_quality import before_uat26_b_template
+        return before_uat26_b_template(Path(filename).read_bytes())
+    return before_uat26_b(Path(filename).read_bytes(), filename)
+
+
+def uat24_b2_previous_source(filename):
+    source = before_uat26_a(uat26_a_accepted_source(filename), filename)
     source = before_uat25_b(source, filename)
     source = before_uat25_a(source, filename)
     return before_uat24_b2(before_uat24_ci_recovery(source, filename), filename)

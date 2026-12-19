@@ -67,7 +67,6 @@ def validate_config(config, job_type):
 SYSTEM_CONFIG_KEY = "spacer_system_config"
 SPACER_SYSTEMS = ("Spacer", "Mud System")
 DEFAULT_THINNER_DOSE = 35.0
-MUD_SYSTEM_HOLD = "Mud System Spacer Lab review and Word export are pending UAT26-B."
 
 
 def validate_system_config(config):
@@ -95,6 +94,15 @@ def spacer_system(state):
     return config["system"]
 
 
+def mud_system_spacer_active(state):
+    return ("Spacer" in state.get("fluids_config", {}).get("active", ())
+            and spacer_system(state) == "Mud System")
+
+
+def mud_system_spacer_dose(state):
+    return state["fluids_config"][SYSTEM_CONFIG_KEY].get("thinner_dose", DEFAULT_THINNER_DOSE)
+
+
 def mud_system_spacer_density(state):
     """Use the same validated range mean as Displacement Fluid."""
     raw = state.get("mud_density", state.get("well_data", {}).get("mud_density"))
@@ -115,7 +123,7 @@ def mud_system_formulation(state):
     volume = _number(source.get("volume"), "Phase IV Spacer volume", positive=True)
     density = mud_system_spacer_density(state)
     dead = _number(config.get("dead_vol"), "Mud System Spacer Dead volume")
-    dose = config.get("thinner_dose", DEFAULT_THINNER_DOSE)
+    dose = mud_system_spacer_dose(state)
     if dose is None:
         raise ValueError("Mud System Spacer: enter Magneset Thinner dosage.")
     required_mud = volume + dead
@@ -256,7 +264,7 @@ def formulation_from_state(state):
     if "Spacer" not in cfg.get("active", []):
         raise ValueError("Standalone Spacer is inactive.")
     if spacer_system(state) == "Mud System":
-        raise ValueError(MUD_SYSTEM_HOLD)
+        raise ValueError("Mud System Spacer does not use a conventional Spacer formulation or lab cup.")
     source = cfg.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
     config = state.get(CONFIG_KEY, {})
     job = state.get("job_type", 'CSG 20"')
