@@ -1,6 +1,7 @@
 """Canonical project state, calculation refresh and review of edited report text."""
 from datetime import date, datetime
 from copy import deepcopy
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -161,6 +162,7 @@ def restore_canonical_fields(state):
         refresh_well_derived(state)
     reconcile_fluid_applicability(state)
     reconcile_ct_stage_selection(state)
+    refresh_mud_system_spacer(state)
 
 
 def reconcile_ct_stage_selection(state):
@@ -324,6 +326,47 @@ def invalidate_document(state):
         state.pop(key, None)
 
 
+def retire_spacer_review(state):
+    state.get(OPERATIONAL_LAB_REVIEWS, {}).get("receipts", {}).pop("Spacer", None)
+    qc = state.get("lab_qc_params", {}).get("Spacer")
+    if isinstance(qc, dict):
+        qc["reviewed"] = False
+        qc.pop("review_signature", None)
+    state.pop("lab_payload_Spacer", None)
+    state.get("lab_source_signatures", {}).pop("Spacer", None)
+    invalidate_document(state)
+
+
+def refresh_mud_system_spacer(state):
+    """Keep the saved Phase IV projection current without writing its input draft."""
+    from standalone_spacer import SYSTEM_CONFIG_KEY, mud_system_spacer_density, spacer_system
+    fluids = state.get("fluids_config", {})
+    if "Spacer" not in fluids.get("active", []):
+        fluids.pop(SYSTEM_CONFIG_KEY, None)
+    if spacer_system(state) != "Mud System":
+        retire_stale_mud_system_spacer_review(state)
+        return
+    # Keep both drafts, but never retain a conventional cup confirmation in this mode.
+    qc = state.get("lab_qc_params", {}).get("Spacer")
+    if isinstance(qc, dict) and (qc.get("reviewed") or "review_signature" in qc):
+        qc["reviewed"] = False
+        qc.pop("review_signature", None)
+        invalidate_document(state)
+    state.pop("lab_payload_Spacer", None)
+    state.get("lab_source_signatures", {}).pop("Spacer", None)
+    retire_stale_mud_system_spacer_review(state)
+    row = state.get("fluid_data", {}).get("Spacer")
+    if isinstance(row, dict):
+        try:
+            weight = mud_system_spacer_density(state)
+        except ValueError:
+            weight = None
+        row.update(material_name="Mud", density="" if weight is None else format(Decimal(str(weight)), "f"),
+                   effective_density=weight)
+        row.pop("pv_cp", None)
+        row.pop("yp_lbf100ft2", None)
+
+
 def validate_material_properties(state):
     """Current property provenance is explicit; only version zero is historical."""
     version = state.get("material_property_schema", 0)
@@ -401,6 +444,10 @@ def purge_inactive_slurries(state, active):
     # Standalone Spacer follows the existing generic Spacer cleanup policy,
     # rather than cement's archived-formulation policy.
     if "Spacer" not in active:
+        from standalone_spacer import SYSTEM_CONFIG_KEY
+        state.get("fluids_config", {}).pop(SYSTEM_CONFIG_KEY, None)
+        state.pop(MUD_SYSTEM_SPACER_QC, None)
+        state.get(OPERATIONAL_LAB_REVIEWS, {}).get("receipts", {}).pop("Spacer", None)
         state.pop("standalone_spacer_config", None)
         state.pop("lab_payload_Spacer", None)
         state.get("lab_source_signatures", {}).pop("Spacer", None)
@@ -408,7 +455,7 @@ def purge_inactive_slurries(state, active):
         if isinstance(spacer_qc, dict):
             spacer_qc["reviewed"] = False
         for key in list(state):
-            if str(key).startswith(("_standalone_spacer_", "_rheo_spacer_", "_editor_lab_tbl_spacer_",
+            if str(key).startswith(("_spacer_system_", "_rheo_spacer_mud_system_", "_standalone_spacer_", "_rheo_spacer_", "_editor_lab_tbl_spacer_",
                                     "_editor_source__editor_lab_tbl_spacer_")):
                 state.pop(key, None)
     saved_fields = ("cement_additives_dfs", "cement_params", "lab_grid_dfs", "lab_qc_params")
@@ -519,6 +566,8 @@ def refresh_fluids(state):
     cfg["active"] = active
     if not active:
         raise ValueError("Phase IV: select and configure the fluid train before export")
+    from standalone_spacer import mud_system_spacer_density, spacer_system
+    mud_spacer = "Spacer" in active and spacer_system(state) == "Mud System"
     old = state.get("fluid_data", {})
     result = {}
     cumulative = 0.0
@@ -541,10 +590,17 @@ def refresh_fluids(state):
         density = source.get("density")
         if name == "Displacement Fluid":
             density = state.get("mud_density") or state.get("well_data", {}).get("mud_density")
-        if density is None or not str(density).strip():
-            raise ValueError(f"Phase IV: {name}: enter the fluid density before export")
-        density = str(density)
-        effective = require_fluid_density(name, density)
+        if name == "Spacer" and mud_spacer:
+            try:
+                effective = mud_system_spacer_density(state)
+            except ValueError as exc:
+                raise ValueError(f"Phase IV: Mud System Spacer needs valid Mud Weight in Phase II & III. {exc}") from exc
+            density = format(Decimal(str(effective)), "f")
+        else:
+            if density is None or not str(density).strip():
+                raise ValueError(f"Phase IV: {name}: enter the fluid density before export")
+            density = str(density)
+            effective = require_fluid_density(name, density)
         if source.get("pump_rate") is None or not str(source["pump_rate"]).strip():
             raise ValueError(f"Phase IV: {name}: enter the pump rate before export")
         rate = str(source["pump_rate"])
@@ -560,6 +616,8 @@ def refresh_fluids(state):
         material_name = source.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES.get(name, ""))
         if name == "Diesel":
             material_name = materials_db.DEFAULT_MATERIAL_NAMES[name]
+        elif name == "Spacer" and mud_spacer:
+            material_name = "Mud"
         elif name == "Pre Flush":
             require_preflush_material_name(material_name)
         if name in ("Spacer Ahead", "Spacer Behind"):
@@ -646,12 +704,36 @@ def _cement_lab_only(job):
 def phase7_lab_fluids(state, *, include_mud=False):
     """Phase VII selection shares the existing hydraulic applicability rule."""
     allowed = materials_db.PHASE7_VISIBLE_LAB_FLUIDS if include_mud else materials_db.PHASE7_LAB_FLUIDS
+    from standalone_spacer import mud_system_spacer_active
     candidates = materials_db.PLACEMENT_SLURRIES if _cement_lab_only(state.get("job_type")) else (*allowed, "Spacer")
+    if mud_system_spacer_active(state) and "Spacer" not in candidates:
+        candidates = (*candidates, "Spacer")
     return [fluid for fluid in state.get("fluids_config", {}).get("active", [])
             if fluid in candidates and fluid in available_fluid_types(state)]
 
 
 OPERATIONAL_LAB_REVIEWS = "operational_lab_review_receipts"
+MUD_SYSTEM_SPACER_QC = "mud_system_spacer_lab_qc"
+
+
+def measured_lab_qc(state, fluid):
+    from standalone_spacer import mud_system_spacer_active
+    if fluid == "Spacer" and mud_system_spacer_active(state):
+        return state.get(MUD_SYSTEM_SPACER_QC, {})
+    return state.get("lab_qc_params", {}).get(fluid, {})
+
+
+def retire_stale_mud_system_spacer_review(state):
+    if OPERATIONAL_LAB_REVIEWS not in state:
+        return
+    receipts = validate_operational_lab_reviews(state[OPERATIONAL_LAB_REVIEWS])
+    if "Spacer" in receipts:
+        try:
+            require_measured_lab_review(state, "Spacer")
+        except ValueError:
+            del receipts["Spacer"]
+            invalidate_document(state)
+
 
 
 def validate_operational_lab_reviews(record):
@@ -660,7 +742,7 @@ def validate_operational_lab_reviews(record):
             or not isinstance(record["receipts"], dict)):
         raise ValueError(f"{OPERATIONAL_LAB_REVIEWS}: expected version 1 and a receipt map.")
     for fluid, digest in record["receipts"].items():
-        if (fluid not in materials_db.RHEOLOGY_ONLY_FLUIDS or not isinstance(digest, str)
+        if (fluid not in (*materials_db.RHEOLOGY_ONLY_FLUIDS, "Spacer") or not isinstance(digest, str)
                 or re.fullmatch(r"[0-9a-f]{64}", digest) is None):
             raise ValueError(f"{OPERATIONAL_LAB_REVIEWS}: invalid fluid or digest.")
     return record["receipts"]
@@ -671,6 +753,8 @@ def _retire_inapplicable_operational_reviews(state):
         return
     receipts = validate_operational_lab_reviews(state[OPERATIONAL_LAB_REVIEWS])
     retired = receipts.keys() - set(phase7_lab_fluids(state, include_mud=True))
+    retire_stale_mud_system_spacer_review(state)
+    retired.discard("Spacer")
     for fluid in retired:
         del receipts[fluid]
     if retired:
@@ -678,9 +762,12 @@ def _retire_inapplicable_operational_reviews(state):
 
 
 def operational_lab_review_digest(state, fluid):
-    if fluid not in materials_db.RHEOLOGY_ONLY_FLUIDS or phase7_lab_fluids(state).count(fluid) != 1:
+    from standalone_spacer import mud_system_spacer_active, mud_system_formulation, mud_system_spacer_dose
+    mud_spacer = fluid == "Spacer" and mud_system_spacer_active(state)
+    if ((not mud_spacer and fluid not in materials_db.RHEOLOGY_ONLY_FLUIDS)
+            or phase7_lab_fluids(state).count(fluid) != 1):
         raise ValueError("Select exactly one applicable fluid in Phase IV.")
-    qc = state.get("lab_qc_params", {}).get(fluid, {})
+    qc = measured_lab_qc(state, fluid)
     if not isinstance(qc, dict) or set(qc) - {"rheology"}:
         raise ValueError("Use the measured Phase VII rheology record.")
     measured = validate_lab_rheology(qc, fluid)
@@ -691,6 +778,21 @@ def operational_lab_review_digest(state, fluid):
     bhct, bhst = well.get("bhct", state.get("bhct")), well.get("bhst", state.get("bhst"))
     if not lab_temperature_valid(bhct, bhst):
         raise ValueError("Correct BHCT/BHST before confirming the lab results.")
+    if mud_spacer:
+        from rheology import validate_rheology_inputs
+        validate_rheology_inputs(qc.get("rheology", {}))
+        if not measured["bhct_down"]["selected"]:
+            raise ValueError("Spacer: select BHCT — Ramp-Down Rheology.")
+        recipe = mud_system_formulation(state)
+        mud_type = state.get("mud_type", well.get("mud_type"))
+        if mud_type not in ("WBM", "OBM"):
+            raise ValueError("Select the actual Mud Type in Phase II & III.")
+        selected = {name: [row["readings"], row["gel_10_sec"], row["gel_10_min"]]
+                    for name, row in measured.items() if row["selected"]}
+        return fingerprint(["app-operational-lab-review/1", "Spacer", "Mud System", "Mud", mud_type,
+                            recipe["density_pcf"], mud_system_spacer_dose(state),
+                            state["fluids_config"]["spacer_system_config"]["dead_vol"], recipe["volume_bbl"],
+                            float(bhct), float(bhst), selected])
     params = state.get("fluids_config", {}).get("params", {})
     fluid_row = params.get(fluid, state.get("fluid_data", {}).get(fluid, {}))
     if not isinstance(fluid_row, dict):
@@ -934,10 +1036,12 @@ def refresh_lab_payloads(state):
     _retire_inapplicable_operational_reviews(state)
     measured = phase7_lab_fluids(state, include_mud=True)
     cement_only = _cement_lab_only(state.get("job_type"))
+    from standalone_spacer import mud_system_spacer_active
     for slurry in state.get("fluids_config", {}).get("active", []):
-        if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:
+        mud_spacer = slurry == "Spacer" and mud_system_spacer_active(state)
+        if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES and not mud_spacer:
             continue
-        if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
+        if mud_spacer or slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
             if slurry in measured:
                 try:
                     require_measured_lab_review(state, slurry)
@@ -1056,9 +1160,12 @@ def prepare_calculations(state):
         issues += refresh_cement_calculations(state)
         issues += refresh_preflush(state)
         if "Spacer" in state.get("fluids_config", {}).get("active", []):
-            from standalone_spacer import formulation_from_state
+            from standalone_spacer import formulation_from_state, mud_system_formulation, spacer_system
             try:
-                formulation_from_state(state)
+                if spacer_system(state) == "Mud System":
+                    mud_system_formulation(state)
+                else:
+                    formulation_from_state(state)
             except ValueError as exc:
                 issues.append(f"Phase VI: {exc}")
         issues += refresh_lab_payloads(state)

@@ -72,6 +72,8 @@ def compose_nominal_tracking(state: dict, *, expected_app_source_sha: str,
         row=params[stage.name] if stage.name in params else old.get(stage.name,{})
         for key in ('material_name','pump_rate'):
             value=row.get(key) if type(row) is dict else None
+            if stage.density_source=='MUD_SYSTEM_SPACER:PHASE_II_III_EFFECTIVE_MUD_WEIGHT' and key=='material_name':
+                value='Mud'
             if value is not None and (type(value) not in (str,int,float) or type(value) is float and not math.isfinite(value)):
                 raise ValueError('Primitive finite numerical source metadata required.')
             metadata.append((stage.name,key,value))

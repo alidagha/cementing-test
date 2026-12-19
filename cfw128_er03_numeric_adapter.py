@@ -140,7 +140,10 @@ def capture_design_inputs(state, *, expected_app_source_sha):
         if intake.status!='CAPTURED_FOR_FUTURE_REVIEW':
             issues.append((name+':LAB_SOURCE_HOLD',','.join(intake.reason_codes)))
             continue
-        row=lab.get(name,{}).get('rheology',{}).get('bhct_down',{})
+        from standalone_spacer import mud_system_spacer_active
+        from project_state import measured_lab_qc
+        qc=measured_lab_qc(source,name) if name=='Spacer' and mud_system_spacer_active(source) else lab.get(name,{})
+        row=qc.get('rheology',{}).get('bhct_down',{})
         try:
             if row.get('selected') is not True:raise ValueError('Select the actual measured Gel row.')
             raw=tuple(row.get(k) for k in ('gel_10_sec','gel_10_min'))
@@ -419,9 +422,14 @@ def _stage_lab_intake(state, name, sha):
     lab=state.get('lab_qc_params',{});config=state.get('fluids_config',{})
     if type(lab) is not dict or type(config) is not dict or type(config.get('active')) is not list:
         raise ValueError('Canonical lab/fluid source records required.')
+    from standalone_spacer import mud_system_spacer_active, mud_system_formulation
+    from project_state import (MUD_SYSTEM_SPACER_QC, OPERATIONAL_LAB_REVIEWS, require_measured_lab_review,
+                               operational_lab_review_digest)
     active=config['active'];auxiliary=name in ('Spacer Ahead','Spacer Behind')
+    mud_spacer=name=='Spacer' and mud_system_spacer_active(state)
     current=name in lab
-    qc=lab.get(name);data=qc.get('rheology',{}) if type(qc) is dict else None
+    qc=state.get(MUD_SYSTEM_SPACER_QC) if mud_spacer else lab.get(name)
+    data=qc.get('rheology',{}) if type(qc) is dict else None
     row=data.get('bhct_down') if type(data) is dict else None
     legacy=name=='Pre Flush' and not current
     aux={}
@@ -434,7 +442,12 @@ def _stage_lab_intake(state, name, sha):
     # record excludes historical auxiliary data even when empty or unselected.
     projection={'fluid':name,'selected_count':active.count(name),'origin':'PHASE_IX' if legacy else 'PHASE_VII',
                 'qc':None if legacy else qc,'readings':raw}
-    if name=='Spacer':
+    if mud_spacer:
+        projection.update(system='Mud System', fluid_source=config.get('spacer_system_config'),
+                          mud_type=state.get('mud_type',state.get('well_data',{}).get('mud_type')),
+                          mud_density=state.get('mud_density',state.get('well_data',{}).get('mud_density')),
+                          review=state.get(OPERATIONAL_LAB_REVIEWS))
+    elif name=='Spacer':
         for key in ('lab_grid_dfs','lab_source_signatures','well_data','fluid_data'):
             if type(state.get(key,{})) is not dict:raise ValueError('Canonical Spacer source records required.')
         if type(config.get('params',{})) is not dict:raise ValueError('Canonical Phase IV parameters required.')
@@ -503,6 +516,19 @@ def _stage_lab_intake(state, name, sha):
         return ValidatedStageIntake('CAPTURED_FOR_FUTURE_REVIEW',('APP_VALIDATED_SEVEN_RPM_SOURCE',qualifier,'INSTRUMENT_PROVENANCE_UNVERIFIED'),
             'Engineering input only; no operator review or physical qualification asserted.',name,sha,identity,fingerprint([sha,name,identity]),tuple(readings),
             dataset=None if assumed else 'bhct_down',source_origin=origin,actual_ramp=actual,temperature_condition=temperature,qualification_hold=qualifier)
+    if mud_spacer:
+        try:
+            require_measured_lab_review(state,name)
+            review=operational_lab_review_digest(state,name)
+            recipe=mud_system_formulation(state)
+        except (ValueError,TypeError,KeyError,OverflowError) as exc:
+            return hold('STALE_REVIEW','MUD_SYSTEM_SPACER_REVIEW_REQUIRED',str(exc))
+        composition=fingerprint(['mud-system-spacer/1',recipe,review])
+        identity=fingerprint(['cfw128-reviewed-mud-system-spacer/1',identity,composition,review])
+        return LabIntakeSnapshot('CAPTURED_FOR_FUTURE_REVIEW',
+            ('INTACT_REVIEWED_BHCT_DOWN_SOURCE','INSTRUMENT_PROVENANCE_UNVERIFIED'),
+            'Current measured Mud System Spacer review proved; no physical qualification claimed.',
+            name,sha,identity,fingerprint([sha,name,identity]),tuple(readings),'Mud',composition,review)
     if set(qc)-{'rheology','reviewed','review_signature'}:
         return hold('INVALID_INPUT','LAB_METADATA_UNSUPPORTED','Spacer source cannot assert foreign instrument/review authority.')
     if qc.get('reviewed') is not True:return hold('REVIEW_REQUIRED','LAB_NOT_REVIEWED','Actual operator confirmation is required.')
@@ -687,7 +713,10 @@ def _run_numeric(state, expected_app_source_sha, boundary, engine, stepping, com
     stages=[];fluids={};proofs=[];params=source['fluids_config'].get('params',{});old=source.get('fluid_data',{})
     for stage in c.schedule.stages:
         row=params[stage.name] if stage.name in params else old.get(stage.name)
-        if type(row) is not dict or type(row.get('material_name')) is not str or not row['material_name'].strip():
+        material=row.get('material_name') if type(row) is dict else None
+        if stage.density_source=='MUD_SYSTEM_SPACER:PHASE_II_III_EFFECTIVE_MUD_WEIGHT':
+            material='Mud'
+        if type(row) is not dict or type(material) is not str or not material.strip():
             return held('MATERIAL_SOURCE_MISSING:'+stage.name)
         rate_raw=row.get('pump_rate')
         if type(rate_raw) not in (int,float,str) or type(rate_raw) is float and not math.isfinite(rate_raw):return held('RATE_SOURCE_INVALID:'+stage.name)
@@ -716,7 +745,7 @@ def _run_numeric(state, expected_app_source_sha, boundary, engine, stepping, com
         if (fluid.tau_y,fluid.K_pl,fluid.n_pl)!=(hb.tau_y_field_lbf_100ft2,hb.k_pa_s_n,hb.n_dimensionless):raise ValueError('HB transfer differs.')
         fluids[stage.name]=fluid
         proofs.append(FluidProof(stage.name,intake.source_identity,tuple((v.rpm,v.raw) for v in intake.readings),fit.tau_y_pa,fluid.tau_y,fluid.K_pl,fluid.n_pl,fluid.rho_ppg,fluid.gel_pa,origin,actual,'ASSUMED_BHCT_DOWN' if actual=='UNKNOWN' else ramp,temperature,operator,reviewed,qualifier))
-        stages.append(v.FluidStageSpec(fluid_type=stage.name,material_name=row['material_name'],volume_bbl=stage.volume_bbl,density_pcf=stage.density_pcf,rate_bpm=rate))
+        stages.append(v.FluidStageSpec(fluid_type=stage.name,material_name=material,volume_bbl=stage.volume_bbl,density_pcf=stage.density_pcf,rate_bpm=rate))
     # Distinct chronological keys even when initial/injected Mud properties match.
     mud=fluids['Displacement Fluid'];fluids['Mud']=v.Fluid(name='Mud',rho_ppg=mud.rho_ppg,mu_p_cp=0.,tau_y=mud.tau_y,n_pl=mud.n_pl,K_pl=mud.K_pl,gel_pa=gels['Mud'],frictionless_fluid=False)
     active=s.active_sections;ann=g.upper_pumping_annulus+g.lower_annulus;deep=active[-1]

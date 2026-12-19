@@ -430,6 +430,10 @@ def _fluid(state, name):
     row = state.get("fluids_config", {}).get("params", {}).get(name,
                 state.get("fluid_data", {}).get(name, {}))
     volume = _number(row.get("volume"), f"Phase IV {name} volume", positive=True)
+    if name == "Spacer":
+        from standalone_spacer import mud_system_spacer_density, spacer_system
+        if spacer_system(state) == "Mud System":
+            return volume, mud_system_spacer_density(state)
     density = require_fluid_density(name, row.get("density"))
     return volume, density
 

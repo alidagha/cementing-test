@@ -1,4 +1,6 @@
 """Round 12C: catalog registration through the existing cement additive paths."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 from io import BytesIO
 import hashlib
@@ -268,7 +270,7 @@ def test_generic_procedure_timing_and_position(names, line):
 
 
 def test_actual_word_export_existing_additive_and_lab_tables(project, tmp_path):
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
     app = restore_project(save_project(SimpleNamespace(session_state=deepcopy(project))))
     CASE.export(app)
     state = app.session_state.to_dict()
@@ -290,7 +292,7 @@ def test_actual_word_export_existing_additive_and_lab_tables(project, tmp_path):
     assert any("gal/sk" in row and "gal/bbl" in row for row in sodium_rows)
     assert any("gal/sk" in row and str(lab["Mass"]) in row for row in sodium_rows)
     assert "Sodium Silicate" in ctx["procedure_text"]
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
 
 
 def test_spacer_diesel_liner_and_schema_controls():

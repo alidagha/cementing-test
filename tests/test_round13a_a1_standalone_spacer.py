@@ -699,3 +699,114 @@ def test_uat25_b_blank_draft_roundtrip_blocks_phase_x(field, label):
     restored["_compiled_doc_bytes"] = b"previous Word"
     assert any(field in error for error in ps.prepare_calculations(restored))
     assert "_compiled_doc_bytes" not in restored
+
+
+def mud_system_case(**inputs):
+    result = state(job='CSG 9 5/8"')
+    result["mud_density"] = "146-148"
+    result["fluids_config"]["params"]["Spacer"]["volume"] = 10.
+    result["fluids_config"][sp.SYSTEM_CONFIG_KEY] = {"system": "Mud System", **inputs}
+    return result
+
+
+@pytest.mark.parametrize("inputs, mud, thinner", [
+    ({"dead_vol": 0.}, 10., 350.),
+    ({"dead_vol": 2.}, 12., 420.),
+    ({"dead_vol": 2., "thinner_dose": 12.345}, 12., 148.140),
+    ({"dead_vol": 2., "thinner_dose": 0.}, 12., 0.),
+])
+def test_uat26_mud_preparation_references_do_not_change_program(inputs, mud, thinner):
+    s = mud_system_case(**inputs)
+    draft = deepcopy(s["fluids_config"]["params"]["Spacer"])
+    for weight in (147., 150.):
+        s["mud_density"] = f"{weight-1:g}-{weight+1:g}"
+        result = sp.mud_system_formulation(s)
+        assert result == {"volume_bbl": 10., "density_pcf": weight, "required_mud_bbl": mud,
+                          "required_thinner_lb": pytest.approx(thinner)}
+        assert chart._fluid(s, "Spacer") == (10., weight)
+        ps.refresh_fluids(s)
+        row = s["fluid_data"]["Spacer"]
+        assert row["material_name"] == "Mud" and row["effective_density"] == weight
+        assert (row["volume"], row["pump_rate"], row["duration_min"]) == (10., "3-5", 10/3)
+        assert s["fluids_config"]["active"] == ["Spacer"]
+        assert s["fluids_config"]["params"]["Spacer"] == draft
+        assert et.compute_phase_status(s)["phase6"]["level"] == "ok"
+    s["fluids_config"][sp.SYSTEM_CONFIG_KEY]["system"] = "Spacer"
+    assert sp.formulation_from_state(s)["density_pcf"] == 110.
+
+
+@pytest.mark.parametrize("values", [
+    {"system": None}, {"system": "Other"}, {"thinner_dose": True}, {"thinner_dose": -1},
+    {"thinner_dose": 12.3451}, {"dead_vol": "2"}, {"dead_vol": False},
+    {"dead_vol": -1.}, {"dead_vol": float("inf")}, {"weight": 147.},
+])
+def test_uat26_malformed_mud_system_record_is_rejected_transactionally(values):
+    incoming = mud_system_case(**values)
+    live = state()
+    with pytest.raises(ValueError):
+        replace_project_state(live, decode_project(json.dumps(incoming).encode(), lambda x: x), "replacement")
+    assert live == state()
+
+
+@pytest.mark.parametrize("field, value", [
+    ("dead_vol", None), ("thinner_dose", None), ("volume", 0), ("volume", True),
+    ("mud_density", None), ("mud_density", "malformed"), ("mud_density", "0"),
+    ("thinner_dose", 1e308),  # finite source with overflowing derived quantity
+])
+def test_uat26_incomplete_or_nonfinite_mud_system_never_reuses_saved_density(field, value):
+    s = mud_system_case(dead_vol=2.)
+    s["fluid_data"] = {"Spacer": {"density": "110", "effective_density": 110.}}
+    if field == "mud_density":
+        s[field] = value
+        s["well_data"] = {"mud_density": "147"}
+        with pytest.raises(ValueError):
+            chart._fluid(s, "Spacer")
+        with pytest.raises(ValueError, match="Mud Weight"):
+            ps.refresh_fluids(s)
+    elif field == "volume":
+        s["fluids_config"]["params"]["Spacer"][field] = value
+    else:
+        s["fluids_config"][sp.SYSTEM_CONFIG_KEY][field] = value
+    with pytest.raises(ValueError):
+        sp.mud_system_formulation(s)
+    assert et.compute_phase_status(s)["phase6"]["level"] == "warning"
+
+
+def test_uat26_mud_system_drafts_and_cached_review_restore_without_admission():
+    s = mud_system_case(dead_vol=None, thinner_dose=0)
+    s["lab_qc_params"] = {"Spacer": {"reviewed": True, "review_signature": "stale"}}
+    s["lab_source_signatures"] = {"Spacer": "stale"}
+    s["lab_payload_Spacer"] = {"cached": True}
+    s["fluid_data"] = {"Spacer": {"volume": 10, "density": "110", "effective_density": 110}}
+    restored = decode_project(json.dumps(s).encode(), lambda x: x)
+    assert restored["fluids_config"][sp.SYSTEM_CONFIG_KEY] == {
+        "system": "Mud System", "dead_vol": None, "thinner_dose": 0}
+    assert restored["fluid_data"]["Spacer"]["effective_density"] == 147.
+    assert "lab_payload_Spacer" not in restored and "Spacer" not in restored["lab_source_signatures"]
+    assert restored["lab_qc_params"]["Spacer"]["reviewed"] is False
+    assert "review_signature" not in restored["lab_qc_params"]["Spacer"]
+    ps.purge_inactive_slurries(restored, [])
+    assert sp.SYSTEM_CONFIG_KEY not in restored["fluids_config"]
+
+
+def test_uat26_special_operation_keeps_spacer_word_hold_without_simulation():
+    s = mud_system_case(dead_vol=0)
+    s["job_type"] = "CMT PLUG"
+    assert et.compute_phase_status(s)["phase7"]["level"] == "warning"
+    assert any("Phase VII" in issue and "Spacer" in issue for issue in ps.refresh_lab_payloads(s))
+    with pytest.raises(ValueError, match="does not use a conventional"):
+        sp.formulation_from_state(s)
+    assert not pumping_simulation.simulation_applicable(s["job_type"])
+
+
+def test_uat26_cached_mud_projection_cannot_seed_conventional_density_or_name():
+    s = mud_system_case(dead_vol=0)
+    del s["fluids_config"]["params"]["Spacer"]["density"]
+    del s["fluids_config"]["params"]["Spacer"]["material_name"]
+    ps.refresh_fluids(s)
+    app = CASE.app(s)
+    CASE.phase(app, "phase4")
+    CASE.healthy(app)
+    draft = app.session_state["fluids_config"]["params"]["Spacer"]
+    assert "density" not in draft and "material_name" not in draft
+    assert app.session_state["fluid_data"]["Spacer"]["effective_density"] == 147.

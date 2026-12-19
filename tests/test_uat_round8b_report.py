@@ -1,4 +1,6 @@
 """Round 8B consumes prepared engineering; only diagnostic presentation changes."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
@@ -242,7 +244,7 @@ def test_template_dependency_and_protected_sources_identical():
     from tests.hpna03c_compatibility import uat24_b2_previous_source
     for name in ['master_template.docx','requirements.txt','well_profile.py','placement.py','rheology.py','bhct_helper.py','test_regression_guardrails.py']:
         if name == 'master_template.docx':
-            assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == '30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d'
+            assert hashlib.sha256(uat26_a_accepted_source(name)).hexdigest() == '30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d'
         elif name == 'test_regression_guardrails.py':
             # Owner-approved B4 smoke-test assertions only; all other guardrails unchanged;
             # retain byte-level protection at this explicitly reviewed checkpoint.

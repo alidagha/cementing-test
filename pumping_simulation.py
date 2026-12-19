@@ -72,7 +72,26 @@ def _prediction_request(state):
         raise ValueError('Live App session required for CFW128 Design/Prediction.')
     scope = dict(expected_app_source_sha=current_app_build_identity(),
                  session_scope=context.session_id)
-    return {key: state[key] for key in _PREDICTION_SOURCE_KEYS if key in state}, scope
+    from standalone_spacer import mud_system_spacer_active, mud_system_spacer_density
+    keys = _PREDICTION_SOURCE_KEYS
+    mud_spacer = mud_system_spacer_active(state)
+    if mud_spacer:
+        from project_state import MUD_SYSTEM_SPACER_QC, OPERATIONAL_LAB_REVIEWS
+        keys = (*keys, MUD_SYSTEM_SPACER_QC, OPERATIONAL_LAB_REVIEWS)
+    source = {key: state[key] for key in keys if key in state}
+    if mud_spacer:
+        from decimal import Decimal
+        config = source["fluids_config"]
+        params = config.get("params", {})
+        draft = params.get("Spacer", source.get("fluid_data", {}).get("Spacer"))
+        if isinstance(draft, dict):
+            try:
+                density = format(Decimal(str(mud_system_spacer_density(state))), "f")
+            except ValueError:
+                density = None  # The existing preflight diagnoses invalid Mud Weight.
+            source["fluids_config"] = {
+                **config, "params": {**params, "Spacer": {**draft, "material_name": "Mud", "density": density}}}
+    return source, scope
 
 
 class PredictionInputHold(ValueError):
@@ -413,6 +432,9 @@ def source_signature(state):
         fields = ("volume", "pump_rate", "material_name") if name == "Displacement Fluid" else ("volume", "density", "pump_rate", "material_name")
         fluids[name] = {key: row.get(key) for key in fields}
         if name == "Spacer":
+            from standalone_spacer import mud_system_spacer_active, mud_system_spacer_density
+            if mud_system_spacer_active(state):
+                fluids[name].update(density=mud_system_spacer_density(state), material_name="Mud")
             lab[name] = spacer_bhct_down(state)["source"]
         elif name == "Pre Flush":
             readings = preflush_readings(state)
