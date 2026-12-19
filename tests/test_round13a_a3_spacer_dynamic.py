@@ -302,3 +302,58 @@ def test_uat25_b_custom_review_reaches_existing_hydraulic_consumers():
     assert app.session_state["lab_qc_params"]["Spacer"]["reviewed"]
     assert pumping.prepare_pumping_simulation(app.session_state)["inputs"]["fluid_data"]["Spacer"] == initial_stage
     assert centralizer(app.session_state)["diagnostics"]["rheology"]["Spacer"] == initial_rheology
+
+
+def test_uat26_existing_review_cannot_admit_mud_system_to_hydraulic_or_cfw_intake():
+    from app_build_identity import current_app_build_identity
+    from cfw128_er03_numeric_adapter import _stage_lab_intake
+    from cfw128_preflight import preflight_project
+    from standalone_spacer import SYSTEM_CONFIG_KEY
+
+    state = project()
+    assert ps.spacer_lab_payload(state, rebuild=False)
+    assert ca.spacer_bhct_down(state)
+    sha = current_app_build_identity()
+    source = {key: state[key] for key in pumping._PREDICTION_SOURCE_KEYS if key in state}
+    assert _stage_lab_intake(source, "Spacer", sha).status == "CAPTURED_FOR_FUTURE_REVIEW"
+    state["fluids_config"][SYSTEM_CONFIG_KEY] = {"system": "Mud System", "dead_vol": 0}
+    state["lab_payload_Spacer"] = {"cached": True}
+    with pytest.raises(ValueError, match="MissingRheology.*Spacer"):
+        ca.spacer_bhct_down(state)
+    with pytest.raises(ValueError, match="MissingRheology.*Spacer"):
+        pumping.prepare_pumping_simulation(state)
+    assert _stage_lab_intake(source, "Spacer", sha).status != "CAPTURED_FOR_FUTURE_REVIEW"
+    proof = preflight_project(source, expected_app_source_sha=sha)
+    assert not proof.inputs_complete
+    assert any(subject == "Spacer" and code == "LAB_SOURCE_MISSING" for subject, code, _ in proof.issues)
+    from project_state import MUD_SYSTEM_SPACER_QC, OPERATIONAL_LAB_REVIEWS
+    state[MUD_SYSTEM_SPACER_QC] = {"rheology": audit.valid_export_rheology_fixture()}
+    state["mud_type"] = "WBM"
+    for row in state[MUD_SYSTEM_SPACER_QC]["rheology"].values():
+        if row["selected"]:
+            row.update(gel_10_sec="5", gel_10_min="9")
+    ps.confirm_operational_lab_review(state, "Spacer")
+    source.update({MUD_SYSTEM_SPACER_QC: state[MUD_SYSTEM_SPACER_QC],
+                   OPERATIONAL_LAB_REVIEWS: state[OPERATIONAL_LAB_REVIEWS], "mud_type": "WBM"})
+    accepted = _stage_lab_intake(source, "Spacer", sha)
+    assert accepted.status == "CAPTURED_FOR_FUTURE_REVIEW"
+    assert accepted.material_name == "Mud" and accepted.instrument_provenance == "UNVERIFIED"
+    assert ca.spacer_bhct_down(state)["fit"]
+    for field in ("thinner_dose", "dead_vol"):
+        candidate = deepcopy(source)
+        candidate["fluids_config"][SYSTEM_CONFIG_KEY][field] = 10
+        assert _stage_lab_intake(candidate, "Spacer", sha).status == "STALE_REVIEW"
+    for edit in ("missing_dial", "missing_gel", "foreign_receipt", "wrong_ramp", "blank_weight"):
+        candidate = deepcopy(source)
+        row = candidate[MUD_SYSTEM_SPACER_QC]["rheology"]["bhct_down"]
+        if edit == "missing_dial":
+            row["readings"].pop("300")
+        elif edit == "missing_gel":
+            row["gel_10_min"] = ""
+        elif edit == "foreign_receipt":
+            candidate[OPERATIONAL_LAB_REVIEWS]["receipts"]["Spacer"] = "0" * 64
+        elif edit == "wrong_ramp":
+            row["selected"] = False
+        else:
+            candidate["mud_density"] = ""
+        assert _stage_lab_intake(candidate, "Spacer", sha).status != "CAPTURED_FOR_FUTURE_REVIEW"

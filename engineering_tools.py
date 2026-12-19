@@ -1002,7 +1002,14 @@ def compute_phase_status(ss) -> dict:
                     require_preflush_material_name(source.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES[fluid]))
                 if fluid in ("Spacer Ahead", "Spacer Behind"):
                     require_spacer_material_name(fluid, source.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES[fluid]))
-                require_fluid_density(fluid, density)
+                if fluid == "Spacer":
+                    from standalone_spacer import mud_system_spacer_density, spacer_system
+                    if spacer_system(ss) == "Mud System":
+                        mud_system_spacer_density(ss)
+                    else:
+                        require_fluid_density(fluid, density)
+                else:
+                    require_fluid_density(fluid, density)
                 require_positive_pump_rate(source.get("pump_rate"))
             except (TypeError, ValueError, OverflowError):
                 incomplete.append(fluid)
@@ -1122,9 +1129,12 @@ def compute_phase_status(ss) -> dict:
                 except (ValueError, TypeError, ArithmeticError) as exc:
                     problems.append(str(exc))
         if "Spacer" in spacer_types:
-            from standalone_spacer import formulation_from_state
+            from standalone_spacer import formulation_from_state, mud_system_formulation, spacer_system
             try:
-                formulation_from_state(ss)
+                if spacer_system(ss) == "Mud System":
+                    mud_system_formulation(ss)
+                else:
+                    formulation_from_state(ss)
             except ValueError as exc:
                 problems.append(str(exc))
         status["phase6"] = (
@@ -1135,6 +1145,7 @@ def compute_phase_status(ss) -> dict:
     # Phase VII: Lab Report
     from project_state import phase7_lab_fluids, spacer_lab_payload, require_measured_lab_review
     active_lab = phase7_lab_fluids(ss, include_mud=True)
+    from standalone_spacer import mud_system_spacer_active
     rheology_only = any(fluid == "Spacer" or fluid in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for fluid in active_lab)
     if not active_lab:
         status["phase7"] = {"level": "empty", "message": "No cement slurry to report on."}
@@ -1145,7 +1156,10 @@ def compute_phase_status(ss) -> dict:
         for slurry in active_lab:
             if slurry == "Spacer":
                 try:
-                    spacer_lab_payload(ss, rebuild=False)
+                    if mud_system_spacer_active(ss):
+                        require_measured_lab_review(ss, slurry)
+                    else:
+                        spacer_lab_payload(ss, rebuild=False)
                 except ValueError:
                     missing.append(slurry)
                 continue

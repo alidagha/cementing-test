@@ -1534,6 +1534,32 @@ def build_master_context(*, calculations_prepared=False) -> dict:
     # Read the two state sources the F3 gate needs BEFORE any report-text
     # synchronization consumes the volumes — the gate must be the first to
     # speak so its message can name the offending fluid.
+    from standalone_spacer import mud_system_spacer_active, mud_system_formulation, mud_system_spacer_dose
+    from project_state import require_measured_lab_review, operational_lab_review_digest, refresh_fluids
+    mud_spacer = None
+    if mud_system_spacer_active(st.session_state):
+        try:
+            require_measured_lab_review(st.session_state, "Spacer")
+            recipe = mud_system_formulation(st.session_state)
+            if calculations_prepared:
+                refresh_fluids(st.session_state)
+            pumping_simulation.prepare_pumping_simulation(st.session_state)
+            dose = mud_system_spacer_dose(st.session_state)
+            mud_spacer = {
+                "source_signature": fingerprint([recipe, dose, operational_lab_review_digest(st.session_state, "Spacer")]),
+                "volume": f"{round_half_up(recipe['volume_bbl'], 1):.1f}",
+                "weight": f"{recipe['density_pcf']:g}",
+                "rows": [
+                    {"Name": "Mud", "Material Type": "Mud System",
+                     "amount": f"{round_half_up(recipe['required_mud_bbl'], 1):.1f} bbl", "ratio": "-"},
+                    {"Name": "Magneset Thinner", "Material Type": "Dispersant",
+                     "amount": f"{round_half_up(recipe['required_thinner_lb'], 1):.1f} lb",
+                     "ratio": f"{round_half_up(dose, 1):.1f}"},
+                ],
+            }
+        except ValueError:
+            invalidate_document(st.session_state)
+            raise
     fluid_data = st.session_state.get("fluid_data", {})
     active_fluids = st.session_state.get("fluids_config", {}).get("active", [])
     active_slurries = active_slurry_names(active_fluids)
@@ -1572,7 +1598,9 @@ def build_master_context(*, calculations_prepared=False) -> dict:
             default_name = materials_db.DEFAULT_MATERIAL_NAMES.get(fluid, "")
             material_name = source.get("material_name", default_name)
             try:
-                if fluid == "Diesel":
+                if fluid == "Spacer" and mud_spacer is not None:
+                    name = "Mud"
+                elif fluid == "Diesel":
                     name = default_name  # Diesel keeps its fixed identity authority.
                 else:
                     if fluid in ("Spacer Ahead", "Spacer Behind"):
@@ -1612,7 +1640,7 @@ def build_master_context(*, calculations_prepared=False) -> dict:
         if issues:
             raise ValueError(" | ".join(issues))
     standalone_spacer = None
-    if "Spacer" in active_fluids:
+    if "Spacer" in active_fluids and mud_spacer is None:
         from standalone_spacer import formulation_from_state, field_rows, lab_sample, FIELD_COLUMNS
         from project_state import spacer_lab_payload
         try:
@@ -1963,6 +1991,7 @@ def build_master_context(*, calculations_prepared=False) -> dict:
         "preflush": preflush_data,
         "spacers": spacer_rows,
         "standalone_spacer": standalone_spacer,
+        **({"mud_system_spacer": mud_spacer} if mud_spacer is not None else {}),
         "spacer_volume_bbl": spacer_volume_bbl,
         "spacer_density_note": spacer_density_note,
         
@@ -2428,8 +2457,12 @@ def render():
                                                               master_context["note_vertical"], master_context["cement_chart_report"],
                                                               master_context["centralizer_report"], pumping_report=pumping,
                                                               schematic_report=schematic,
-                                                              section_vi_programs={key: master_context[key]
-                                                                  for key in ("has_preflush", "has_spacer", "has_scavenger")})
+                                                              section_vi_programs={
+                                                                  **{key: master_context[key] for key in
+                                                                     ("has_preflush", "has_spacer", "has_scavenger")},
+                                                                  **({"has_mud_system_spacer": True}
+                                                                     if "mud_system_spacer" in master_context else {}),
+                                                              })
                         stage = 'Final validation'
                         stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
                         pumping_simulation.validate_pumping_report(st.session_state, pumping)

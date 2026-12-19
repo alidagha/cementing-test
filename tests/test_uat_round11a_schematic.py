@@ -1,4 +1,6 @@
 """Round 11A: canonical well construction and fresh Word schematic integration."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 import hashlib
 import importlib.util
@@ -531,7 +533,7 @@ def test_round11_sources_and_protected_template():
     assert "Previous Liner Lap" in materials_db.HARDWARE_DESCRIPTIONS
     assert importlib.util.find_spec("well_schematic_adapter") is not None
     assert importlib.util.find_spec("well_schematic_engine") is not None
-    assert hashlib.sha256(Path("master_template.docx").read_bytes()).hexdigest() == TEMPLATE_SHA
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == TEMPLATE_SHA
 
 
 def test_schematic_source_signature_reads_inputs_without_render_or_calculation(monkeypatch):

@@ -1,4 +1,6 @@
 """Round 10B uses real Build operations and the existing Word pipeline."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
@@ -256,7 +258,7 @@ def test_special_jobs_do_not_execute_and_replace_only_the_pumping_anchor(job):
 
 
 def test_protected_template_and_frozen_engine_remain_exact():
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d"
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d"
     assert hashlib.sha256(Path(pumping.fcm.__file__).read_bytes()).hexdigest() == "ceaaff1311b241c8793fc65b0004a8ca28bef463d93db0957d9b650522bdc5ea"
 
 

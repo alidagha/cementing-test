@@ -371,7 +371,7 @@ def render_schematic_png(payload):
         return Path(path).read_bytes()
 
 
-def _inactive_section_vi_paragraphs(doc, programs):
+def _inactive_section_vi_paragraphs(doc, programs, *, mud_system_spacer=False):
     """Authorize removal by current program flags AND exact structural ownership."""
     from docx.oxml.ns import qn
     from docx.table import Table
@@ -389,10 +389,11 @@ def _inactive_section_vi_paragraphs(doc, programs):
     if body.index(headings[0]) >= body.index(headings[1]):
         raise ValueError("Section VI program boundaries are out of order.")
     cursor, inactive = headings[0].getnext(), []
-    for key, title in (("has_preflush", "Pre Flush Data"), ("has_spacer", "Spacer Additives Data")):
+    spacer_title = "Spacer Data" if mud_system_spacer else "Spacer Additives Data"
+    for key, title in (("has_preflush", "Pre Flush Data"), ("has_spacer", spacer_title)):
         if cursor is None or cursor not in body or body.index(cursor) >= body.index(headings[1]):
             raise ValueError(f"Section VI {title} anchor is missing.")
-        if programs[key]:
+        if programs[key] or key == "has_spacer" and mud_system_spacer:
             if cursor.tag != qn("w:tbl") or Table(cursor, doc._body).cell(0, 0).text != title:
                 raise ValueError(f"Section VI {title} does not match the active program.")
         else:
@@ -513,13 +514,15 @@ def _section_vi_presentation(doc, programs):
     region = body[body.index(headings[0]._p)+1:body.index(ends[0]._p)]
     tables = [e for e in region if e.tag == qn('w:tbl')]
     expected = (["Pre Flush Data"] if programs['has_preflush'] else [])
-    expected += (["Spacer Additives Data"] if programs['has_spacer'] else [])
+    mud_system_spacer = programs.get('has_mud_system_spacer', False)
+    expected += (["Spacer Data"] if mud_system_spacer else
+                 ["Spacer Additives Data"] if programs['has_spacer'] else [])
     expected += (["Scavenger Cement Slurry Data", "Scavenger Cement Slurry Blend Data",
                   "Scavenger Cement Slurry Additives Data"] if programs['has_scavenger'] else [])
     if [Table(e, doc._body).cell(0, 0).text for e in tables] != expected:
         raise ValueError('Section VI tables differ from current program membership.')
     names = [name for key, name in (('has_preflush','Pre-flush'), ('has_scavenger','Scavenger'),
-                                   ('has_spacer','Spacer')) if programs[key]]
+                                   ('has_spacer','Spacer')) if programs[key] or key=='has_spacer' and mud_system_spacer]
     label = (' & '.join(names) if len(names) < 3 else ', '.join(names[:-1]) + ' & ' + names[-1])
     title = 'VI. ' + (label or 'Pre-flush') + ' Program'
     # Replace only the title characters in w:t; retain all runs, fields, tabs,
@@ -590,13 +593,16 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
     from docx.oxml.ns import qn
     doc = Document(BytesIO(rendered_bytes))
     # Context-free legacy/template-only callers cannot authorize deletions.
-    current_programs = (isinstance(section_vi_programs, dict) and
-                        set(section_vi_programs) == {'has_preflush', 'has_spacer', 'has_scavenger'})
-    if current_programs and any(type(v) is not bool for v in section_vi_programs.values()):
-        raise ValueError('Section VI requires typed current program flags.')
+    current_flags = {'has_preflush', 'has_spacer', 'has_scavenger'}
+    current_programs = (isinstance(section_vi_programs, dict) and set(section_vi_programs) in
+                        (current_flags, current_flags | {'has_mud_system_spacer'}))
+    mud_system_spacer = current_programs and section_vi_programs.get('has_mud_system_spacer', False)
+    if current_programs and (any(type(v) is not bool for v in section_vi_programs.values())
+                             or mud_system_spacer and section_vi_programs['has_spacer']):
+        raise ValueError('Section VI requires typed, mutually exclusive current program flags.')
     legacy_flags = ({key: section_vi_programs[key] for key in ('has_preflush', 'has_spacer')}
                     if current_programs else section_vi_programs)
-    inactive_programs = (_inactive_section_vi_paragraphs(doc, legacy_flags)
+    inactive_programs = (_inactive_section_vi_paragraphs(doc, legacy_flags, mud_system_spacer=mud_system_spacer)
                          if section_vi_programs is not None else [])
     paragraphs = [Paragraph(element, doc._body) for element in doc._element.body.xpath(".//w:p")]
     schematic_anchor = None

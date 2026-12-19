@@ -3,7 +3,9 @@ import streamlit as st
 from typing import Dict, Any
 import materials_db
 from project_state import (purge_inactive_slurries, invalidate_document,
-                           available_fluid_types, reconcile_fluid_applicability, refresh_fluids)
+                           available_fluid_types, reconcile_fluid_applicability, refresh_fluids,
+                           refresh_mud_system_spacer)
+from standalone_spacer import mud_system_spacer_density, spacer_system
 from formation_pressure_ui import render_static_security
 from input_guard import repair_invalid_inputs
 from engineering_tools import parse_effective_numeric, require_fluid_density, require_positive_pump_rate, format_to_hr_mm, require_preflush_material_name
@@ -70,6 +72,8 @@ def _commit_fluid_widget(fluid: str, field: str, widget_key: str) -> None:
     value = st.session_state[widget_key]
     config = st.session_state.get("fluids_config", {})
     if fluid not in config.get("active", []):
+        return
+    if fluid == "Spacer" and field in ("material_name", "density") and spacer_system(st.session_state) == "Mud System":
         return
     displacement_input = fluid == _DISPLACEMENT and field in ("volume", "pump_rate")
     if displacement_input and st.session_state.get("_phase4_displacement_owner") != _displacement_context(st.session_state):
@@ -194,7 +198,10 @@ def render():
                 continue
             params = cfg["params"].setdefault(fluid, {})
             if isinstance(params, dict):
-                for field in ("volume", "density", "pump_rate", "material_name"):
+                fields = ("volume", "density", "pump_rate", "material_name")
+                if fluid == "Spacer" and spacer_system(st.session_state) == "Mud System":
+                    fields = ("volume", "pump_rate")  # Projected Mud properties cannot seed the conventional draft.
+                for field in fields:
                     if field not in params and field in legacy:
                         params[field] = legacy[field]
     bounded = []
@@ -300,11 +307,20 @@ def render():
             )
             disp_density_text = str(p.get("density", ""))
 
+        mud_spacer = fluid == "Spacer" and spacer_system(st.session_state) == "Mud System"
+        if mud_spacer:
+            try:
+                mud_spacer_density = mud_system_spacer_density(st.session_state)
+            except ValueError:
+                mud_spacer_density = None
+
         # Material Name — the Fluids Sequence table's "Name" column (e.g. "Cement
         # Slurry", "Salt Saturated Water", "Mud"), distinct from the "Type" column
         # (the stage label, e.g. "Lead #1"). Prefilled from materials_db defaults,
         # editable since a rig may use a different base fluid for a given stage.
-        if fluid == "Diesel":
+        if mud_spacer:
+            st.markdown("Material Name: **Mud**")
+        elif fluid == "Diesel":
             p["material_name"] = materials_db.DEFAULT_MATERIAL_NAMES[fluid]
         elif fluid == "Pre Flush":
             render_preflush_material_name()
@@ -339,7 +355,13 @@ def render():
             
         # Density Input
         with col2:
-            if fluid == "Displacement Fluid":
+            if mud_spacer:
+                st.text_input("Density (pcf)",
+                              value="Not set or invalid" if mud_spacer_density is None else str(mud_spacer_density),
+                              disabled=True, help="Follows Mud Weight in Phase II & III.")
+                if mud_spacer_density is None:
+                    st.warning("Enter valid Mud Weight in Phase II & III for Mud System Spacer.")
+            elif fluid == "Displacement Fluid":
                 st.text_input(
                     "Density (pcf)",
                     value=disp_density_text if _mud_density_set else "Not set in Phase II & III",
@@ -438,8 +460,8 @@ def render():
             name=fluid,
             material_name=p.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES.get(fluid, "")),
             volume=float(p["volume"]),
-            density_str=disp_density_text if fluid == "Displacement Fluid" else str(p["density"]),
-            effective_density=disp_effective_density,
+            density_str=disp_density_text if fluid == "Displacement Fluid" else str(p.get("density", "")),
+            effective_density=0.0 if mud_spacer else disp_effective_density,
             pump_rate_str=str(p["pump_rate"]),
             min_rate=min_rate,
             duration_min=duration_min,
@@ -451,6 +473,7 @@ def render():
         rate_feedback.divider()
 
     st.session_state["fluid_data"] = fluid_data_payload
+    refresh_mud_system_spacer(st.session_state)
     st.session_state["total_pump_time_min"] = cumulative_time_min
     st.session_state["total_pump_time_hhmm"] = format_to_hr_mm(cumulative_time_min) if cumulative_time_valid else "INVALID RATE"
 

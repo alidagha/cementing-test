@@ -1,4 +1,6 @@
 """A4: canonical Spacer formulation and reviewed laboratory in actual Word."""
+from tests.hpna03c_compatibility import uat26_a_accepted_source
+
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
 from io import BytesIO
@@ -708,5 +710,135 @@ def test_uat25_b_custom_postprocessed_word_uses_original_decimal_rules(source, t
     assert any(f"{water + 5:.1f} bbl Fresh Water at Batch Mixer Tanks." in p.text for p in doc.paragraphs)
     assert not any("Generated Note:" in p.text for p in doc.paragraphs)
     assert any(p._p.xpath('.//wp:docPr[@descr="Pumping Simulation Charts"]') for p in doc.paragraphs)
-    assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == (
+    assert hashlib.sha256(uat26_a_accepted_source("master_template.docx")).hexdigest() == (
         "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d")
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+def test_uat26_mud_system_never_reuses_review_or_word_when_simulation_off(source, prepared):
+    state = deepcopy(source)
+    state[pumping.SIMULATION_PREFERENCE] = False
+    state["fluids_config"][sp.SYSTEM_CONFIG_KEY] = {"system": "Mud System", "dead_vol": 0}
+    state["_compiled_doc_bytes"] = b"previous Word"
+    state["lab_payload_Spacer"] = {"cached": True}
+    assert pumping.prepare_pumping_simulation(state)["message"] == pumping.SIMULATION_OMITTED
+    with pytest.raises(ValueError, match="(Spacer.*Phase VII|Select at least one Rheology dataset)"):
+        context(state, prepared)
+    assert "_compiled_doc_bytes" not in state
+
+
+def reviewed_mud_for_word(source, dead=0., dose=35., weight=147.):
+    from project_state import MUD_SYSTEM_SPACER_QC, confirm_operational_lab_review
+    state = deepcopy(source)
+    state[pumping.SIMULATION_PREFERENCE] = False
+    state["mud_type"] = "WBM"
+    state["mud_density"] = state["well_data"]["mud_density"] = str(weight)
+    state["fluids_config"]["params"]["Spacer"]["volume"] = 10.
+    state["fluids_config"][sp.SYSTEM_CONFIG_KEY] = {
+        "system": "Mud System", "dead_vol": dead, "thinner_dose": dose}
+    state[MUD_SYSTEM_SPACER_QC] = {"rheology": audit.valid_export_rheology_fixture()}
+    for row in state[MUD_SYSTEM_SPACER_QC]["rheology"].values():
+        if row["selected"]:
+            row.update(gel_10_sec="5", gel_10_min="9")
+    confirm_operational_lab_review(state, "Spacer")
+    from centralizer_fixtures import confirm_measured_export_lab
+    confirm_measured_export_lab(state, "Displacement Fluid")
+    ps.refresh_fluids(state)
+    ensure_current_centralizer(state)
+    return state
+
+
+@pytest.mark.parametrize("dead,dose,weight,amount,ratio", [
+    (0., 35., 147., "350.0 lb", "35.0"),
+    (2., 35., 147., "420.0 lb", "35.0"),
+    (2., 12.345, 150., "148.1 lb", "12.3"),
+    (2., 0., 147., "0.0 lb", "0.0"),
+])
+def test_uat26_b_mud_word_quantities_and_no_lab(source, dead, dose, weight, amount, ratio, tmp_path):
+    state = reviewed_mud_for_word(source, dead, dose, weight)
+    ctx = context(state, prepared=True)
+    assert ctx["has_spacer"] is False and ctx["standalone_spacer"] is None
+    assert next(row for row in ctx["fluids_train"] if row["name"] == "Spacer")["material_name"] == "Mud"
+    doc = DocxTemplate(report.TEMPLATE_PATH)
+    doc.render(report._word_quantity_context(ctx))
+    stream = BytesIO()
+    doc.save(stream)
+    flags = {key: ctx[key] for key in ("has_preflush", "has_spacer", "has_scavenger")}
+    data = report.postprocess_well_report(stream.getvalue(), ctx["well_profile_report"], ctx["note_vertical"],
+                                         section_vi_programs={**flags, "has_mud_system_spacer": True})
+    (tmp_path / "mud-system.docx").write_bytes(data)
+    doc = Document(BytesIO(data))
+    table = next(t for t in doc.tables if t.cell(0, 0).text == "Spacer Data")
+    assert [cell.text for cell in table.rows[2].cells] == [
+        "Item", "Name", "Material Type", "Lbs or gal or bbl", "(lbs or gal) / bbl"]
+    assert [cell.text for cell in table.rows[1].cells] == ["Volume", "Volume", "10.0 bbl", "Weight", f"{weight:g} pcf"]
+    assert [cell.text for cell in table.rows[3].cells] == ["1", "Mud", "Mud System", f"{10+dead:.1f} bbl", "-"]
+    assert [cell.text for cell in table.rows[4].cells] == ["2", "Magneset Thinner", "Dispersant", amount, ratio]
+    assert not any(t.cell(0, 0).text in {"Spacer Additives Data", "Spacer Lab Results"} for t in doc.tables)
+    assert any(p.text == "VI. Spacer Program" for p in doc.paragraphs)
+    assert not any("Preparation includes" in p.text or "Spacer Laboratory" in p.text for p in doc.paragraphs)
+
+
+@pytest.mark.parametrize("standalone", [False, True])
+def test_uat26_b_legacy_template_render_is_exact(source, standalone):
+    state = deepcopy(source)
+    state[pumping.SIMULATION_PREFERENCE] = False
+    if not standalone:
+        state["fluids_config"]["active"].remove("Spacer")
+    ctx = report._word_quantity_context(context(state))
+    xml = []
+    for template in (Path(report.TEMPLATE_PATH).read_bytes(), uat26_a_accepted_source("master_template.docx")):
+        document = DocxTemplate(BytesIO(template))
+        document.render(ctx)
+        stream = BytesIO()
+        document.save(stream)
+        with ZipFile(stream) as archive:
+            xml.append({name: archive.read(name) for name in archive.namelist()})
+    assert xml[0] == xml[1]
+
+
+def test_uat26_b_mud_word_with_preflush_and_scavenger(source, tmp_path):
+    from centralizer_fixtures import confirm_measured_export_lab
+    from test_uat_round6_scavenger_bhct import attach_scavenger
+    state = reviewed_mud_for_word(source, dead=2.)
+    state["fluids_config"]["active"].append("Pre Flush")
+    state["fluids_config"]["params"]["Pre Flush"] = {
+        "volume": 5., "pump_rate": "4", "density": "80", "material_name": "Fresh Water"}
+    state["preflush_config"] = {"type": "Fresh Water Only", "dead_vol": 0.}
+    state["lab_qc_params"]["Pre Flush"] = {"rheology": audit.valid_export_rheology_fixture()}
+    confirm_measured_export_lab(state, "Pre Flush")
+    attach_scavenger(state)
+    ensure_current_centralizer(state)
+    owner = audit.AuditRegressions()
+    app = owner.app(state)
+    owner.phase(app, "phase7")
+    for slurry in ("Scavenger", "Main"):
+        keep = next((b for b in app.button if (b.key or "").startswith(f"_keep_lab_{slurry}_")), None)
+        if keep is not None:
+            keep.click().run()
+        confirmation = next((b for b in app.button
+                             if (b.key or "").startswith(f"_confirm_lab_btn_{slurry.lower()}_")), None)
+        if confirmation is not None:
+            assert not confirmation.disabled
+            confirmation.click().run()
+    owner.phase(app, "phase10")
+    app.toggle(key="_include_simulation_widget").set_value(False).run()
+    build = next(b for b in app.button if b.label == "Build Word Document")
+    assert not build.disabled, [item.value for item in app.error]
+    build.click().run(timeout=120)
+    owner.healthy(app)
+    assert not app.error, [item.value for item in app.error]
+    data = app.session_state["_compiled_doc_bytes"]
+    (tmp_path / "combined-section-vi.docx").write_bytes(data)
+    doc = Document(BytesIO(data))
+    titles = [t.cell(0, 0).text for t in doc.tables]
+    order = ["Pre Flush Data", "Spacer Data", "Scavenger Cement Slurry Data",
+             "Scavenger Cement Slurry Blend Data", "Scavenger Cement Slurry Additives Data"]
+    assert [t for t in titles if t in order] == order
+    assert "Spacer Additives Data" not in titles and "Spacer Lab Results" not in titles
+    assert any(p.text == "VI. Pre-flush, Scavenger & Spacer Program" for p in doc.paragraphs)
+    tables = {t.cell(0, 0).text: t for t in doc.tables}
+    pre, spacer = (tables[name] for name in order[:2])
+    assert pre._tbl.tblPr.xml == spacer._tbl.tblPr.xml
+    assert pre._tbl.tblGrid.xml == spacer._tbl.tblGrid.xml
+    assert any(p.text == pumping.SIMULATION_OMITTED for p in doc.paragraphs)

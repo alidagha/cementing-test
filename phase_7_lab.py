@@ -2,10 +2,13 @@
 import streamlit as st
 import pandas as pd
 import re
+from uuid import uuid4
+from standalone_spacer import mud_system_spacer_active
 import materials_db
 from rheology import RPM_ORDER, RHEOLOGY_DATASETS, new_rheology_dataset, calculate_cemcade_bingham
 from project_state import (invalidate_document, operational_lab_review_digest,
-                           confirm_operational_lab_review, require_measured_lab_review)
+                           confirm_operational_lab_review, require_measured_lab_review,
+                           measured_lab_qc, MUD_SYSTEM_SPACER_QC, retire_stale_mud_system_spacer_review)
 from project_state import mud_lab_source
 from project_state import lab_source_signature, phase7_lab_fluids, refresh_spacer_lab, spacer_lab_payload, mud_lab_source_signature, mud_lab_readings
 from engineering_tools import round_half_up, build_lab_rheology, lab_review_signature, lab_temperature_valid, validate_thickening_test, validate_lab_collection_results, THICKENING_TEST_FIELDS, COMPRESSIVE_TEST_FIELDS, compressive_inputs, validate_compressive_test
@@ -170,6 +173,7 @@ def _owned_mud_rpm_row(state):
 def commit_pending_mud_rpm():
     """Save received readings after the dataset selection callback has run."""
     state = st.session_state
+    _commit_pending_mud_system_rheology(state)
     row = _owned_mud_rpm_row(state)
     if row is not None:
         load_sig = state["_mud_rpm_owner"][0]
@@ -182,12 +186,47 @@ def commit_pending_mud_rpm():
         state.pop("_mud_rpm_owner", None)
 
 
-def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
+def _commit_pending_mud_system_rheology(state):
+    """Commit a received Spacer edit if navigation interrupted its widget callback."""
+    owner = state.get("_spacer_system_lab_owner")
+    if (owner is None or not mud_system_spacer_active(state)
+            or owner[0] != str(state.get("last_loaded_hash", "default_project"))
+            or state.get("_reset_navigation_to_phase1", False)):
+        return
+    suffix = "_".join(owner)
+    for dataset, _ in RHEOLOGY_DATASETS:
+        row = measured_lab_qc(state, "Spacer").get("rheology", {}).get(dataset, {})
+        prefix = f"_rheo_spacer_mud_system_{dataset}_"
+        key = f"{prefix}selected_{suffix}"
+        if key in state and state[key] != row.get("selected", False):
+            _commit_rheology("Spacer", dataset, "selected", key, None, owner)
+        if not measured_lab_qc(state, "Spacer").get("rheology", {}).get(dataset, {}).get("selected"):
+            continue
+        for field in ("gel_10_sec", "gel_10_min", *RPM_ORDER):
+            rpm = field if isinstance(field, int) else None
+            value = row.get("readings", {}).get(str(rpm)) if rpm is not None else row.get(field)
+            displayed = "" if value is None or value == "-" else str(value)
+            key = f"{prefix}{field}_{suffix}"
+            if key in state and state[key] != displayed:
+                _commit_rheology("Spacer", dataset, "readings" if rpm is not None else field, key, rpm, owner)
+    if state.get("_app_mode_key") != "phase7":
+        state.pop("_spacer_system_lab_owner", None)
+
+
+def _commit_rheology(slurry, dataset, field, widget_key, rpm=None, mud_owner=None):
     state = st.session_state
     # Replacement clears native keys before queued callbacks have all drained.
     # Validate ownership before creating rows or retiring destination evidence.
     load_sig = str(state.get("last_loaded_hash", "default_project"))
     token = get_slurry_key(slurry, "").strip("_")
+    if slurry == "Spacer":
+        if mud_system_spacer_active(state) != (mud_owner is not None):
+            return
+        if mud_owner is not None:
+            if state.get("_spacer_system_lab_owner") != mud_owner or mud_owner[0] != load_sig:
+                return
+            token = "spacer_mud_system"
+            load_sig = "_".join(mud_owner)
     cell = str(rpm) if rpm is not None else field
     expected_key = f"_rheo_{token}_{dataset}_{cell}_{load_sig}"
     if (state.get("_reset_navigation_to_phase1", False) or widget_key not in state
@@ -197,7 +236,7 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
             or (rpm is not None and (field != "readings" or rpm not in RPM_ORDER))
             or (rpm is None and field not in ("selected", "gel_10_sec", "gel_10_min"))):
         return
-    qc = state.get("lab_qc_params", {}).get(slurry, {})
+    qc = measured_lab_qc(state, slurry)
     row = qc.get("rheology", {}).get(dataset)
     if field != "selected" and (not isinstance(row, dict) or row.get("selected") is not True):
         return
@@ -219,7 +258,10 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
         row.setdefault("gel_10_min", "")
         row["readings"][str(rpm)] = value
         return
-    qc = st.session_state["lab_qc_params"].setdefault(slurry, {})
+    if mud_owner is not None:
+        qc = state.setdefault(MUD_SYSTEM_SPACER_QC, {"rheology": {}})
+    else:
+        qc = st.session_state["lab_qc_params"].setdefault(slurry, {})
     data = qc.setdefault("rheology", {})
     initial = new_rheology_dataset()
     row = data.setdefault(dataset, initial)
@@ -231,6 +273,9 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
         row.setdefault("gel_10_sec", "")
         row.setdefault("gel_10_min", "")
         qc["reviewed"] = False
+    if mud_owner is not None:
+        retire_stale_mud_system_spacer_review(state)
+        return
     if slurry == "Spacer":
         st.session_state["lab_qc_params"][slurry]["reviewed"] = False
         st.session_state.pop("lab_payload_Spacer", None)
@@ -251,10 +296,12 @@ def _commit_rheology(slurry, dataset, field, widget_key, rpm=None):
         invalidate_document(st.session_state)
 
 
-def _render_rheology(slurry, qc, load_sig):
+def _render_rheology(slurry, qc, load_sig, *, mud_owner=None):
     st.markdown("#### Rheology test")
     data = qc.setdefault("rheology", {})
-    token = get_slurry_key(slurry, "").strip("_")
+    token = get_slurry_key(slurry, "").strip("_") if mud_owner is None else "spacer_mud_system"
+    if mud_owner is not None:
+        load_sig = "_".join(mud_owner)
     for dataset, label in RHEOLOGY_DATASETS:
         initial = new_rheology_dataset()
         row = data.setdefault(dataset, initial)
@@ -266,7 +313,7 @@ def _render_rheology(slurry, qc, load_sig):
         if key not in st.session_state:
             st.session_state[key] = row.get("selected", False)
         st.checkbox(label, key=key, on_change=_commit_rheology,
-                    args=(slurry, dataset, "selected", key))
+                    args=(slurry, dataset, "selected", key, None, mud_owner))
         if not row.get("selected", False):
             continue
         condition = "Surface" if dataset == "surface_down" else f"{st.session_state.get('well_data', {}).get('bhct', st.session_state.get('bhct'))} °F (BHCT)"
@@ -279,7 +326,7 @@ def _render_rheology(slurry, qc, load_sig):
                 st.session_state[key] = "" if value is None else str(value)
             st.text_input(f"{rpm} RPM", key=key,
                               on_change=_commit_rheology,
-                              args=(slurry, dataset, "readings", key, rpm))
+                              args=(slurry, dataset, "readings", key, rpm, mud_owner))
         columns = st.columns(2)
         for column, field, gel_label in zip(columns, ("gel_10_sec", "gel_10_min"), ("10 Sec Gel", "10 Min Gel")):
             key = prefix + field + "_" + load_sig
@@ -665,7 +712,8 @@ def render():
     # 1. Strict SSOT Tab Derivation from Phase IV sequence
     active_slurries = phase7_lab_fluids(st.session_state, include_mud=True)
     st.markdown("Enter measured rheology (Fann 35)."
-                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID) for f in active_slurries)
+                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID)
+                    or f == "Spacer" and mud_system_spacer_active(st.session_state) for f in active_slurries)
                 else "Enter measured Lab QC; review calculated API quantities (600 mL cup).")
     
     if not active_slurries:
@@ -705,7 +753,9 @@ def render():
     
     for i, slurry in enumerate(active_slurries):
         with tabs[i]:
-            st.subheader(f"{slurry} rheology" if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS else f"{slurry} lab data")
+            mud_spacer = slurry == "Spacer" and mud_system_spacer_active(st.session_state)
+            operational = mud_spacer or slurry in materials_db.RHEOLOGY_ONLY_FLUIDS
+            st.subheader(f"{slurry} rheology" if operational else f"{slurry} lab data")
             
             if slurry == materials_db.MUD_LAB_FLUID:
                 st.session_state["_mud_rpm_owner"] = _mud_rpm_context(st.session_state)
@@ -727,13 +777,18 @@ def render():
             # An untouched empty editor is not a current measured record. The
             # callback owns its first canonical write; valid legacy data can
             # still be imported before that first operator event.
-            qc = (st.session_state["lab_qc_params"].get(slurry, {}) if slurry == "Pre Flush"
+            qc = (measured_lab_qc(st.session_state, slurry) if slurry == "Pre Flush" or mud_spacer
                   else st.session_state["lab_qc_params"].setdefault(slurry, {}))
-            if slurry == "Spacer":
+            if slurry == "Spacer" and not mud_spacer:
                 _render_spacer_lab(load_sig, bhct, bhst)
                 continue
-            if slurry in materials_db.RHEOLOGY_ONLY_FLUIDS:
-                _render_rheology(slurry, qc, load_sig)
+            if operational:
+                owner = None
+                if mud_spacer:
+                    owner = st.session_state.get("_spacer_system_lab_owner")
+                    if owner is None or owner[0] != load_sig:
+                        owner = st.session_state["_spacer_system_lab_owner"] = (load_sig, uuid4().hex)
+                _render_rheology(slurry, qc, load_sig, mud_owner=owner)
                 try:
                     require_measured_lab_review(st.session_state, slurry)
                 except ValueError:
@@ -744,7 +799,8 @@ def render():
                     else:
                         problem = ""
                     if st.button("Confirm measured lab results",
-                                 key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}",
+                                 key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}"
+                                     + ("" if owner is None else "_mud_system_" + owner[1]),
                                  help="Confirm the values above are measured and checked for the current well and formulation.",
                                  disabled=bool(problem)):
                         confirm_operational_lab_review(st.session_state, slurry)

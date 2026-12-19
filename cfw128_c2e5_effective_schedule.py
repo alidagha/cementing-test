@@ -225,9 +225,16 @@ def build_effective_schedule(view: object, displacement: object, state: dict, *,
             try:volume=_fluid_number(raw_volume,name+' volume',positive=True)
             except OverflowError:raise ValueError('Entered volume overflow.') from None
             if type(raw_volume) is int and int(volume)!=raw_volume:raise ValueError('Nonrepresentable entered volume.')
-            raw_density=_raw(row.get('density'));density=require_fluid_density(name,raw_density)
             origin='fluids_config.params' if name in params else 'fluid_data';authority='ENTERED_PHASE_IV'
-            density_source=origin+'.'+name+'.density'
+            from standalone_spacer import mud_system_spacer_active, mud_system_spacer_density
+            if name == 'Spacer' and mud_system_spacer_active(state):
+                from decimal import Decimal
+                density=mud_system_spacer_density(state)
+                raw_density=format(Decimal(str(density)),'f')
+                density_source='MUD_SYSTEM_SPACER:PHASE_II_III_EFFECTIVE_MUD_WEIGHT'
+            else:
+                raw_density=_raw(row.get('density'));density=require_fluid_density(name,raw_density)
+                density_source=origin+'.'+name+'.density'
         identity=fingerprint(['cfw128-c2e5-stage/1',name,authority,origin,raw_volume,volume,raw_density,density,density_source,
                               d.projection_identity if name=='Displacement Fluid' else None])
         stages.append(EffectiveStage(name,volume,density,authority,origin,raw_volume,raw_density,density_source,identity))

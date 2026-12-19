@@ -245,8 +245,14 @@ def preview_fluid_tracking(view: object, state: dict, *, expected_app_source_sha
         row=params[name] if name in params else old.get(name)
         if type(row) is not dict:raise ValueError('Missing/malformed selected stage; no stale fallback.')
         rawv=_raw(row.get('volume'));volume=_volume(rawv,name+' volume',positive=True)
-        rawd=mudraw if name=='Displacement Fluid' else _raw(row.get('density'))
-        density=require_fluid_density(name,rawd)
+        from standalone_spacer import mud_system_spacer_active, mud_system_spacer_density
+        if name=='Spacer' and mud_system_spacer_active(state):
+            from decimal import Decimal
+            density=mud_system_spacer_density(state)
+            rawd=format(Decimal(str(density)),'f')
+        else:
+            rawd=mudraw if name=='Displacement Fluid' else _raw(row.get('density'))
+            density=require_fluid_density(name,rawd)
         origin='fluids_config.params' if name in params else 'fluid_data'
         stages.append(Stage(name,volume,density,origin,rawv,rawd));consumed.append((name,origin,rawv,rawd))
     stages=tuple(stages)
@@ -352,7 +358,9 @@ def preview_effective_schedule(view: object, schedule: object, *, expected_app_s
             if (v.volume_authority,v.record_source,v.raw_entered_volume)!=('DERIVED_C2E4_INTERNAL_STRING_CAPACITY','C2E4',None) or v.density_source not in ('state.mud_density','well_data.mud_density'):raise ValueError('Derived Mud authority differs.')
             mud=require_positive_density(v.raw_density)
         elif (v.volume_authority!='ENTERED_PHASE_IV' or v.record_source not in ('fluids_config.params','fluid_data')
-              or v.density_source!=v.record_source+'.'+v.name+'.density' or _volume(v.raw_entered_volume,v.name,positive=True)!=volume):
+              or (v.density_source!=v.record_source+'.'+v.name+'.density'
+                  and not (v.name=='Spacer' and v.density_source=='MUD_SYSTEM_SPACER:PHASE_II_III_EFFECTIVE_MUD_WEIGHT'))
+              or _volume(v.raw_entered_volume,v.name,positive=True)!=volume):
             raise ValueError('Entered stage authority differs.')
         identity=fingerprint(['cfw128-c2e5-stage/1',v.name,v.volume_authority,v.record_source,v.raw_entered_volume,volume,v.raw_density,v.density_pcf,v.density_source,
                               schedule.derived_projection_identity if derived else None])
@@ -360,6 +368,9 @@ def preview_effective_schedule(view: object, schedule: object, *, expected_app_s
         updated=exact+Fraction(volume)
         if _float(updated)<=_float(exact):raise ValueError('Stage lost at total precision.')
         exact=updated
+    if any(v.density_source=='MUD_SYSTEM_SPACER:PHASE_II_III_EFFECTIVE_MUD_WEIGHT'
+           and v.density_pcf!=mud for v in stages):
+        raise ValueError('Mud System Spacer density differs from effective Mud Weight.')
     source=fingerprint(['cfw128-c2e5-source/1',expected_app_source_sha,view.source_identity,view.projection_identity,schedule.derived_projection_identity,s.job,mud_type,tuple(v.source_identity for v in stages)])
     encoded=tuple(tuple(getattr(v,f.name) for f in fields(v)) for v in stages)
     if (schedule.source_identity!=source or schedule.total_volume_bbl!=_float(exact)
