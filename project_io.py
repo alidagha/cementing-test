@@ -176,6 +176,9 @@ def _validate_project(data):
                 or not isinstance(cfg.get("params", {}), dict)
                 or any(not isinstance(v, dict) for v in cfg.get("params", {}).values())):
         raise ValueError("fluids_config needs a fluid list and parameter records.")
+    from standalone_spacer import SYSTEM_CONFIG_KEY, validate_system_config
+    if SYSTEM_CONFIG_KEY in cfg:
+        validate_system_config(cfg[SYSTEM_CONFIG_KEY])
     if data.get("job_type") == materials_db.CT_JOB:
         forbidden = [name for name in cfg.get("active", [])
                      if name in materials_db.CEMENT_FORMULATION_FLUIDS and name != "Main"]

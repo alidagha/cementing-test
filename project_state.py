@@ -1,6 +1,7 @@
 """Canonical project state, calculation refresh and review of edited report text."""
 from datetime import date, datetime
 from copy import deepcopy
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -161,6 +162,7 @@ def restore_canonical_fields(state):
         refresh_well_derived(state)
     reconcile_fluid_applicability(state)
     reconcile_ct_stage_selection(state)
+    refresh_mud_system_spacer(state)
 
 
 def reconcile_ct_stage_selection(state):
@@ -324,6 +326,39 @@ def invalidate_document(state):
         state.pop(key, None)
 
 
+def retire_spacer_review(state):
+    qc = state.get("lab_qc_params", {}).get("Spacer")
+    if isinstance(qc, dict):
+        qc["reviewed"] = False
+        qc.pop("review_signature", None)
+    state.pop("lab_payload_Spacer", None)
+    state.get("lab_source_signatures", {}).pop("Spacer", None)
+    invalidate_document(state)
+
+
+def refresh_mud_system_spacer(state):
+    """Keep the saved Phase IV projection current without writing its input draft."""
+    from standalone_spacer import SYSTEM_CONFIG_KEY, mud_system_spacer_density, spacer_system
+    fluids = state.get("fluids_config", {})
+    if "Spacer" not in fluids.get("active", []):
+        fluids.pop(SYSTEM_CONFIG_KEY, None)
+        return
+    if spacer_system(state) != "Mud System":
+        return
+    # Saved conventional measurements remain drafts, even on a direct load.
+    retire_spacer_review(state)
+    row = state.get("fluid_data", {}).get("Spacer")
+    if isinstance(row, dict):
+        try:
+            weight = mud_system_spacer_density(state)
+        except ValueError:
+            weight = None
+        row.update(material_name="Mud", density="" if weight is None else format(Decimal(str(weight)), "f"),
+                   effective_density=weight)
+        row.pop("pv_cp", None)
+        row.pop("yp_lbf100ft2", None)
+
+
 def validate_material_properties(state):
     """Current property provenance is explicit; only version zero is historical."""
     version = state.get("material_property_schema", 0)
@@ -401,6 +436,8 @@ def purge_inactive_slurries(state, active):
     # Standalone Spacer follows the existing generic Spacer cleanup policy,
     # rather than cement's archived-formulation policy.
     if "Spacer" not in active:
+        from standalone_spacer import SYSTEM_CONFIG_KEY
+        state.get("fluids_config", {}).pop(SYSTEM_CONFIG_KEY, None)
         state.pop("standalone_spacer_config", None)
         state.pop("lab_payload_Spacer", None)
         state.get("lab_source_signatures", {}).pop("Spacer", None)
@@ -408,7 +445,7 @@ def purge_inactive_slurries(state, active):
         if isinstance(spacer_qc, dict):
             spacer_qc["reviewed"] = False
         for key in list(state):
-            if str(key).startswith(("_standalone_spacer_", "_rheo_spacer_", "_editor_lab_tbl_spacer_",
+            if str(key).startswith(("_spacer_system_", "_standalone_spacer_", "_rheo_spacer_", "_editor_lab_tbl_spacer_",
                                     "_editor_source__editor_lab_tbl_spacer_")):
                 state.pop(key, None)
     saved_fields = ("cement_additives_dfs", "cement_params", "lab_grid_dfs", "lab_qc_params")
@@ -519,6 +556,8 @@ def refresh_fluids(state):
     cfg["active"] = active
     if not active:
         raise ValueError("Phase IV: select and configure the fluid train before export")
+    from standalone_spacer import mud_system_spacer_density, spacer_system
+    mud_spacer = "Spacer" in active and spacer_system(state) == "Mud System"
     old = state.get("fluid_data", {})
     result = {}
     cumulative = 0.0
@@ -541,10 +580,17 @@ def refresh_fluids(state):
         density = source.get("density")
         if name == "Displacement Fluid":
             density = state.get("mud_density") or state.get("well_data", {}).get("mud_density")
-        if density is None or not str(density).strip():
-            raise ValueError(f"Phase IV: {name}: enter the fluid density before export")
-        density = str(density)
-        effective = require_fluid_density(name, density)
+        if name == "Spacer" and mud_spacer:
+            try:
+                effective = mud_system_spacer_density(state)
+            except ValueError as exc:
+                raise ValueError(f"Phase IV: Mud System Spacer needs valid Mud Weight in Phase II & III. {exc}") from exc
+            density = format(Decimal(str(effective)), "f")
+        else:
+            if density is None or not str(density).strip():
+                raise ValueError(f"Phase IV: {name}: enter the fluid density before export")
+            density = str(density)
+            effective = require_fluid_density(name, density)
         if source.get("pump_rate") is None or not str(source["pump_rate"]).strip():
             raise ValueError(f"Phase IV: {name}: enter the pump rate before export")
         rate = str(source["pump_rate"])
@@ -560,6 +606,8 @@ def refresh_fluids(state):
         material_name = source.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES.get(name, ""))
         if name == "Diesel":
             material_name = materials_db.DEFAULT_MATERIAL_NAMES[name]
+        elif name == "Spacer" and mud_spacer:
+            material_name = "Mud"
         elif name == "Pre Flush":
             require_preflush_material_name(material_name)
         if name in ("Spacer Ahead", "Spacer Behind"):
@@ -934,8 +982,10 @@ def refresh_lab_payloads(state):
     _retire_inapplicable_operational_reviews(state)
     measured = phase7_lab_fluids(state, include_mud=True)
     cement_only = _cement_lab_only(state.get("job_type"))
+    from standalone_spacer import spacer_system
     for slurry in state.get("fluids_config", {}).get("active", []):
-        if cement_only and slurry not in materials_db.PLACEMENT_SLURRIES:
+        if (cement_only and slurry not in materials_db.PLACEMENT_SLURRIES
+                and not (slurry == "Spacer" and spacer_system(state) == "Mud System")):
             continue
         if slurry in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID):
             if slurry in measured:
@@ -1056,9 +1106,12 @@ def prepare_calculations(state):
         issues += refresh_cement_calculations(state)
         issues += refresh_preflush(state)
         if "Spacer" in state.get("fluids_config", {}).get("active", []):
-            from standalone_spacer import formulation_from_state
+            from standalone_spacer import formulation_from_state, mud_system_formulation, spacer_system
             try:
-                formulation_from_state(state)
+                if spacer_system(state) == "Mud System":
+                    mud_system_formulation(state)
+                else:
+                    formulation_from_state(state)
             except ValueError as exc:
                 issues.append(f"Phase VI: {exc}")
         issues += refresh_lab_payloads(state)

@@ -1946,9 +1946,56 @@ def before_uat25_b(source, filename):
     return parent
 
 
+UAT26_A_PARENT = "211f6b4f8b6966e0648b7285e883aa14f2557ab2"
+# Gate the approved A delta before entering the original fixed UAT25 inverse chain.
+UAT26_A_SOURCE_PINS = {
+    "standalone_spacer.py": (
+        "237e1a62a6e9c64396f5449c1e8a3d59652246907b09c15035ceaa2b019d6cc4",
+        "9be5516fe5c21a2785cc1c4a3a72815b052c1df226e36ee972c49d6f7d7826fc",
+    ),
+    "phase_6_spacer.py": (
+        "f5ef4a5124d0dc062cfabd4a74a4637cd70f62a6dbaf749c6ea650eba334d2b2",
+        "6c08665ef8e98a0059c531d3bb7927297f772f133a9c7942a86ef951e1640706",
+    ),
+    "phase_4_fluids.py": (
+        "68af7ade8798bd49a8e9877a200a412cb2d850c2471717944ee238fd57c61851",
+        "eb9785677927ca5328bd81454fb84549f85be62c8816fa9fa6c146cba8faec42",
+    ),
+    "project_state.py": (
+        "e7e1595b3235d067cb17ce2254889015861ad56fc0f5dc1ce4fd163530280edd",
+        "55aa86377c277dfe35480275cecf3f3e775f275c1722abe8975aee2912824896",
+    ),
+    "project_io.py": (
+        "ca624181c814d5015ef94d83587e2c076614e99a1d14e6aefc3dbbca313ba94c",
+        "61d8c307d6d2f2e8f2768b84bcfa0ebdbeb119be50f98a215c69cc91b2e96f0b",
+    ),
+    "engineering_tools.py": (
+        "d65b21f7e0edec50c343430620ad3401f91ce8d8cbab9300d6470fa9d3e5cb50",
+        "1a363ebd1b398a9283698cb01b66a801eeeb56a3268c219704451d02f7239a4c",
+    ),
+    "cement_chart_model.py": (
+        "d641d311eb80aa03a8c32b04c794d170f26752f9fa15aa7cca9aba71848ec48a",
+        "0c860e8c8ea33a002fb148a8f7471482ef4220f898366cbaafa22e12cdbb052b",
+    ),
+}
+
+
+def before_uat26_a(source, filename):
+    if filename not in UAT26_A_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+
+    parent_pin, candidate_pin = UAT26_A_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT26_A_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat24_b2_previous_source(filename):
     from pathlib import Path
 
-    source = before_uat25_b(Path(filename).read_bytes(), filename)
+    source = before_uat26_a(Path(filename).read_bytes(), filename)
+    source = before_uat25_b(source, filename)
     source = before_uat25_a(source, filename)
     return before_uat24_b2(before_uat24_ci_recovery(source, filename), filename)

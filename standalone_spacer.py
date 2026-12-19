@@ -64,6 +64,68 @@ def validate_config(config, job_type):
             validate_dose(field, config[field])
 
 
+SYSTEM_CONFIG_KEY = "spacer_system_config"
+SPACER_SYSTEMS = ("Spacer", "Mud System")
+DEFAULT_THINNER_DOSE = 35.0
+MUD_SYSTEM_HOLD = "Mud System Spacer Lab review and Word export are pending UAT26-B."
+
+
+def validate_system_config(config):
+    if (not isinstance(config, dict) or set(config) - {"system", "dead_vol", "thinner_dose"}
+            or config.get("system") not in SPACER_SYSTEMS):
+        raise ValueError("Spacer system configuration must select Spacer or Mud System and contain only preparation inputs.")
+    dead = config.get("dead_vol")
+    if dead is not None:
+        if type(dead) not in (int, float):
+            raise ValueError("Mud System Spacer Dead volume must be numeric or null.")
+        _number(dead, "Mud System Spacer Dead volume")
+    dose = config.get("thinner_dose")
+    if dose is not None:
+        validate_dose("Magneset Thinner", dose)
+
+
+def spacer_system(state):
+    # The operational CFW source capture carries fluids_config as a unit.
+    fluids = state.get("fluids_config", {})
+    if SYSTEM_CONFIG_KEY not in fluids:
+        return "Spacer"
+    config = fluids[SYSTEM_CONFIG_KEY]
+    if not isinstance(config, dict) or config.get("system") not in SPACER_SYSTEMS:
+        raise ValueError("Select Spacer or Mud System in Phase VI.")
+    return config["system"]
+
+
+def mud_system_spacer_density(state):
+    """Use the same validated range mean as Displacement Fluid."""
+    raw = state.get("mud_density", state.get("well_data", {}).get("mud_density"))
+    density = require_fluid_density("Displacement Fluid", raw)
+    if not math.isfinite(density):
+        raise ValueError("Phase II & III: enter finite Mud Weight for Mud System Spacer.")
+    return density
+
+
+def mud_system_formulation(state):
+    """Project preparation quantities without adding dead volume to the train."""
+    fluids = state.get("fluids_config", {})
+    if "Spacer" not in fluids.get("active", []) or spacer_system(state) != "Mud System":
+        raise ValueError("Mud System Spacer is inactive.")
+    config = fluids[SYSTEM_CONFIG_KEY]
+    validate_system_config(config)
+    source = fluids.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
+    volume = _number(source.get("volume"), "Phase IV Spacer volume", positive=True)
+    density = mud_system_spacer_density(state)
+    dead = _number(config.get("dead_vol"), "Mud System Spacer Dead volume")
+    dose = config.get("thinner_dose", DEFAULT_THINNER_DOSE)
+    if dose is None:
+        raise ValueError("Mud System Spacer: enter Magneset Thinner dosage.")
+    required_mud = volume + dead
+    required_thinner = required_mud * dose
+    if not all(map(math.isfinite, (required_mud, required_thinner))):
+        raise ValueError("Mud System Spacer: preparation quantities must be finite.")
+    return {"volume_bbl": volume, "density_pcf": density,
+            "required_mud_bbl": required_mud, "required_thinner_lb": required_thinner}
+
+
 def _solo(volume, density, mode, base_mass, base_volume):
     denominator = base_volume - base_mass / R[mode]
     if not math.isfinite(denominator) or denominator <= 0:
@@ -193,6 +255,8 @@ def formulation_from_state(state):
     cfg = state.get("fluids_config", {})
     if "Spacer" not in cfg.get("active", []):
         raise ValueError("Standalone Spacer is inactive.")
+    if spacer_system(state) == "Mud System":
+        raise ValueError(MUD_SYSTEM_HOLD)
     source = cfg.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
     config = state.get(CONFIG_KEY, {})
     job = state.get("job_type", 'CSG 20"')

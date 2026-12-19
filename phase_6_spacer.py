@@ -8,8 +8,10 @@ from engineering_tools import round_half_up, clean_number, safe_float, require_f
 from editor_state import persistent_data_editor
 from phase_4_fluids import render_preflush_material_name
 from standalone_spacer import (CONFIG_KEY, DEFAULT_DOSES, MODES, FIELD_COLUMNS, field_rows,
-                              formulation_from_state, validate_dose)
-from project_state import invalidate_document
+                              formulation_from_state, validate_dose, SYSTEM_CONFIG_KEY, SPACER_SYSTEMS,
+                              DEFAULT_THINNER_DOSE, MUD_SYSTEM_HOLD, mud_system_formulation,
+                              mud_system_spacer_density, spacer_system, validate_system_config)
+from project_state import invalidate_document, refresh_mud_system_spacer, retire_spacer_review
 
 REQUIRED_SPACER_COLS = ["Chemical", "User Input (% or gal)", "Weighting Agent Type"]
 
@@ -38,6 +40,7 @@ def _commit_standalone_spacer(field, widget_key):
     state = st.session_state
     load_sig = str(state.get("last_loaded_hash", "default_project"))
     if ("Spacer" not in state.get("fluids_config", {}).get("active", [])
+            or spacer_system(state) != "Spacer"
             or widget_key != f"_standalone_spacer_{field}_{load_sig}" or widget_key not in state):
         return
     config = state.setdefault(CONFIG_KEY, {})
@@ -119,6 +122,102 @@ def _render_spacer_doses(config, load_sig):
         st.button("Reset to Defaults", key=f"_standalone_spacer_reset_doses_{load_sig}_{generation}",
                   on_click=_commit_spacer_doses, args=(owner,))
     return valid
+
+
+def _commit_spacer_system(owner, field):
+    state = st.session_state
+    load_sig, generation = owner
+    key = f"_spacer_system_{field}_{load_sig}_{generation}"
+    fluids = state.get("fluids_config", {})
+    if ("Spacer" not in fluids.get("active", []) or key not in state
+            or owner != state.get("_spacer_system_owner")
+            or load_sig != str(state.get("last_loaded_hash", "default_project"))):
+        return
+    value = state[key]
+    current = spacer_system(state)
+    config = fluids.get(SYSTEM_CONFIG_KEY, {})
+    if field == "system":
+        if value == current:
+            return
+        params = fluids.setdefault("params", {})
+        row = state.get("fluid_data", {}).get("Spacer")
+        if value == "Mud System" and "Spacer" not in params and isinstance(row, dict):
+            params["Spacer"] = {name: row[name] for name in ("volume", "density", "pump_rate", "material_name")
+                                if name in row}
+        elif value == "Spacer" and isinstance(row, dict):
+            draft = params.get("Spacer", {})
+            raw = draft.get("density", "")
+            try:
+                density = require_fluid_density("Spacer", raw)
+            except ValueError:
+                density = 0.0
+            row.update(density=raw, effective_density=density,
+                       material_name=draft.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES["Spacer"]))
+        state.pop("_spacer_system_owner", None)
+        state.pop("_standalone_spacer_dose_owner", None)
+    else:
+        if current != "Mud System":
+            return
+        try:
+            validate_system_config({"system": current, field: value})
+        except ValueError:
+            value = None
+        default = DEFAULT_THINNER_DOSE if field == "thinner_dose" else None
+        if value == config.get(field, default):
+            return
+    fluids[SYSTEM_CONFIG_KEY] = {"system": current, **config, field: value}
+    retire_spacer_review(state)
+    refresh_mud_system_spacer(state)
+
+
+def _render_spacer_system(load_sig):
+    state = st.session_state
+    owner = state.get("_spacer_system_owner")
+    if owner is None or owner[0] != load_sig:
+        owner = state["_spacer_system_owner"] = (load_sig, uuid4().hex)
+    generation = owner[1]
+    system = spacer_system(state)
+    key = f"_spacer_system_system_{load_sig}_{generation}"
+    state[key] = system
+    st.radio("Spacer system", SPACER_SYSTEMS, horizontal=True, key=key,
+             on_change=_commit_spacer_system, args=(owner, "system"))
+    if system == "Spacer":
+        _render_standalone_spacer(load_sig)
+        return
+
+    fluids = state["fluids_config"]
+    config = fluids[SYSTEM_CONFIG_KEY]
+    source = fluids.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
+    st.markdown(f"Programmed Volume: **{source.get('volume', 'Not set')} bbl** (Phase IV)")
+    try:
+        weight = mud_system_spacer_density(state)
+    except ValueError:
+        st.warning("Enter valid Mud Weight in Phase II & III.")
+    else:
+        st.markdown(f"Mud Weight: **{weight:g} pcf** (Phase II & III)")
+    for column, field, label, default in zip(
+            st.columns(2), ("dead_vol", "thinner_dose"), ("Dead volume (bbl)", "Magneset Thinner (lb/bbl)"),
+            (None, DEFAULT_THINNER_DOSE)):
+        key = f"_spacer_system_{field}_{load_sig}_{generation}"
+        value = config.get(field, default)
+        draft = state.get(key)
+        try:
+            validate_system_config({"system": system, field: draft})
+        except ValueError as exc:
+            value = draft
+            column.warning(str(exc))
+        state[key] = value
+        column.number_input(label, value=None, step=.001, format="%.3f", key=key,
+                            on_change=_commit_spacer_system, args=(owner, field),
+                            help="Dispersant, per barrel of Mud" if field == "thinner_dose" else None)
+    try:
+        recipe = mud_system_formulation(state)
+    except ValueError as exc:
+        st.warning(str(exc))
+    else:
+        st.markdown(f"Required Mud: **{recipe['required_mud_bbl']:,.3f} bbl**")
+        st.markdown(f"Required Magneset Thinner: **{recipe['required_thinner_lb']:,.3f} lb**")
+    st.info(MUD_SYSTEM_HOLD)
 
 
 def _standalone_field_display(recipe):
@@ -442,5 +541,5 @@ def render():
         for i, spacer_name in enumerate(active_spacers):
             with tabs[i]:
                 if spacer_name == "Spacer":
-                    _render_standalone_spacer(load_sig)
+                    _render_spacer_system(load_sig)
                     continue

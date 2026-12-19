@@ -710,3 +710,16 @@ def test_uat25_b_custom_postprocessed_word_uses_original_decimal_rules(source, t
     assert any(p._p.xpath('.//wp:docPr[@descr="Pumping Simulation Charts"]') for p in doc.paragraphs)
     assert hashlib.sha256(Path(report.TEMPLATE_PATH).read_bytes()).hexdigest() == (
         "30c3591d6b07e9e68be6e0e9d5bcda5a4831d90a78ede4e5759402d58bdab99d")
+
+
+@pytest.mark.parametrize("prepared", [False, True])
+def test_uat26_mud_system_never_reuses_review_or_word_when_simulation_off(source, prepared):
+    state = deepcopy(source)
+    state[pumping.SIMULATION_PREFERENCE] = False
+    state["fluids_config"][sp.SYSTEM_CONFIG_KEY] = {"system": "Mud System", "dead_vol": 0}
+    state["_compiled_doc_bytes"] = b"previous Word"
+    state["lab_payload_Spacer"] = {"cached": True}
+    assert pumping.prepare_pumping_simulation(state)["message"] == pumping.SIMULATION_OMITTED
+    with pytest.raises(ValueError, match="pending UAT26-B"):
+        context(state, prepared)
+    assert "_compiled_doc_bytes" not in state

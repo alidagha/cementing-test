@@ -1811,10 +1811,11 @@ def test_uat24_b1_exact_source_projection_rejects_reversion_and_mutation():
 def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
     from tests.hpna03c_compatibility import (UAT24_B2_PARENT, UAT24_B2_PINS, before_uat24_b2,
                                            before_uat24_ci_recovery, UAT24_CI_SOURCE_PINS, UAT24_CI_PARENT,
-                                           before_uat25_a, before_uat25_b)
+                                           before_uat25_a, before_uat25_b, before_uat26_a)
 
     for filename in UAT24_B2_PINS:
-        live = before_uat25_a(before_uat25_b(Path(filename).read_bytes(), filename), filename)
+        live = before_uat26_a(Path(filename).read_bytes(), filename)
+        live = before_uat25_a(before_uat25_b(live, filename), filename)
         current = before_uat24_ci_recovery(live, filename)
         if filename in UAT24_CI_SOURCE_PINS:
             assert current == subprocess.check_output(["git", "show", f"{UAT24_CI_PARENT}:{filename}"])
@@ -1842,9 +1843,9 @@ def test_uat24_b2_exact_projection_keeps_fixed_parent_and_rejects_mutations():
     ("phase_6_spacer.py", b"    st.info(f\"**Generated Note:** {recipe['note']}\")\n"),
 ])
 def test_uat25_a_projection_rejects_nonapproved_bytes(filename, marker):
-    from tests.hpna03c_compatibility import UAT25_A_PARENT, before_uat25_a, before_uat25_b
+    from tests.hpna03c_compatibility import UAT25_A_PARENT, before_uat25_a, before_uat25_b, before_uat26_a
 
-    source = before_uat25_b(Path(filename).read_bytes(), filename)
+    source = before_uat25_b(before_uat26_a(Path(filename).read_bytes(), filename), filename)
     parent = subprocess.check_output(["git", "show", f"{UAT25_A_PARENT}:{filename}"])
     assert before_uat25_a(source, filename) == parent
     assert source.count(marker) == 1
@@ -1863,9 +1864,9 @@ def test_uat25_a_projection_rejects_nonapproved_bytes(filename, marker):
     ("project_state.py", b'composition[field] = {key: row[key] for key in ("dose", "basis", "unit")}'),
 ])
 def test_uat25_b_projection_rejects_nonapproved_bytes(filename, marker):
-    from tests.hpna03c_compatibility import UAT25_B_PARENT, before_uat25_a, before_uat25_b
+    from tests.hpna03c_compatibility import UAT25_B_PARENT, before_uat25_a, before_uat25_b, before_uat26_a
 
-    source = Path(filename).read_bytes()
+    source = before_uat26_a(Path(filename).read_bytes(), filename)
     parent = subprocess.check_output(["git", "show", f"{UAT25_B_PARENT}:{filename}"])
     assert before_uat25_b(source, filename) == parent
     assert before_uat25_a(parent, filename) != parent
@@ -1877,3 +1878,18 @@ def test_uat25_b_projection_rejects_nonapproved_bytes(filename, marker):
         assert bad != source
         with pytest.raises(AssertionError):
             before_uat25_b(bad, filename)
+
+
+def test_uat26_a_exact_source_projection_rejects_nonapproved_bytes():
+    from tests.hpna03c_compatibility import UAT26_A_PARENT, UAT26_A_SOURCE_PINS, before_uat26_a
+
+    for filename in UAT26_A_SOURCE_PINS:
+        source = Path(filename).read_bytes()
+        parent = subprocess.check_output(["git", "show", f"{UAT26_A_PARENT}:{filename}"])
+        assert before_uat26_a(source, filename) == parent
+        lines = source.splitlines(keepends=True)
+        for bad in (parent, source[:-1], lines[0] + source, b"".join(lines[1:]) + lines[0],
+                    source + b"\n# unauthorized\n", bytes([source[0] ^ 1]) + source[1:]):
+            assert source != bad
+            with pytest.raises(AssertionError):
+                before_uat26_a(bad, filename)
