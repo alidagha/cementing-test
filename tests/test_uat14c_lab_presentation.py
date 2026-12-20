@@ -110,8 +110,8 @@ def test_final_template_sha_rejects_one_byte_and_unrelated_parts():
     # The expected pin is a fixed literal in the actual existing protected test.
     expected = next(n.value for n in ast.walk(identity) if isinstance(n, ast.Constant)
                     and isinstance(n.value, str) and len(n.value) == 64)
-    from test_round13b_post_b4_word_quality import before_uat26_b_template
-    live = Path('master_template.docx').read_bytes()
+    from test_round13b_post_b4_word_quality import before_uat26_b_template, before_uat27_c_template
+    live = before_uat27_c_template(Path('master_template.docx').read_bytes())
     actual = before_uat26_b_template(live)
     assert hashlib.sha256(actual).hexdigest() == expected
     assert hashlib.sha256(bytes([actual[0] ^ 1]) + actual[1:]).hexdigest() != expected

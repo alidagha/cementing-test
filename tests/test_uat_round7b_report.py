@@ -1154,3 +1154,84 @@ def test_uat27_b_fixed_parent_projection_and_meaningful_mutations():
                 raw.replace(b'paragraph.alignment = alignment',b'paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER',1)):
         assert bad != raw
         with pytest.raises(AssertionError):before_uat27_b(bad, 'well_report.py')
+
+
+@pytest.mark.parametrize('system',['Spacer','Mud System'])
+def test_uat27_c_actual_all_program_tables_and_dynamic_geometry(r15cd_spacer_project,u23_program_source,system,tmp_path):
+    import project_state as ps
+    import standalone_spacer as sp
+    import pumping_simulation as pumping
+    from pathlib import Path
+    from test_round13a_a4_spacer_word import measured, reviewed_mud_for_word, context as spacer_context
+    source=r15cd_spacer_project
+    from docx.oxml.ns import qn
+    from test_round13b_post_b4_word_quality import assert_uat27_c_table_geometry, UAT27_C_PARENT
+    import subprocess
+    state=deepcopy(u23_program_source)
+    state[pumping.SIMULATION_PREFERENCE]=False
+    # Scavenger has its own program but is not a second cement Lab entry.
+    # Add a genuine selected Lead using the existing complete Main recipe/QC;
+    # the normal Phase V/ VII Sync and Confirm below rebuild its own sources.
+    state['fluids_config']['active'].append('Lead')
+    state['fluids_config']['params']['Lead']=deepcopy(state['fluids_config']['params']['Main'])
+    state['cement_params']['Lead']=deepcopy(state['cement_params']['Main'])
+    state['cement_additives_dfs']['Lead']=state['cement_additives_dfs']['Main'].copy(deep=True)
+    state['lab_qc_params']['Lead']=deepcopy(state['lab_qc_params']['Main'])
+    if 'Spacer' not in state['fluids_config']['active']:state['fluids_config']['active'].append('Spacer')
+    state['fluids_config']['params']['Spacer']=deepcopy(source['fluids_config']['params']['Spacer'])
+    state[sp.CONFIG_KEY]=deepcopy(source[sp.CONFIG_KEY])
+    ps.refresh_fluids(state);measured(state)
+    if system=='Mud System':state=reviewed_mud_for_word(state)
+    # Stabilize the combined existing fixtures through the real Phase II–VII
+    # authorities, then Sync/Confirm the measured records after that refresh.
+    case=audit.AuditRegressions();app=case.app(audit.round_trip(state))
+    for phase in ('phase2_3','phase4','phase5','phase6','phase7'):case.phase(app,phase)
+    for key in [b.key for b in app.button if b.label=='Sync with Phase V' and not b.disabled]:
+        app.button(key=key).click().run()
+    for key in [b.key for b in app.button if b.label in ('Confirm measured lab results','Confirm measured Mud lab results') and not b.disabled]:
+        app.button(key=key).click().run()
+    case.healthy(app)
+    state=app.session_state.to_dict()
+    assert ps.refresh_lab_payloads(state)==[]
+    ensure_current_centralizer(state)
+    ctx=spacer_context(state)
+    before=deepcopy(ctx)
+    flags={key:ctx[key] for key in ('has_preflush','has_spacer','has_scavenger')}
+    flags['has_mud_system_spacer']=system=='Mud System'
+    parent_template=subprocess.check_output(['git','show',UAT27_C_PARENT+':master_template.docx'])
+    def build(template):
+        doc=DocxTemplate(BytesIO(template));doc.render(report._word_quantity_context(ctx))
+        out=BytesIO();doc.save(out)
+        return report.postprocess_well_report(out.getvalue(),ctx['well_profile_report'],ctx['note_vertical'],
+            ctx['cement_chart_report'],ctx['centralizer_report'],section_vi_programs=flags)
+    baseline=build(parent_template);candidate=build(Path(report.TEMPLATE_PATH).read_bytes())
+    (tmp_path/'baseline.docx').write_bytes(baseline);(tmp_path/'candidate.docx').write_bytes(candidate)
+    assert ctx==before
+    old,new=Document(BytesIO(baseline)),Document(BytesIO(candidate))
+    assert len(old.tables)==len(new.tables)
+    protected={'Rheology Test','Spacer Rheology'}
+    from lxml import etree
+    canon=lambda e:etree.tostring(e,method='c14n')
+    approved=[]
+    for i,(a,b) in enumerate(zip(old.tables,new.tables,strict=True)):
+        title=b.cell(0,0).text.strip()
+        if i==0 or title in protected:
+            assert canon(a._tbl)==canon(b._tbl)
+            continue
+        grid=assert_uat27_c_table_geometry(b);approved.append(title)
+        assert [[c.text for c in r.cells] for r in a.rows]==[[c.text for c in r.cells] for r in b.rows]
+        b._tbl.replace(b._tbl.tblPr,deepcopy(a._tbl.tblPr));b._tbl.replace(b._tbl.tblGrid,deepcopy(a._tbl.tblGrid))
+        for x,y in zip(a._tbl.xpath('./w:tr/w:tc'),b._tbl.xpath('./w:tr/w:tc'),strict=True):
+            y.tcPr.replace(y.tcPr.tcW,deepcopy(x.tcPr.tcW))
+        assert canon(a._tbl)==canon(b._tbl)
+    assert canon(old.element)==canon(new.element)
+    assert {'Request Information','Approvals','Revision History','Tubular and Casing Hardware','Temperature',
+            'Fluids','Pre Flush Data','Scavenger Cement Slurry Data','Scavenger Cement Slurry Blend Data',
+            'Scavenger Cement Slurry Additives Data','Directional Survey Data','Centralizer Data','Centralizer Placement'}<=set(approved)
+    assert ('Spacer Data' in approved)==(system=='Mud System')
+    assert ('Spacer Additives Data' in approved)==(system=='Spacer')
+    assert ('Spacer Lab Results' in approved)==(system=='Spacer')
+    assert approved.count('Test Basic Data')>=2
+    with ZipFile(BytesIO(baseline)) as a,ZipFile(BytesIO(candidate)) as b:
+        assert a.namelist()==b.namelist()
+        assert all(a.read(k)==b.read(k) for k in a.namelist() if k!='word/document.xml')
