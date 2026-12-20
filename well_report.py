@@ -549,6 +549,29 @@ def _section_vi_presentation(doc, programs):
             element.addnext(deepcopy(separators[0]))
 
 
+def _format_geothermal_tvd(doc):
+    """Format only the existing Section III TVD cell; retain every run and property."""
+    from docx.oxml.ns import qn
+    from docx.table import Table
+    body = list(doc.element.body)
+    starts = [p for p in doc.paragraphs if p.text == 'III. Geothermal Temperature Profile']
+    ends = [p for p in doc.paragraphs if p.text == 'IV. Fluids Sequence']
+    if len(starts) != 1 or len(ends) != 1:
+        raise ValueError('Geothermal Temperature Profile boundaries are ambiguous.')
+    tables = [Table(e, doc._body) for e in
+              body[body.index(starts[0]._p)+1:body.index(ends[0]._p)] if e.tag == qn('w:tbl')]
+    if (len(tables) != 1 or len(tables[0].rows) != 3 or len(tables[0].columns) != 4
+            or [c.text for c in tables[0].rows[0].cells] != ['Temperature'] * 4
+            or [c.text for c in tables[0].rows[1].cells] !=
+               ['MD (m)', 'TVD (m)', 'BHST (degF)', 'Gradient (degF/100ft)']):
+        raise ValueError('Geothermal Temperature Profile table ownership/shape differs.')
+    cell = tables[0].cell(2, 1)
+    texts = list(cell._tc.iter(qn('w:t')))
+    value = f"{float(cell.text):.1f}"
+    for index, text in enumerate(texts):
+        text.text = value if index == 0 else ''
+
+
 def _center_lab_basic_data(doc):
     from docx.oxml.ns import qn
     from docx.table import Table
@@ -581,9 +604,11 @@ def _center_lab_basic_data(doc):
         raise ValueError('A slurry Test Basic Data table is missing.')
     for _, table in targets:
         for cell in {cell._tc: cell for row in table.rows for cell in row.cells}.values():
+            alignment = (WD_ALIGN_PARAGRAPH.LEFT if cell._tc is table.cell(0, 0)._tc
+                         else WD_ALIGN_PARAGRAPH.CENTER)
             for paragraph in cell.paragraphs:
-                if paragraph.alignment != WD_ALIGN_PARAGRAPH.CENTER:
-                    paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                if paragraph.alignment != alignment:
+                    paragraph.alignment = alignment
 
 
 def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_report=None, centralizer_report=None, *, pumping_report=None, schematic_report=None, section_vi_programs=None):
@@ -786,6 +811,7 @@ def postprocess_well_report(rendered_bytes, payload, vertical_note, cement_repor
                                       width=_content_width(doc, schematic_anchor))
             picture._inline.docPr.set("descr", "Well Schematic")
     _attach_lab_total_cells(doc)
+    _format_geothermal_tvd(doc)
     _center_lab_basic_data(doc)
     result = BytesIO()
     doc.save(result)

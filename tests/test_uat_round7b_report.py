@@ -424,6 +424,7 @@ def _u23_restore_lab_alignment(before, after):
     """Independent inverse of only horizontal jc in actual Test Basic Data."""
     from lxml import etree
     from docx.enum.text import WD_ALIGN_PARAGRAPH
+    _uat27_b_restore_geothermal_tvd(before, after)
     old_tables = [t for t in before.tables if t.cell(0,0).text == 'Test Basic Data']
     new_tables = [t for t in after.tables if t.cell(0,0).text == 'Test Basic Data']
     assert len(old_tables) == len(new_tables)
@@ -436,7 +437,8 @@ def _u23_restore_lab_alignment(before, after):
             visited.add(b._tc)
             assert a.text == b.text and len(a.paragraphs) == len(b.paragraphs)
             for x,y in zip(a.paragraphs,b.paragraphs,strict=True):
-                assert y.alignment == WD_ALIGN_PARAGRAPH.CENTER
+                assert y.alignment == (WD_ALIGN_PARAGRAPH.LEFT if b._tc is new.cell(0,0)._tc
+                                       else WD_ALIGN_PARAGRAPH.CENTER)
                 expected = deepcopy(y._p.pPr)
                 jcs = expected.findall(qn('w:jc')); assert len(jcs) == 1
                 old_jc = x._p.pPr.find(qn('w:jc')) if x._p.pPr is not None else None
@@ -971,7 +973,8 @@ def test_u23_real_program_matrix_and_terminal_word(u23_program_source,bits,tmp_p
     assert sum(''.join(t.text or '' for t in p.iter(qn('w:t')))==expected+'-' for p in doc.element.iter(qn('w:p')))==1
     tables=[t for t in doc.tables if t.cell(0,0).text=='Test Basic Data']
     assert len(tables)==len(ctx['slurries'])
-    assert all(p.alignment==WD_ALIGN_PARAGRAPH.CENTER for t in tables for r in t.rows for c in r.cells for p in c.paragraphs)
+    assert all(p.alignment==(WD_ALIGN_PARAGRAPH.LEFT if i==0 else WD_ALIGN_PARAGRAPH.CENTER)
+               for t in tables for i,r in enumerate(t.rows) for c in r.cells for p in c.paragraphs)
     survey=next(t for t in doc.tables if t.cell(0,0).text=='Directional Survey Data')
     assert survey.cell(2,4).text=='(deg/100 ft)'
     for row,values in zip(survey.rows[3:],output.select_survey_rows(ctx['well_profile_report']['rows'])):
@@ -1067,3 +1070,168 @@ def test_u23_directional_note_and_word_target_mutations(project,fault):
     changed=BytesIO();raw.save(changed)
     with pytest.raises(ValueError):
         output.postprocess_well_report(changed.getvalue(),ctx['well_profile_report'],old_note,section_vi_programs=flags)
+
+
+@pytest.mark.parametrize('kind,fractional', [('Vertical', False), ('Vertical', True),
+                                           ('Directional', False), ('Directional', True)])
+def test_uat27_b_actual_docx_precision_alignment_and_exact_scope(project, kind, fractional, tmp_path):
+    import subprocess
+    import types
+    from lxml import etree
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    state = directional(project, 3) if kind == 'Directional' else deepcopy(project)
+    if kind == 'Vertical':
+        state['well_geometry']['td_m'] = 3000.125 if fractional else 3000.
+    elif not fractional:
+        state['well_geometry']['survey']['Deviation'] = 0.
+    ctx = source_context(state, project)
+    before_context = deepcopy(ctx)
+    initial = rendered(ctx)
+    baseline = types.ModuleType('uat27_b_fixed_parent')
+    source = subprocess.check_output(['git', 'show', 'c29db5dd8d926998a3fc86c2126d03c8cb0fb99f:well_report.py'])
+    assert hashlib.sha256(source).hexdigest() == 'c8a3c92dd37a90e468029e0328954d7353c8dcf76de2899b4fb684b69e972a28'
+    exec(compile(source, 'uat27_b_fixed_parent', 'exec'), baseline.__dict__)
+    old_bytes = baseline.postprocess_well_report(initial, ctx['well_profile_report'], ctx['note_vertical'])
+    new_bytes = output.postprocess_well_report(initial, ctx['well_profile_report'], ctx['note_vertical'])
+    (tmp_path/'baseline.docx').write_bytes(old_bytes)
+    (tmp_path/'candidate.docx').write_bytes(new_bytes)
+    old, new = Document(BytesIO(old_bytes)), Document(BytesIO(new_bytes))
+    old_geo = next(t for t in old.tables if [c.text for c in t.rows[1].cells] ==
+                   ['MD (m)', 'TVD (m)', 'BHST (degF)', 'Gradient (degF/100ft)'])
+    new_geo = next(t for t in new.tables if [c.text for c in t.rows[1].cells] ==
+                   ['MD (m)', 'TVD (m)', 'BHST (degF)', 'Gradient (degF/100ft)'])
+    assert new_geo.cell(2, 1).text == f"{ctx['well_data']['geo_tvd']:.1f}"
+    assert ctx == before_context
+    old_nodes, new_nodes = old_geo.cell(2, 1)._tc.xpath('.//w:t'), new_geo.cell(2, 1)._tc.xpath('.//w:t')
+    assert len(old_nodes) == len(new_nodes)
+    for i, (a, b) in enumerate(zip(old_nodes, new_nodes, strict=True)):
+        assert b.text == (f"{float(old_geo.cell(2, 1).text):.1f}" if i == 0 else '')
+        b.text = a.text
+    old_labs = [t for t in old.tables if t.cell(0,0).text == 'Test Basic Data']
+    new_labs = [t for t in new.tables if t.cell(0,0).text == 'Test Basic Data']
+    assert len(old_labs) == len(new_labs) == len(ctx['slurries']) > 0
+    for a, b in zip(old_labs, new_labs, strict=True):
+        for row in b.rows:
+            for cell in {c._tc:c for c in row.cells}.values():
+                assert all(p.alignment == (WD_ALIGN_PARAGRAPH.LEFT if cell._tc is b.cell(0,0)._tc
+                                           else WD_ALIGN_PARAGRAPH.CENTER) for p in cell.paragraphs)
+        for p, q in zip(a.cell(0,0).paragraphs, b.cell(0,0).paragraphs, strict=True):
+            q.alignment = p.alignment
+    assert etree.tostring(old.element, method='c14n') == etree.tostring(new.element, method='c14n')
+    with ZipFile(BytesIO(old_bytes)) as a, ZipFile(BytesIO(new_bytes)) as b:
+        assert a.namelist() == b.namelist()
+        assert all(a.read(k) == b.read(k) for k in a.namelist() if k != 'word/document.xml')
+
+
+
+def _uat27_b_restore_geothermal_tvd(before, after):
+    """Independent exact text-only inverse; retain all other XML protection."""
+    def target(doc):
+        return next(t for t in doc.tables if len(t.rows) == 3 and
+                    [c.text for c in t.rows[1].cells] ==
+                    ['MD (m)', 'TVD (m)', 'BHST (degF)', 'Gradient (degF/100ft)']).cell(2,1)
+    a, b = target(before), target(after)
+    assert b.text == f"{float(a.text):.1f}"
+    old, new = a._tc.xpath('.//w:t'), b._tc.xpath('.//w:t')
+    assert len(old) == len(new)
+    for i, (x, y) in enumerate(zip(old, new, strict=True)):
+        assert y.text == (f"{float(a.text):.1f}" if i == 0 else '')
+        y.text = x.text
+
+
+def test_uat27_b_fixed_parent_projection_and_meaningful_mutations():
+    import subprocess
+    from pathlib import Path
+    from tests.hpna03c_compatibility import before_uat27_b, before_uat26_b, UAT26_B_PARENT
+    raw = Path('well_report.py').read_bytes()
+    parent = subprocess.check_output(['git', 'show', 'c29db5dd8d926998a3fc86c2126d03c8cb0fb99f:well_report.py'])
+    assert hashlib.sha256(parent).hexdigest() == 'c8a3c92dd37a90e468029e0328954d7353c8dcf76de2899b4fb684b69e972a28'
+    assert before_uat27_b(raw, 'well_report.py') == parent
+    assert before_uat26_b(before_uat27_b(raw, 'well_report.py'), 'well_report.py') == subprocess.check_output(
+        ['git', 'show', UAT26_B_PARENT+':well_report.py'])
+    for bad in (parent, raw[:-1], raw+b'# unauthorized\n', bytes([raw[0]^1])+raw[1:],
+                raw.replace(b'    _format_geothermal_tvd(doc)\n',b'',1),
+                raw.replace(b'paragraph.alignment = alignment',b'paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER',1)):
+        assert bad != raw
+        with pytest.raises(AssertionError):before_uat27_b(bad, 'well_report.py')
+
+
+@pytest.mark.parametrize('system',['Spacer','Mud System'])
+def test_uat27_c_actual_all_program_tables_and_dynamic_geometry(r15cd_spacer_project,u23_program_source,system,tmp_path):
+    import project_state as ps
+    import standalone_spacer as sp
+    import pumping_simulation as pumping
+    from pathlib import Path
+    from test_round13a_a4_spacer_word import measured, reviewed_mud_for_word, context as spacer_context
+    source=r15cd_spacer_project
+    from docx.oxml.ns import qn
+    from test_round13b_post_b4_word_quality import assert_uat27_c_table_geometry, UAT27_C_PARENT
+    import subprocess
+    state=deepcopy(u23_program_source)
+    state[pumping.SIMULATION_PREFERENCE]=False
+    # Scavenger has its own program but is not a second cement Lab entry.
+    # Add a genuine selected Lead using the existing complete Main recipe/QC;
+    # the normal Phase V/ VII Sync and Confirm below rebuild its own sources.
+    state['fluids_config']['active'].append('Lead')
+    state['fluids_config']['params']['Lead']=deepcopy(state['fluids_config']['params']['Main'])
+    state['cement_params']['Lead']=deepcopy(state['cement_params']['Main'])
+    state['cement_additives_dfs']['Lead']=state['cement_additives_dfs']['Main'].copy(deep=True)
+    state['lab_qc_params']['Lead']=deepcopy(state['lab_qc_params']['Main'])
+    if 'Spacer' not in state['fluids_config']['active']:state['fluids_config']['active'].append('Spacer')
+    state['fluids_config']['params']['Spacer']=deepcopy(source['fluids_config']['params']['Spacer'])
+    state[sp.CONFIG_KEY]=deepcopy(source[sp.CONFIG_KEY])
+    ps.refresh_fluids(state);measured(state)
+    if system=='Mud System':state=reviewed_mud_for_word(state)
+    # Stabilize the combined existing fixtures through the real Phase II–VII
+    # authorities, then Sync/Confirm the measured records after that refresh.
+    case=audit.AuditRegressions();app=case.app(audit.round_trip(state))
+    for phase in ('phase2_3','phase4','phase5','phase6','phase7'):case.phase(app,phase)
+    for key in [b.key for b in app.button if b.label=='Sync with Phase V' and not b.disabled]:
+        app.button(key=key).click().run()
+    for key in [b.key for b in app.button if b.label in ('Confirm measured lab results','Confirm measured Mud lab results') and not b.disabled]:
+        app.button(key=key).click().run()
+    case.healthy(app)
+    state=app.session_state.to_dict()
+    assert ps.refresh_lab_payloads(state)==[]
+    ensure_current_centralizer(state)
+    ctx=spacer_context(state)
+    before=deepcopy(ctx)
+    flags={key:ctx[key] for key in ('has_preflush','has_spacer','has_scavenger')}
+    flags['has_mud_system_spacer']=system=='Mud System'
+    parent_template=subprocess.check_output(['git','show',UAT27_C_PARENT+':master_template.docx'])
+    def build(template):
+        doc=DocxTemplate(BytesIO(template));doc.render(report._word_quantity_context(ctx))
+        out=BytesIO();doc.save(out)
+        return report.postprocess_well_report(out.getvalue(),ctx['well_profile_report'],ctx['note_vertical'],
+            ctx['cement_chart_report'],ctx['centralizer_report'],section_vi_programs=flags)
+    baseline=build(parent_template);candidate=build(Path(report.TEMPLATE_PATH).read_bytes())
+    (tmp_path/'baseline.docx').write_bytes(baseline);(tmp_path/'candidate.docx').write_bytes(candidate)
+    assert ctx==before
+    old,new=Document(BytesIO(baseline)),Document(BytesIO(candidate))
+    assert len(old.tables)==len(new.tables)
+    protected={'Rheology Test','Spacer Rheology'}
+    from lxml import etree
+    canon=lambda e:etree.tostring(e,method='c14n')
+    approved=[]
+    for i,(a,b) in enumerate(zip(old.tables,new.tables,strict=True)):
+        title=b.cell(0,0).text.strip()
+        if i==0 or title in protected:
+            assert canon(a._tbl)==canon(b._tbl)
+            continue
+        grid=assert_uat27_c_table_geometry(b);approved.append(title)
+        assert [[c.text for c in r.cells] for r in a.rows]==[[c.text for c in r.cells] for r in b.rows]
+        b._tbl.replace(b._tbl.tblPr,deepcopy(a._tbl.tblPr));b._tbl.replace(b._tbl.tblGrid,deepcopy(a._tbl.tblGrid))
+        for x,y in zip(a._tbl.xpath('./w:tr/w:tc'),b._tbl.xpath('./w:tr/w:tc'),strict=True):
+            y.tcPr.replace(y.tcPr.tcW,deepcopy(x.tcPr.tcW))
+        assert canon(a._tbl)==canon(b._tbl)
+    assert canon(old.element)==canon(new.element)
+    assert {'Request Information','Approvals','Revision History','Tubular and Casing Hardware','Temperature',
+            'Fluids','Pre Flush Data','Scavenger Cement Slurry Data','Scavenger Cement Slurry Blend Data',
+            'Scavenger Cement Slurry Additives Data','Directional Survey Data','Centralizer Data','Centralizer Placement'}<=set(approved)
+    assert ('Spacer Data' in approved)==(system=='Mud System')
+    assert ('Spacer Additives Data' in approved)==(system=='Spacer')
+    assert ('Spacer Lab Results' in approved)==(system=='Spacer')
+    assert approved.count('Test Basic Data')>=2
+    with ZipFile(BytesIO(baseline)) as a,ZipFile(BytesIO(candidate)) as b:
+        assert a.namelist()==b.namelist()
+        assert all(a.read(k)==b.read(k) for k in a.namelist() if k!='word/document.xml')

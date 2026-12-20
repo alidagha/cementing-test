@@ -674,7 +674,7 @@ def _render_spacer_lab(load_sig, bhct, bhst):
     key = f"_editor_lab_tbl_spacer_{load_sig}_{st.session_state.get('_lab_grid_revision_Spacer', 0)}"
     persistent_data_editor(
         _spacer_lab_display(grid), persist_to=("lab_grid_dfs", "Spacer"), normalize=_commit_spacer_lots,
-        key=key, num_rows="fixed", width="stretch",
+        key=key, num_rows="fixed", width="stretch", hide_index=True,
         disabled=["Material", "Concentration", "Unit", "Mass"],
         column_config={column: st.column_config.TextColumn("Mass (g)" if column == "Mass" else
                                                          "Lot no." if column == "Lot No" else column,

@@ -56,6 +56,8 @@ UAT26_B_SPACER_REGION = "8e960e688e394fd0a4e67bbd7b85bdfdebcc1962e168db837ffb78b
 def before_uat26_b_template(template):
     """Match the exact Mud System insertion and restore only the original Section VI XML."""
     from tests.hpna03c_compatibility import UAT26_B_PARENT
+    if sha256(template).hexdigest() == UAT27_C_TEMPLATE_SHA:
+        template = before_uat27_c_template(template)
     assert sha256(template).hexdigest() == UAT26_B_TEMPLATE
     baseline = subprocess.check_output(["git", "show", UAT26_B_PARENT + ":master_template.docx"])
     assert sha256(baseline).hexdigest() == APPROVED_TEMPLATE_SHA
@@ -304,7 +306,7 @@ def test_rendered_procedure_indent_preserves_generated_and_reviewed_content(vali
         )))
 
     original = pre_indent_template()
-    modified = Path(report.TEMPLATE_PATH).read_bytes()
+    modified = before_uat27_c_template(Path(report.TEMPLATE_PATH).read_bytes())
     baseline_path = tmp_path / 'old.docx'
     baseline_path.write_bytes(original)
     state = deepcopy(valid_ct)
@@ -345,7 +347,7 @@ def test_rendered_procedure_indent_preserves_generated_and_reviewed_content(vali
 
 
 def test_uat26_b_template_scope_rejects_outside_and_spacer_mutations():
-    current = Path(report.TEMPLATE_PATH).read_bytes()
+    current = before_uat27_c_template(Path(report.TEMPLATE_PATH).read_bytes())
     assert sha256(before_uat26_b_template(current)).hexdigest() == APPROVED_TEMPLATE_SHA
     for part, token in (
         ("word/document.xml", b"Spacer Data"),
@@ -362,3 +364,104 @@ def test_uat26_b_template_scope_rejects_outside_and_spacer_mutations():
                 out.writestr(info, data)
         with pytest.raises(AssertionError):
             before_uat26_b_template(modified.getvalue())
+
+
+UAT27_C_PARENT = '8c5d2f4426cc33026946e486763261cebae91c38'
+UAT27_C_TEMPLATE_SHA = 'e0f45b26f4dcb416b8e32c3c4d49bcb6b0c85f7449c4110ca47ebd09c269fd71'
+UAT27_C_EXCLUDED = {0, 18, 23}
+
+
+def assert_uat27_c_table_geometry(table):
+    from docx.oxml.ns import qn
+    props = table._tbl.tblPr
+    for name, attrs in (('tblW', {'type':'dxa','w':'10336'}), ('jc', {'val':'left'}),
+                        ('tblInd', {'type':'dxa','w':'-187'}), ('tblLayout', {'type':'fixed'})):
+        nodes = props.findall(qn('w:'+name))
+        assert len(nodes) == 1
+        assert {k.split('}')[-1]:v for k,v in nodes[0].attrib.items()} == attrs
+    assert props.find(qn('w:tblpPr')) is None
+    grid = [int(c.get(qn('w:w'))) for c in table._tbl.tblGrid]
+    assert sum(grid) == 10336 and min(grid) > 0
+    for row in table._tbl.tr_lst:
+        before = row.trPr.find(qn('w:gridBefore')) if row.trPr is not None else None
+        index = 0 if before is None else int(before.get(qn('w:val')))
+        for cell in row.tc_lst:
+            width = cell.tcPr.tcW
+            assert width.get(qn('w:type')) == 'dxa'
+            assert int(width.get(qn('w:w'))) == sum(grid[index:index+cell.grid_span])
+            index += cell.grid_span
+    return grid
+
+
+def assert_uat27_c_template_geometry_delta(template, baseline):
+    from fractions import Fraction
+    from lxml import etree
+    from docx.oxml.ns import qn
+    canon = lambda e: etree.tostring(e, method='c14n')
+    old, new = Document(BytesIO(baseline)), Document(BytesIO(template))
+    assert len(old.tables) == len(new.tables) == 27
+    allowed = {'tblW','jc','tblInd','tblLayout'}
+    for i, (a,b) in enumerate(zip(old.tables,new.tables,strict=True)):
+        if i in UAT27_C_EXCLUDED:
+            assert canon(a._tbl) == canon(b._tbl)
+            continue
+        grid = assert_uat27_c_table_geometry(b)
+        old_grid = [int(c.get(qn('w:w'))) for c in a._tbl.tblGrid]
+        assert len(grid) == len(old_grid)
+        assert all(abs(Fraction(v)-Fraction(w*10336,sum(old_grid))) < 1
+                   for v,w in zip(grid,old_grid,strict=True))
+        left, right = deepcopy(a._tbl.tblPr), deepcopy(b._tbl.tblPr)
+        for props in (left,right):
+            for node in list(props):
+                if node.tag.split('}')[-1] in allowed:props.remove(node)
+        assert canon(left) == canon(right)
+        b._tbl.replace(b._tbl.tblPr,deepcopy(a._tbl.tblPr))
+        b._tbl.replace(b._tbl.tblGrid,deepcopy(a._tbl.tblGrid))
+        old_cells, new_cells = a._tbl.xpath('./w:tr/w:tc'),b._tbl.xpath('./w:tr/w:tc')
+        for x,y in zip(old_cells,new_cells,strict=True):
+            y.tcPr.replace(y.tcPr.tcW,deepcopy(x.tcPr.tcW))
+        assert canon(a._tbl) == canon(b._tbl)
+    assert canon(old.element) == canon(new.element)
+    with ZipFile(BytesIO(template)) as a,ZipFile(BytesIO(baseline)) as b:
+        assert a.namelist() == b.namelist()
+        assert all(a.read(k)==b.read(k) for k in a.namelist() if k!='word/document.xml')
+
+
+def before_uat27_c_template(template):
+    assert sha256(template).hexdigest() == UAT27_C_TEMPLATE_SHA
+    parent = subprocess.check_output(['git','show',UAT27_C_PARENT+':master_template.docx'])
+    assert sha256(parent).hexdigest() == UAT26_B_TEMPLATE
+    assert_uat27_c_template_geometry_delta(template,parent)
+    return parent
+
+
+def test_uat27_c_template_all_24_targets_three_exclusions_and_fixed_projection():
+    raw=Path(report.TEMPLATE_PATH).read_bytes()
+    parent=before_uat27_c_template(raw)
+    assert sha256(parent).hexdigest()==UAT26_B_TEMPLATE
+    assert len(Document(BytesIO(raw)).tables)-len(UAT27_C_EXCLUDED)==24
+    assert sha256(before_uat26_b_template(raw)).hexdigest()==APPROVED_TEMPLATE_SHA
+
+
+@pytest.mark.parametrize('fault',['width','grid','cell','indent','layout','excluded','paragraph','other_part'])
+def test_uat27_c_geometry_and_pin_reject_meaningful_mutations(fault):
+    from lxml import etree
+    from docx.oxml.ns import qn
+    raw=Path(report.TEMPLATE_PATH).read_bytes();parent=before_uat27_c_template(raw)
+    doc=Document(BytesIO(raw));table=doc.tables[1]
+    if fault=='width':table._tbl.tblPr.find(qn('w:tblW')).set(qn('w:w'),'10335')
+    elif fault=='grid':table._tbl.tblGrid[0].set(qn('w:w'),'1')
+    elif fault=='cell':table.cell(1,0)._tc.tcPr.tcW.set(qn('w:w'),'1')
+    elif fault=='indent':table._tbl.tblPr.find(qn('w:tblInd')).set(qn('w:w'),'0')
+    elif fault=='layout':table._tbl.tblPr.find(qn('w:tblLayout')).set(qn('w:type'),'autofit')
+    elif fault=='excluded':doc.tables[18]._tbl.tblGrid[0].set(qn('w:w'),'1')
+    elif fault=='paragraph':doc.paragraphs[0].add_run('unauthorized')
+    changed=BytesIO()
+    xml=etree.tostring(doc.element,xml_declaration=True,encoding='UTF-8',standalone=True)
+    with ZipFile(BytesIO(raw)) as a,ZipFile(changed,'w') as b:
+        for info in a.infolist():
+            data=xml if info.filename=='word/document.xml' else a.read(info)
+            if fault=='other_part' and info.filename=='word/settings.xml':data+=b'\n'
+            b.writestr(info,data)
+    with pytest.raises(AssertionError):assert_uat27_c_template_geometry_delta(changed.getvalue(),parent)
+    with pytest.raises(AssertionError):before_uat27_c_template(changed.getvalue())

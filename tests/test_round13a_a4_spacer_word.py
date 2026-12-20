@@ -3,6 +3,7 @@ from tests.hpna03c_compatibility import uat26_a_accepted_source
 
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
+from pathlib import Path
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
@@ -781,13 +782,14 @@ def test_uat26_b_mud_word_quantities_and_no_lab(source, dead, dose, weight, amou
 
 @pytest.mark.parametrize("standalone", [False, True])
 def test_uat26_b_legacy_template_render_is_exact(source, standalone):
+    from test_round13b_post_b4_word_quality import before_uat27_c_template
     state = deepcopy(source)
     state[pumping.SIMULATION_PREFERENCE] = False
     if not standalone:
         state["fluids_config"]["active"].remove("Spacer")
     ctx = report._word_quantity_context(context(state))
     xml = []
-    for template in (Path(report.TEMPLATE_PATH).read_bytes(), uat26_a_accepted_source("master_template.docx")):
+    for template in (before_uat27_c_template(Path(report.TEMPLATE_PATH).read_bytes()), uat26_a_accepted_source("master_template.docx")):
         document = DocxTemplate(BytesIO(template))
         document.render(ctx)
         stream = BytesIO()
