@@ -358,180 +358,181 @@ def render():
     # -------------------------------------------------------------
     if has_preflush:
         st.subheader("Pre-flush formulation")
-        pf_info = fluid_data.get("Pre Flush", {})
-        pf_vol = safe_float(pf_info.get("volume"), None) if isinstance(pf_info, dict) else None
-        try:
-            if pf_vol is None or pf_vol < 0:
-                raise ValueError("Pre Flush volume must be a finite nonnegative number.")
-            pf_eff_density = require_fluid_density("Pre Flush", pf_info.get("density"))
-        except (TypeError, ValueError, OverflowError) as exc:
-            invalidate_document(st.session_state)
-            st.error(f"Phase IV: {exc} Review the Pre Flush source before formulation.")
-            st.button("→ Go to Phase IV to repair Pre Flush", on_click=_go_to_fluid_configuration)
-            return
-        # Effective density is a projection, never a second measured source.
-        pf_info["effective_density"] = pf_eff_density
-        pf_density_str = str(pf_info["density"])
-        render_preflush_material_name()
+        with st.tabs(["Pre-flush"], key="_phase6_preflush_tabs")[0]:
+            pf_info = fluid_data.get("Pre Flush", {})
+            pf_vol = safe_float(pf_info.get("volume"), None) if isinstance(pf_info, dict) else None
+            try:
+                if pf_vol is None or pf_vol < 0:
+                    raise ValueError("Pre Flush volume must be a finite nonnegative number.")
+                pf_eff_density = require_fluid_density("Pre Flush", pf_info.get("density"))
+            except (TypeError, ValueError, OverflowError) as exc:
+                invalidate_document(st.session_state)
+                st.error(f"Phase IV: {exc} Review the Pre Flush source before formulation.")
+                st.button("→ Go to Phase IV to repair Pre Flush", on_click=_go_to_fluid_configuration)
+                return
+            # Effective density is a projection, never a second measured source.
+            pf_info["effective_density"] = pf_eff_density
+            pf_density_str = str(pf_info["density"])
+            render_preflush_material_name()
 
-        st.info(
-            f"**Phase IV — Volume:** {pf_vol:.1f} bbl | **Target density:** {pf_density_str} pcf"
-        )
-
-        pf_cfg = st.session_state["preflush_config"]
-        pf_types = [
-            "Fresh Water Only",
-            "Water + Chemical Wash",
-            "Brine (Water + NaCl)",
-            "Combined (Water + NaCl + Wash)"
-        ]
-        
-        cur_type = pf_cfg.get("type", "Combined (Water + NaCl + Wash)")
-        if cur_type in ["Chemical Wash", "Water + Chemical Wash"]:
-            cur_type = "Water + Chemical Wash"
-        elif cur_type in ["Combined / Custom", "Combined (Water + NaCl + Wash)"]:
-            cur_type = "Combined (Water + NaCl + Wash)"
-
-        type_idx = pf_types.index(cur_type) if cur_type in pf_types else 3
-        
-        # Transient key starts with '_' to avoid JSON bloat
-        selected_type = st.selectbox(
-            "Fluid Type",
-            options=pf_types,
-            index=type_idx,
-            key=f"_pf_type_select_{load_sig}",
-            on_change=_commit_preflush_param,
-            args=("type", f"_pf_type_select_{load_sig}")
-        )
-        pf_cfg["type"] = selected_type
-
-        # Engineering Physical Guardrail
-        if selected_type == "Fresh Water Only" and pf_eff_density > 65.0:
-            st.warning(
-                f"**Engineering Note:** Pure fresh water has a physical density of ~62.4 pcf. "
-                f"Your Phase IV design density is **{pf_eff_density:.1f} pcf**. "
-                "Consider using Brine (Water + NaCl) if density maintenance is required."
+            st.info(
+                f"**Phase IV — Volume:** {pf_vol:.1f} bbl | **Target density:** {pf_density_str} pcf"
             )
 
-        dead_key = f"_pf_dead_vol_{load_sig}"
-        if dead_key not in st.session_state:
-            st.session_state[dead_key] = pf_cfg.get("dead_vol", 0.0)
-        st.number_input("Dead volume (bbl)", min_value=0.0, value=None, step=1.0, key=dead_key,
-                        on_change=_commit_preflush_param, args=("dead_vol", dead_key),
-                        help="Additional Fresh Water for preparation; the programmed pumped volume is unchanged.")
-        payload = None
-        try:
-            payload = compute_preflush_payload(pf_cfg, pf_info)
-        except (ValueError, TypeError, ArithmeticError) as exc:
-            st.session_state["preflush_calc"] = None
-            invalidate_document(st.session_state)
-            st.warning(str(exc))
-        if payload is not None:
-            nacl_mult = payload["nacl_multiplier"]
-            wash_mult = payload["wash_multiplier"]
-            nacl_amt = payload["nacl_lbs"]
-            wash_amt = payload["wash_gal"]
-            water_amt = payload["water_bbl"]
+            pf_cfg = st.session_state["preflush_config"]
+            pf_types = [
+                "Fresh Water Only",
+                "Water + Chemical Wash",
+                "Brine (Water + NaCl)",
+                "Combined (Water + NaCl + Wash)"
+            ]
+        
+            cur_type = pf_cfg.get("type", "Combined (Water + NaCl + Wash)")
+            if cur_type in ["Chemical Wash", "Water + Chemical Wash"]:
+                cur_type = "Water + Chemical Wash"
+            elif cur_type in ["Combined / Custom", "Combined (Water + NaCl + Wash)"]:
+                cur_type = "Combined (Water + NaCl + Wash)"
 
-        if selected_type == "Fresh Water Only":
-            if payload is not None:
-                st.info(f"**Water volume required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
-            if payload is not None:
-                st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
+            type_idx = pf_types.index(cur_type) if cur_type in pf_types else 3
+        
+            # Transient key starts with '_' to avoid JSON bloat
+            selected_type = st.selectbox(
+                "Fluid Type",
+                options=pf_types,
+                index=type_idx,
+                key=f"_pf_type_select_{load_sig}",
+                on_change=_commit_preflush_param,
+                args=("type", f"_pf_type_select_{load_sig}")
+            )
+            pf_cfg["type"] = selected_type
 
-        elif selected_type == "Water + Chemical Wash":
-            col1, col2, col3 = st.columns(3)
-            with col1:
-                if payload is not None:
-                    st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
-            with col2:
-                wash_mult = st.number_input(
-                    "Wash ratio (gal/bbl water)",
-                    min_value=0.0,
-                    step=0.5,
-                    value=float(pf_cfg.get("wash_multiplier", 3.0)),
-                    key=f"_pf_wash_m_{load_sig}",
-                    on_change=_commit_preflush_param,
-                    args=("wash_multiplier", f"_pf_wash_m_{load_sig}")
+            # Engineering Physical Guardrail
+            if selected_type == "Fresh Water Only" and pf_eff_density > 65.0:
+                st.warning(
+                    f"**Engineering Note:** Pure fresh water has a physical density of ~62.4 pcf. "
+                    f"Your Phase IV design density is **{pf_eff_density:.1f} pcf**. "
+                    "Consider using Brine (Water + NaCl) if density maintenance is required."
                 )
-                pf_cfg["wash_multiplier"] = wash_mult
-            with col3:
-                if payload is not None:
-                    wash_amt = payload["wash_gal"]
-                if payload is not None:
-                    st.info(f"**Chemical wash amount:**\n\n**{wash_amt:.1f}** gal")
+
+            dead_key = f"_pf_dead_vol_{load_sig}"
+            if dead_key not in st.session_state:
+                st.session_state[dead_key] = pf_cfg.get("dead_vol", 0.0)
+            st.number_input("Dead volume (bbl)", min_value=0.0, value=None, step=1.0, key=dead_key,
+                            on_change=_commit_preflush_param, args=("dead_vol", dead_key),
+                            help="Additional Fresh Water for preparation; the programmed pumped volume is unchanged.")
+            payload = None
+            try:
+                payload = compute_preflush_payload(pf_cfg, pf_info)
+            except (ValueError, TypeError, ArithmeticError) as exc:
+                st.session_state["preflush_calc"] = None
+                invalidate_document(st.session_state)
+                st.warning(str(exc))
             if payload is not None:
-                st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
+                nacl_mult = payload["nacl_multiplier"]
+                wash_mult = payload["wash_multiplier"]
+                nacl_amt = payload["nacl_lbs"]
+                wash_amt = payload["wash_gal"]
+                water_amt = payload["water_bbl"]
 
-        elif selected_type == "Brine (Water + NaCl)":
-            col1, col2, col3 = st.columns(3)
-            with col1:
+            if selected_type == "Fresh Water Only":
                 if payload is not None:
-                    st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
-            with col2:
-                nacl_mult = st.number_input(
-                    "NaCl ratio (lb/bbl water)",
-                    min_value=0.0,
-                    step=1.0,
-                    value=float(pf_cfg.get("nacl_multiplier", 126.0)),
-                    key=f"_pf_nacl_m_{load_sig}",
-                    on_change=_commit_preflush_param,
-                    args=("nacl_multiplier", f"_pf_nacl_m_{load_sig}")
-                )
-                pf_cfg["nacl_multiplier"] = nacl_mult
-            with col3:
+                    st.info(f"**Water volume required:** {water_amt:.1f} bbl (Pure Fresh Water - No Additives)")
                 if payload is not None:
-                    nacl_amt = payload["nacl_lbs"]
-                if payload is not None:
-                    st.info(f"**NaCl amount:**\n\n**{nacl_amt:.1f}** lb")
-            if payload is not None:
-                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
+                    st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
 
-        else:  # Combined (Water + NaCl + Wash)
-            col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2])
-            with col1:
+            elif selected_type == "Water + Chemical Wash":
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    if payload is not None:
+                        st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
+                with col2:
+                    wash_mult = st.number_input(
+                        "Wash ratio (gal/bbl water)",
+                        min_value=0.0,
+                        step=0.5,
+                        value=float(pf_cfg.get("wash_multiplier", 3.0)),
+                        key=f"_pf_wash_m_{load_sig}",
+                        on_change=_commit_preflush_param,
+                        args=("wash_multiplier", f"_pf_wash_m_{load_sig}")
+                    )
+                    pf_cfg["wash_multiplier"] = wash_mult
+                with col3:
+                    if payload is not None:
+                        wash_amt = payload["wash_gal"]
+                    if payload is not None:
+                        st.info(f"**Chemical wash amount:**\n\n**{wash_amt:.1f}** gal")
                 if payload is not None:
-                    st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
-            with col2:
-                nacl_mult = st.number_input(
-                    "NaCl (lb/bbl)",
-                    min_value=0.0,
-                    step=1.0,
-                    value=float(pf_cfg.get("nacl_multiplier", 126.0)),
-                    key=f"_pf_nacl_m_{load_sig}",
-                    on_change=_commit_preflush_param,
-                    args=("nacl_multiplier", f"_pf_nacl_m_{load_sig}")
-                )
-                pf_cfg["nacl_multiplier"] = nacl_mult
-                if payload is not None:
-                    nacl_amt = payload["nacl_lbs"]
-                if payload is not None:
-                    st.info(f"**NaCl:** {nacl_amt:.1f} lb")
-            with col3:
-                wash_mult = st.number_input(
-                    "Wash (gal/bbl)",
-                    min_value=0.0,
-                    step=0.5,
-                    value=float(pf_cfg.get("wash_multiplier", 3.0)),
-                    key=f"_pf_wash_m_{load_sig}",
-                    on_change=_commit_preflush_param,
-                    args=("wash_multiplier", f"_pf_wash_m_{load_sig}")
-                )
-                pf_cfg["wash_multiplier"] = wash_mult
-                if payload is not None:
-                    wash_amt = payload["wash_gal"]
-                if payload is not None:
-                    st.info(f"**Wash:** {wash_amt:.1f} gal")
-            with col4:
-                if payload is not None:
-                    st.metric("Preparation water", f"{water_amt:.1f} bbl")
-            if payload is not None:
-                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
+                    st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
 
-        # Transient view of the current canonical preparation.
-        st.session_state["preflush_calc"] = payload
+            elif selected_type == "Brine (Water + NaCl)":
+                col1, col2, col3 = st.columns(3)
+                with col1:
+                    if payload is not None:
+                        st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
+                with col2:
+                    nacl_mult = st.number_input(
+                        "NaCl ratio (lb/bbl water)",
+                        min_value=0.0,
+                        step=1.0,
+                        value=float(pf_cfg.get("nacl_multiplier", 126.0)),
+                        key=f"_pf_nacl_m_{load_sig}",
+                        on_change=_commit_preflush_param,
+                        args=("nacl_multiplier", f"_pf_nacl_m_{load_sig}")
+                    )
+                    pf_cfg["nacl_multiplier"] = nacl_mult
+                with col3:
+                    if payload is not None:
+                        nacl_amt = payload["nacl_lbs"]
+                    if payload is not None:
+                        st.info(f"**NaCl amount:**\n\n**{nacl_amt:.1f}** lb")
+                if payload is not None:
+                    st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
 
-        st.markdown("---")
+            else:  # Combined (Water + NaCl + Wash)
+                col1, col2, col3, col4 = st.columns([1.2, 1.2, 1.2, 1.2])
+                with col1:
+                    if payload is not None:
+                        st.info(f"**Preparation water:**\n\n**{water_amt:.1f}** bbl")
+                with col2:
+                    nacl_mult = st.number_input(
+                        "NaCl (lb/bbl)",
+                        min_value=0.0,
+                        step=1.0,
+                        value=float(pf_cfg.get("nacl_multiplier", 126.0)),
+                        key=f"_pf_nacl_m_{load_sig}",
+                        on_change=_commit_preflush_param,
+                        args=("nacl_multiplier", f"_pf_nacl_m_{load_sig}")
+                    )
+                    pf_cfg["nacl_multiplier"] = nacl_mult
+                    if payload is not None:
+                        nacl_amt = payload["nacl_lbs"]
+                    if payload is not None:
+                        st.info(f"**NaCl:** {nacl_amt:.1f} lb")
+                with col3:
+                    wash_mult = st.number_input(
+                        "Wash (gal/bbl)",
+                        min_value=0.0,
+                        step=0.5,
+                        value=float(pf_cfg.get("wash_multiplier", 3.0)),
+                        key=f"_pf_wash_m_{load_sig}",
+                        on_change=_commit_preflush_param,
+                        args=("wash_multiplier", f"_pf_wash_m_{load_sig}")
+                    )
+                    pf_cfg["wash_multiplier"] = wash_mult
+                    if payload is not None:
+                        wash_amt = payload["wash_gal"]
+                    if payload is not None:
+                        st.info(f"**Wash:** {wash_amt:.1f} gal")
+                with col4:
+                    if payload is not None:
+                        st.metric("Preparation water", f"{water_amt:.1f} bbl")
+                if payload is not None:
+                    st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
+
+            # Transient view of the current canonical preparation.
+            st.session_state["preflush_calc"] = payload
+
+            st.markdown("---")
 
     # -------------------------------------------------------------
     # 2. SPACER CONFIGURATION

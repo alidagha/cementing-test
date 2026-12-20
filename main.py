@@ -43,28 +43,33 @@ st.html("""
    Disposable research prototype: scoped CSS only, no JS, no DOM mutation, no new
    dependencies. Selectors are scoped to keyed native widgets; internal Streamlit
    selectors are version-sensitive. */
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tablist"] {
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tablist"] {
   gap:4px; background:#E7EEF5; border:1px solid #D0DCE8; border-radius:6px; padding:3px; border-bottom:1px solid #D0DCE8;
   /* F3: tray hugs its tabs (no long empty decorative track); constrained by real available width when
      overflowing. The tablist is the verified native scroller; buttons anchor to the full-width strip
      container, panels are separate siblings — panel width is unchanged. */
   width:fit-content; max-width:100%; box-sizing:border-box; align-self:flex-start;
 }
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] {
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"] {
   height:36px; padding:0 12px; margin:0; flex-shrink:0; align-self:center;
   border:1px solid #667F99; border-radius:5px; background:#FFFFFF; color:#203247;
   transition:background-color 100ms,border-color 100ms,color 100ms;
 }
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] p {font-size:14px;line-height:1.2;margin:0;font-weight:600;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:hover:not([aria-selected="true"]) {background:#F0F5FA;border-color:#174E85;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:active:not([aria-selected="true"]) {background:#DCE8F4;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"] {background:#174E85;border-color:#174E85;color:#FFFFFF;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"] p {font-weight:700;color:#FFFFFF;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:hover {background:#123F6D;border-color:#123F6D;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:active {background:#0E3258;border-color:#0E3258;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"]:focus-visible {outline:2px solid #003D83;outline-offset:-3px;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"][aria-selected="true"]:focus-visible {outline-color:#FFFFFF;}
-:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"] .react-aria-SelectionIndicator {display:none;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"] p {font-size:14px;line-height:1.2;margin:0;font-weight:600;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"]:hover:not([aria-selected="true"]) {background:#F0F5FA;border-color:#174E85;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"]:active:not([aria-selected="true"]) {background:#DCE8F4;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"][aria-selected="true"] {background:#174E85;border-color:#174E85;color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"][aria-selected="true"] p {font-weight:700;color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"][aria-selected="true"]:hover {background:#123F6D;border-color:#123F6D;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"][aria-selected="true"]:active {background:#0E3258;border-color:#0E3258;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"]:focus-visible {outline:2px solid #003D83;outline-offset:-3px;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"][aria-selected="true"]:focus-visible {outline-color:#FFFFFF;}
+:is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"] .react-aria-SelectionIndicator {display:none;}
+
+/* Streamlit 1.64.0 native number-step group; keep the editor and its feedback. */
+[data-testid="stNumberInputContainer"] > div:has(> [data-testid="stNumberInputStepDown"]):has(> [data-testid="stNumberInputStepUp"]) {
+  display:none;
+}
 
 /* R2 verified native radio wrapper. Ensure actual parent's available width, not viewport width. */
 /* F1: the keyed element container itself is the verified shrink-to-fit ancestor (computed 192.3px inside
@@ -113,7 +118,7 @@ section[data-testid="stMain"] [data-testid="stAlertContentWarning"] p {color:#7A
 [data-testid="stSidebar"] button[kind="secondary"]:focus-visible {outline:2px solid #B8D7F5;outline-offset:1px;}
 
 @media (prefers-reduced-motion:reduce) {
-  :is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs) [role="tab"],
+  :is(.st-key-_phase7_fluid_tabs,.st-key-_phase5_slurry_tabs,.st-key-_phase6_spacer_tabs,.st-key-_phase6_preflush_tabs) [role="tab"],
   .st-key-_app_mode_key [data-testid="stRadioGroup"] > div,
   section[data-testid="stMain"] button:is([kind="primary"],[kind="secondary"]):not(:disabled),
   [data-testid="stSidebar"] button[kind="secondary"]:not(:disabled) {transition:none;}

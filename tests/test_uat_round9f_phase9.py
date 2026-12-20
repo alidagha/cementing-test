@@ -1330,3 +1330,35 @@ def test_agco_miss_is_advisory_and_source_edit_retires_diagnostic():
     with pytest.raises(ValueError, match="Select each product"):
         phase9().execute(state)
     assert "_centralizer_diagnostic" not in state
+
+
+def test_uat27_a_labels_preserve_order_identity_and_distinguish_zero_missing_and_duplicates(catalog):
+    import phase_9_centralizer as p9
+    from copy import deepcopy
+    for kind in ("casing", "liner", "tieback"):
+        state = configured(catalog, kind=kind, use_custom=True)
+        _, _, pipe, _ = adapter.geometry_for_zones(state)
+        candidates = p9.product_candidates(catalog, state["centralizer_config"]["custom_products"], pipe)
+        before = pickle.dumps(candidates)
+        labels = p9.product_option_labels(candidates)
+        expected = [(f"official:{c['product_nr']}" if c["product_nr"] is not None
+                     else f"custom:{c['custom_product_id']}") for c in candidates]
+        assert list(labels) == expected
+        assert len(set(labels.values())) == len(labels)
+        assert pickle.dumps(candidates) == before
+    sample = deepcopy(candidates[0])
+    rows = []
+    for number, force in enumerate((0., None, 650.125, 650.125), 1):
+        row = deepcopy(sample)
+        row.update(product_nr=number, custom_product_id=None)
+        row["product"].update(manufacturer="Synthetic", kind="spring", restoring_force_lbf=force)
+        rows.append(row)
+    custom_row = deepcopy(rows[2])
+    custom_row.update(product_nr=None, custom_product_id="custom-proof")
+    rows.append(custom_row)
+    labels = p9.product_option_labels(rows)
+    assert labels["official:1"] == "Synthetic – Spring – 0 lbf"
+    assert labels["official:2"] == "Synthetic – Spring – —"
+    assert labels["official:3"] == "Synthetic – Spring – 650.125 lbf [official:3]"
+    assert labels["official:4"] == "Synthetic – Spring – 650.125 lbf [official:4]"
+    assert labels["custom:custom-proof"] == "Synthetic – Spring – 650.125 lbf [Custom]"

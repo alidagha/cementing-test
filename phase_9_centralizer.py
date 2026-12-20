@@ -142,6 +142,25 @@ def product_view(candidate):
             "Kind": product["kind"], "Restoring Force (lbf)": product.get("restoring_force_lbf")}
 
 
+def product_option_labels(candidates):
+    """Project actual product fields while retaining every ordered selection token."""
+    from collections import Counter
+
+    options = {}
+    for candidate in candidates:
+        product = candidate["product"]
+        token = (f"official:{candidate['product_nr']}" if candidate["product_nr"] is not None
+                 else f"custom:{candidate['custom_product_id']}")
+        force = product.get("restoring_force_lbf")
+        force_text = "—" if force is None else "0 lbf" if force == 0 else f"{force} lbf"
+        kind = product["kind"].capitalize()
+        custom = " [Custom]" if candidate["custom_product_id"] is not None else ""
+        options[token] = f"{product['manufacturer']} – {kind} – {force_text}{custom}"
+    duplicates = Counter(options.values())
+    return {token: f"{label} [{token}]" if duplicates[label] > 1 else label
+            for token, label in options.items()}
+
+
 def save_custom_product(state, draft, *, custom_id=None):
     """Validate before committing; allocate an opaque identity once on first Save."""
     config = state["centralizer_config"]
@@ -516,14 +535,7 @@ def _render_custom_manager(config):
 
 
 def _render_zones(config, candidates, geometry_ready):
-    options = {}
-    for candidate in candidates:
-        token = (f"official:{candidate['product_nr']}" if candidate["product_nr"] is not None
-                 else f"custom:{candidate['custom_product_id']}")
-        view = product_view(candidate)
-        # Selection labels carry the stable identity to disambiguate duplicate Identifications.
-        options[token] = (f"{view['Identification']} | {view['Hole Size (in)']} in | {view['Kind']} | "
-                          f"{view['Restoring Force (lbf)']} lbf [{token}]")
+    options = product_option_labels(candidates)
     epoch = st.session_state.get("_centralizer_zone_epoch", 0)
     st.session_state["_centralizer_zone_numeric_owner"] = _zone_numeric_owner(st.session_state)
     direct = config["placement_mode"] == "direct"
@@ -653,11 +665,7 @@ def _render_optimize(config, candidates):
     if unavailable:
         st.warning("Dual requires a cased and an open-hole region. Select Single for the current geometry.")
         return False
-    options = {}
-    for c in candidates:
-        key = f"custom:{c['custom_product_id']}" if c["custom_product_id"] is not None else f"official:{c['product_nr']}"
-        view = product_view(c)
-        options[key] = f"{view['Identification']} | {view['Kind']} [{key}]"
+    options = product_option_labels(candidates)
     bounds = [(top, shoe, "Active string")] if draft["mode"] == "single" else [
         (top, seam, "Cased Hole"), (seam, shoe, "Open Hole")]
     ready = True

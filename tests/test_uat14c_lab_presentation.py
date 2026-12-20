@@ -415,3 +415,68 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
     assert f"Total mass: {sample['mass_g']:.1f} g / 600 mL" in [m.value for m in app.markdown]
     assert 'Enter measured Lab QC; review calculated API quantities (600 mL cup).' in [m.value for m in app.markdown]
     CASE.healthy(app)
+
+
+def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
+    import ast
+    from tests.hpna03c_compatibility import UAT27_A_PARENT, UAT27_A_SOURCE_PINS, before_uat27_a
+    for name in UAT27_A_SOURCE_PINS:
+        raw = Path(name).read_bytes()
+        parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
+        assert before_uat27_a(raw, name) == parent
+        for bad in (parent, raw[:-1], raw + b"# unauthorized\n",
+                    raw.splitlines(keepends=True)[0] + raw, bytes([raw[0] ^ 1]) + raw[1:]):
+            assert bad != raw
+            with pytest.raises(AssertionError):
+                before_uat27_a(bad, name)
+    for name in ("main.py", "phase_7_lab.py"):
+        current = ast.parse(Path(name).read_bytes())
+        parent = ast.parse(subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"]))
+        if name == "main.py":
+            def styles(tree):
+                return [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                        and isinstance(node.func, ast.Attribute) and node.func.attr == "html"]
+            live, old = styles(current), styles(parent)
+            assert len(live) == len(old) == 2 and ast.dump(live[0]) == ast.dump(old[0])
+            assert "stNumberInputStepDown" in live[1].args[0].value
+            assert "_phase6_preflush_tabs" in live[1].args[0].value
+            live[1].args = old[1].args
+        else:
+            editors = [node for node in ast.walk(current) if isinstance(node, ast.Call)
+                       and isinstance(node.func, ast.Name) and node.func.id == "persistent_data_editor"]
+            assert len(editors) == 2
+            fixed = [node for node in editors if any(kw.arg == "num_rows" and kw.value.value == "fixed"
+                                                     for kw in node.keywords)]
+            assert len(fixed) == 1
+            flags = [kw for kw in fixed[0].keywords if kw.arg == "hide_index"]
+            assert len(flags) == 1 and flags[0].value.value is True
+            fixed[0].keywords = [kw for kw in fixed[0].keywords if kw.arg != "hide_index"]
+        assert ast.dump(current) == ast.dump(parent)
+
+
+@pytest.mark.parametrize("fluids,system", [
+    ([], "Spacer"), (["Pre Flush"], "Spacer"), (["Spacer"], "Spacer"),
+    (["Spacer"], "Mud System"), (["Pre Flush", "Spacer"], "Spacer"),
+    (["Pre Flush", "Spacer"], "Mud System"),
+])
+def test_uat27_a_phase6_tabs_preserve_sources_and_quantities(fluids, system):
+    from test_round13a_a1_standalone_spacer import state
+    from standalone_spacer import SYSTEM_CONFIG_KEY
+    s = state(job='CSG 9 5/8"')
+    s["fluids_config"]["active"] = fluids
+    if "Pre Flush" in fluids:
+        s["fluids_config"]["params"]["Pre Flush"] = {
+            "volume": 5., "density": "80", "pump_rate": "4", "material_name": "Fresh Water"}
+        s["preflush_config"] = {"type": "Fresh Water Only", "dead_vol": 0.}
+    if system == "Mud System":
+        s["fluids_config"][SYSTEM_CONFIG_KEY] = {"system": system, "dead_vol": 0.}
+    if fluids:
+        ps.refresh_fluids(s)
+    app = CASE.app(s)
+    CASE.phase(app, "phase6")
+    CASE.healthy(app)
+    assert [t.label for t in app.tabs] == (
+        (["Pre-flush"] if "Pre Flush" in fluids else []) + (["Spacer"] if "Spacer" in fluids else []))
+    saved = audit.round_trip(app.session_state.to_dict())
+    assert saved["fluids_config"]["active"] == fluids
+    assert saved["fluids_config"].get(SYSTEM_CONFIG_KEY) == s["fluids_config"].get(SYSTEM_CONFIG_KEY)

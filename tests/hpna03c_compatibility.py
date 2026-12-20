@@ -2065,13 +2065,37 @@ def before_uat26_b(source, filename):
     return parent
 
 
+UAT27_A_PARENT = "35c14f6c4d33258469af20bcf44033c5db1ec418"
+UAT27_A_SOURCE_PINS = {
+    "main.py": ("328a42d9b3f91be56ca37a182b6f239ddec27c5ca33e1c91099ed30a5f74bf2e",
+        "8943e3ccf1322fc7b2ce855308e0a21aabb35fb757fbacad7a58b61d2fa95382"),
+    "phase_6_spacer.py": ("f7122eac25e2082862dc75548ee74199ee4dd7d25231c5e06408a9a7a9e69b74",
+        "05b644ebb3f86a8fa244600e8367bf85e7e1b1d7230218e43f421b6784c9f0db"),
+    "phase_7_lab.py": ("5b2fe18ba6a19be3153e6729b88b6fac478fa32b1e236c190550f1ce062c9bd4",
+        "b16638f5491f8f57aea0153710fa630e15f3dadc021c97c83353f3e59e952ec1"),
+    "phase_9_centralizer.py": ("bcfcf0197ad30cb12181df79186dcdfe2f9de9a769a7534ae595c540dae57822",
+        "806f2b6aa85bab2e8f609a2e1e23d28863a70dd054167987d6dc1945d61da52f"),
+}
+
+
+def before_uat27_a(source, filename):
+    if filename not in UAT27_A_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT27_A_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT27_A_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
     if filename == "master_template.docx":
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
-    return before_uat26_b(Path(filename).read_bytes(), filename)
+    return before_uat26_b(before_uat27_a(Path(filename).read_bytes(), filename), filename)
 
 
 def uat24_b2_previous_source(filename):
