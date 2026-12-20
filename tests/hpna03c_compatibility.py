@@ -2065,6 +2065,24 @@ def before_uat26_b(source, filename):
     return parent
 
 
+UAT27_B_PARENT = "c29db5dd8d926998a3fc86c2126d03c8cb0fb99f"
+UAT27_B_WELL_REPORT_PINS = (
+    "c8a3c92dd37a90e468029e0328954d7353c8dcf76de2899b4fb684b69e972a28",
+    "0acbe2d98f142921b8b313fe0780d26b25b2d88ce900666e179899c4ab1b9af3",
+)
+
+
+def before_uat27_b(source, filename):
+    if filename != "well_report.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT27_B_WELL_REPORT_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT27_B_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 UAT27_A_PARENT = "35c14f6c4d33258469af20bcf44033c5db1ec418"
 UAT27_A_SOURCE_PINS = {
     "main.py": ("328a42d9b3f91be56ca37a182b6f239ddec27c5ca33e1c91099ed30a5f74bf2e",
@@ -2079,6 +2097,7 @@ UAT27_A_SOURCE_PINS = {
 
 
 def before_uat27_a(source, filename):
+    source = before_uat27_b(source, filename)
     if filename not in UAT27_A_SOURCE_PINS:
         return source
     from subprocess import check_output
