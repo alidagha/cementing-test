@@ -32,16 +32,20 @@ def cement():
 def test_original_cement_qc_controls_and_visual_order(cement):
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
-    titles = [x.value for x in app.markdown if x.value.startswith('#### ')]
-    expected = ['#### Rheology test', '#### Fluid loss and free water test',
-                '#### Thickening time test', '#### Compressive strength test']
-    assert [x for x in titles if x in expected] == expected
+    titles = [x.value for x in app.markdown if 'gux-section-heading' in x.value]
+    expected = ['Rheology test', 'Fluid loss and free water test',
+                'Thickening time test', 'Compressive strength test']
+    stripped = [x.replace('<h3 class="gux-section-heading" data-gux-density="normal">', '').replace('</h3>', '')
+                for x in titles if x.endswith('</h3>')]
+    assert [x for x in stripped if x in expected] == expected
     assert not any('Enter Time (HH:MM)' in w.label for w in app.text_input)
     hours = [w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)']
     assert len(hours) == 1 and hours[0].key.startswith('_qc_surface_hours_in_main_')
     sequence = list(app.tabs[0])
-    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Thickening time test')
-    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == '#### Compressive strength test')
+    def _gux_heading(title):
+        return '<h3 class="gux-section-heading" data-gux-density="normal">%s</h3>' % title
+    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Thickening time test'))
+    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Compressive strength test'))
     hours_position = next(i for i, w in enumerate(sequence) if getattr(w, 'key', None) == hours[0].key)
     assert thickening < hours_position < compressive
     assert all(w.label != 'IOD' for w in app.metric)
@@ -52,11 +56,15 @@ def test_original_cement_qc_controls_and_visual_order(cement):
             selected.check().run()
         readings = [w for w in app.text_input if w.key in {lab_widget_key(app, f'_rheo_main_{dataset}_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
         assert [w.label.split(' RPM')[0] for w in readings] == ['300', '200', '100', '60', '30', '6', '3']
-    # The actual AppTest tree places RPM fields directly in their shared tab,
-    # rather than inside the old seven horizontal columns.
+    # GUX-R4: the RPM fields now live inside the Rheology test panel body
+    # (one presentational nesting level); collect them by descendants.
     assert [tab.label for tab in app.tabs] == ["Main", "Displacement Fluid (Mud)"]
+    def _descendants(node):
+        for child in getattr(node, 'children', {}).values():
+            yield child
+            yield from _descendants(child)
     for tab in app.tabs:
-        direct = [child for child in tab.children.values() if getattr(child, 'key', None) in {lab_widget_key(app, f'_rheo_main_bhct_down_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
+        direct = [w for w in _descendants(tab) if getattr(w, 'key', None) in {lab_widget_key(app, f'_rheo_main_bhct_down_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
         assert [w.label for w in direct] == ([f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)] if tab.label == 'Main' else [])
         assert len(direct) == {"Main": 7, "Displacement Fluid (Mud)": 0}[tab.label]
     result = eng.validate_lab_rheology(cement['lab_qc_params']['Main'], 'Main')
@@ -66,7 +74,7 @@ def test_original_cement_qc_controls_and_visual_order(cement):
 def test_phase6_neutral_original_heading():
     app = CASE.app(spacer_state())
     CASE.phase(app, 'phase6')
-    assert '#### Spacer additives data' in [w.value for w in app.markdown]
+    assert any('Spacer additives data</h4>' in w.value for w in app.markdown)
     assert not any('Spacer additives data</div>' in w.value for w in app.markdown)
 
 
@@ -350,19 +358,23 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
     assert 'text-align: center !important;' in css and 'st-key-b8_static_' in css
     assert 'javascript' not in css.casefold() and 'url(' not in css.casefold()
     assert all(k.arg != 'unsafe_allow_javascript' for k in html_calls[0].keywords)
+    # GUX-R4: both inline style blocks moved (tokenized) into the single
+    # ui_sections.install_styles() owner; main.py itself carries no styles.
     live_calls = static_html_calls(Path('main.py').read_bytes())
-    assert len(live_calls) == 2
-    live_styles = []
-    for call in live_calls:
-        assert len(call.args) == 1 and isinstance(call.args[0], ast.Constant)
-        style = call.args[0].value
-        assert isinstance(style, str)
-        assert style.strip().startswith('<style>') and style.strip().endswith('</style>')
-        assert style.count('<style>') == style.count('</style>') == 1
-        assert all(token not in style.casefold() for token in ('javascript', 'url(', '<script'))
-        assert all(keyword.arg != 'unsafe_allow_javascript' for keyword in call.keywords)
-        live_styles.append(style)
-    assert [style for style in live_styles if 'st-key-b8_static_' in style] == [css]
+    assert len(live_calls) == 0
+    live_calls = static_html_calls(Path('ui_sections.py').read_bytes())
+    assert len(live_calls) == 1
+    import ui_sections as _ui_owner
+    style = _ui_owner._build_stylesheet(native_primary='#003D83', native_sidebar_bg='#173B61')
+    assert isinstance(style, str)
+    assert style.strip().startswith('<style>') and style.strip().endswith('</style>')
+    assert style.count('<style>') == style.count('</style>') == 1
+    assert all(token not in style.casefold() for token in ('javascript', 'url(', '<script'))
+    assert all(keyword.arg != 'unsafe_allow_javascript' for keyword in live_calls[0].keywords)
+    # The B8 static-table rule survives the relocation through the token
+    # contract with identical selector and declaration.
+    assert ':is([class^="st-key-b8_static_"], [class*=" st-key-b8_static_"])' in style
+    assert 'text-align: center !important;' in style
 
     # Use the established multi-slurry UI entry pattern without fabricating review.
     CASE.phase(app, 'phase4')
@@ -419,28 +431,60 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
 
 def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     import ast
-    from tests.hpna03c_compatibility import UAT27_A_PARENT, UAT27_A_SOURCE_PINS, before_uat27_a
+    from tests.hpna03c_compatibility import (UAT27_A_PARENT, UAT27_A_SOURCE_PINS,
+                                              before_uat27_a, before_gux_r4, GUX_R4_BASE)
+    # Historical UAT27-A proof (intact original semantics): the strict GUX-R4
+    # inverse reconstructs the independently pinned current-Main base, and that
+    # genuine normalized base feeds the untouched historical equality and the
+    # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        raw = Path(name).read_bytes()
+        base = before_gux_r4(Path(name).read_bytes(), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
-        assert before_uat27_a(raw, name) == parent
-        for bad in (parent, raw[:-1], raw + b"# unauthorized\n",
-                    raw.splitlines(keepends=True)[0] + raw, bytes([raw[0] ^ 1]) + raw[1:]):
-            assert bad != raw
+        assert before_uat27_a(base, name) == parent
+        for bad in (parent, base[:-1], base + b"# unauthorized\n",
+                    base.splitlines(keepends=True)[0] + base, bytes([base[0] ^ 1]) + base[1:]):
+            assert bad != base
             with pytest.raises(AssertionError):
                 before_uat27_a(bad, name)
+    # The GUX-R4 layer itself fails closed on its own boundary (kept separate so
+    # these negatives cannot mask or replace the historical UAT27-A ones above;
+    # the helper-existence guard runs inside every before_gux_r4 call).
+    for name in UAT27_A_SOURCE_PINS:
+        live = Path(name).read_bytes()
+        for bad in (live[:-1], live + b"# unauthorized\n",
+                    live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
+            assert bad != live
+            with pytest.raises(AssertionError):
+                before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
         current = ast.parse(Path(name).read_bytes())
-        parent = ast.parse(subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"]))
         if name == "main.py":
+            # GUX-R4: the two inline style blocks moved verbatim (tokenized)
+            # into ui_sections.install_styles(); main.py itself now carries
+            # zero st.html calls and one import + call of the shared owner.
             def styles(tree):
                 return [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                         and isinstance(node.func, ast.Attribute) and node.func.attr == "html"]
-            live, old = styles(current), styles(parent)
-            assert len(live) == len(old) == 2 and ast.dump(live[0]) == ast.dump(old[0])
-            assert "stNumberInputStepDown" in live[1].args[0].value
-            assert "_phase6_preflush_tabs" in live[1].args[0].value
-            live[1].args = old[1].args
+            base = ast.parse(subprocess.check_output(["git", "show", f"{GUX_R4_BASE}:{name}"]))
+            base_style_stmts = [n for n in base.body
+                                if isinstance(n, ast.Expr) and isinstance(n.value, ast.Call)
+                                and isinstance(n.value.func, ast.Attribute)
+                                and n.value.func.attr == "html"]
+            assert len(styles(current)) == 0 and len(base_style_stmts) == 2
+            owners = styles(ast.parse(Path("ui_sections.py").read_text()))
+            assert len(owners) == 1
+            import ui_sections
+            payload = ui_sections._build_stylesheet(native_primary='#003D83',
+                                                    native_sidebar_bg='#173B61')
+            assert "stNumberInputStepDown" in payload
+            assert "_phase6_preflush_tabs" in payload
+            # Approved relocation, independently compared: candidate minus the
+            # shared owner wiring vs current-Main minus the two relocated style
+            # statements (each side derived from independent bytes; no
+            # self-derived parent substitution).
+            current = gux_r4_display_normalized(current)
+            base.body = [n for n in base.body if n not in base_style_stmts]
+            assert ast.dump(current) == ast.dump(base)
         else:
             editors = [node for node in ast.walk(current) if isinstance(node, ast.Call)
                        and isinstance(node.func, ast.Name) and node.func.id == "persistent_data_editor"]
@@ -451,7 +495,9 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
             flags = [kw for kw in fixed[0].keywords if kw.arg == "hide_index"]
             assert len(flags) == 1 and flags[0].value.value is True
             fixed[0].keywords = [kw for kw in fixed[0].keywords if kw.arg != "hide_index"]
-        assert ast.dump(current) == ast.dump(parent)
+            parent = ast.parse(subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"]))
+            current = gux_r4_display_normalized(current)
+            assert ast.dump(current) == ast.dump(parent)
 
 
 @pytest.mark.parametrize("fluids,system", [
@@ -480,3 +526,110 @@ def test_uat27_a_phase6_tabs_preserve_sources_and_quantities(fluids, system):
     saved = audit.round_trip(app.session_state.to_dict())
     assert saved["fluids_config"]["active"] == fluids
     assert saved["fluids_config"].get(SYSTEM_CONFIG_KEY) == s["fluids_config"].get(SYSTEM_CONFIG_KEY)
+
+
+def gux_r4_display_normalized(tree):
+    """Strip the approved GUX-R4 presentation wrappers/heading forms (test-only
+    same-class adaptation for the UAT27-A AST equality check)."""
+    import ast as _ast
+
+    class Norm(_ast.NodeTransformer):
+        def _orig_heading(self, text):
+            return ("markdown", "#### " + text)
+
+        def visit_With(self, node):
+            self.generic_visit(node)
+            if not node.items:
+                return node
+            ctx = node.items[0].context_expr
+            if (isinstance(ctx, _ast.Call) and isinstance(ctx.func, _ast.Attribute)
+                    and isinstance(ctx.func.value, _ast.Name) and ctx.func.value.id == "ui_sections"
+                    and ctx.func.attr in ("section_panel", "dataset_band")):
+                if ctx.func.attr == "dataset_band":
+                    return node.body
+                heading = ctx.args[1].value if isinstance(ctx.args[1], _ast.Constant) else None
+                if heading is None:
+                    return node.body
+                call = _ast.Call(
+                    func=_ast.Attribute(value=_ast.Name(id="st", ctx=_ast.Load()),
+                                        attr="markdown", ctx=_ast.Load()),
+                    args=[_ast.Constant(value="#### " + heading)], keywords=[])
+                return [_ast.Expr(value=call)] + node.body
+            return node
+
+        def visit_Call(self, node):
+            self.generic_visit(node)
+            if not (isinstance(node.func, _ast.Attribute) and isinstance(node.func.value, _ast.Name)
+                    and node.func.value.id == "ui_sections"):
+                return node
+            if node.func.attr in ("phase_heading", "section_heading", "subsection_heading"):
+                text = node.args[0].value if isinstance(node.args[0], _ast.Constant) else "gux"
+                if node.func.attr == "phase_heading":
+                    return _ast.Call(
+                        func=_ast.Attribute(value=_ast.Name(id="st", ctx=_ast.Load()), attr="header",
+                                            ctx=_ast.Load()),
+                        args=[_ast.Constant(value=text)], keywords=[])
+                if node.func.attr == "subsection_heading":
+                    return _ast.Call(
+                        func=_ast.Attribute(value=_ast.Name(id="st", ctx=_ast.Load()), attr="markdown",
+                                            ctx=_ast.Load()),
+                        args=[_ast.Constant(value="#### " + text)], keywords=[])
+                return _ast.Call(
+                    func=_ast.Attribute(value=_ast.Name(id="st", ctx=_ast.Load()), attr="subheader",
+                                        ctx=_ast.Load()),
+                    args=[_ast.Constant(value=text)], keywords=[])
+            return node
+
+        def visit_Expr(self, node):
+            self.generic_visit(node)
+            if (isinstance(node.value, _ast.Call) and isinstance(node.value.func, _ast.Attribute)
+                    and isinstance(node.value.func.value, _ast.Name)
+                    and node.value.func.value.id == "ui_sections"
+                    and node.value.func.attr == "install_styles"):
+                return None  # relocated stylesheet owner; compared separately
+            return node
+
+        def visit_Import(self, node):
+            if any(a.name == "ui_sections" for a in node.names):
+                return None
+            return node
+
+        def visit_Module(self, node):
+            self.generic_visit(node)
+            self._revert_enumerated_repositions(node)
+            return node
+
+        def _revert_enumerated_repositions(self, tree):
+            # Revert the two approved GUX-R4 heading relocations and the
+            # helper heading reposition so the pre-GUX AST equality holds.
+            # (a) _render_rheology: "#### Rheology test" back to function top.
+            for func in [n for n in _ast.walk(tree) if isinstance(n, _ast.FunctionDef)]:
+                body = func.body
+                for i, stmt in enumerate(body):
+                    if (isinstance(stmt, _ast.Expr) and isinstance(stmt.value, _ast.Call)
+                            and stmt.value.args and isinstance(stmt.value.args[0], _ast.Constant)
+                            and stmt.value.args[0].value == "#### Rheology test" and i > 0):
+                        body.insert(0, body.pop(i))
+                        break
+            # (b) the blend title moves back inside its original col_h1 column
+            # (the sequence lives nested inside the tab loop, so scan every
+            # statement list in the tree).
+            for holder in [n for n in _ast.walk(tree)
+                           if isinstance(getattr(n, "body", None), list)
+                           and (isinstance(n, (_ast.Module, _ast.FunctionDef, _ast.For, _ast.With, _ast.If,
+                                               _ast.Try, _ast.While, _ast.AsyncFunctionDef)))]:
+                body = holder.body
+                for i in range(len(body) - 2):
+                    stmt, assign, with_h1 = body[i], body[i + 1], body[i + 2]
+                    if (isinstance(stmt, _ast.Expr) and isinstance(stmt.value, _ast.Call)
+                            and stmt.value.args and isinstance(stmt.value.args[0], _ast.Constant)
+                            and stmt.value.args[0].value == "#### Blend & additives (API lab basis — 600 mL cup)"
+                            and isinstance(assign, _ast.Assign) and assign.targets
+                            and isinstance(assign.targets[0], _ast.Tuple)
+                            and [el.id for el in assign.targets[0].elts if isinstance(el, _ast.Name)] == ["col_h1", "col_h2"]
+                            and isinstance(with_h1, _ast.With) and isinstance(with_h1.items[0].context_expr, _ast.Name)
+                            and with_h1.items[0].context_expr.id == "col_h1"):
+                        with_h1.body.insert(0, body.pop(i))
+                        break
+
+    return Norm().visit(tree)

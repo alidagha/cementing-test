@@ -15,6 +15,7 @@ from editor_state import persistent_data_editor
 from well_profile import SURVEY_COLUMNS
 from engineering_tools import parse_effective_numeric, parse_fractional_size, require_bhsp_density
 from cement_chart_model import chart_job_kind, chart_readiness, PORE_FIELD, FRAC_FIELD
+import ui_sections
 
 HARDWARE_COLUMNS = ["Description", "MD (m)", "Size (in)", "ID (in)", "Joint (m)", "Weight (ppf)", "Grade", "Collapse (psi)", "Burst (psi)"]
 MUD_TYPES = ["WBM", "OBM"]
@@ -191,7 +192,7 @@ def _render_schematic_inputs(load_sig):
         return
     if not inputs:
         return
-    st.markdown("#### Well schematic — additional drawing data")
+    ui_sections.subsection_heading("Well schematic — additional drawing data")
     st.caption("Drawing only; Hardware remains authoritative for calculations.")
     if st.session_state.get("_schematic_input_error"):
         st.warning(st.session_state["_schematic_input_error"])
@@ -376,7 +377,7 @@ def _vertical_td_suggestion():
 
 
 def render():
-    st.header("Phase II & III: Well Data")
+    ui_sections.phase_heading("Phase II & III: Well Data")
     
     # 1. Canonical State Initialization (shadow keys — survive navigation)
     auto_fields = st.session_state.setdefault("well_auto_fields", {})
@@ -440,399 +441,399 @@ def render():
                 ], index=table.index, dtype=object)
 
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
-    st.subheader("Tubular and casing hardware")
-    st.markdown("Double-click to edit. For **Open Hole Size**, Weight is automatically zero; ID is Bit Size.")
+    with ui_sections.section_panel("phase2_hardware", "Tubular and casing hardware"):
+        st.markdown("Double-click to edit. For **Open Hole Size**, Weight is automatically zero; ID is Bit Size.")
     
-    # Hold unfinished grid rows separately: an MD entered before Description
-    # is a real operator edit, but must not become a hardware/export row yet.
-    hardware_draft = st.session_state.get("hardware_editor_draft")
-    editor_data = (hardware_draft if isinstance(hardware_draft, pd.DataFrame)
-                   else st.session_state["hardware_table"])
-    # Grade uses a text cell, including legacy numeric-grade drafts.
-    editor_data = editor_data.assign(Grade=pd.Series(
-        (None if pd.isna(value) else str(value) for value in editor_data["Grade"]),
-        index=editor_data.index, dtype=object,
-    ))
-    hardware_revision_key = "_editor_hardware_revision"
-    editor_key = f"_editor_hardware_{st.session_state.get(hardware_revision_key, 0)}"
-    # A malformed restored cell needs a text editor until explicitly repaired.
-    # Keep that column type stable while this widget/source remains mounted.
-    source = (st.session_state.get(f"_editor_source_{editor_key}", editor_data)
-              if editor_key in st.session_state else editor_data)
-    text_columns = [field for field in numeric_columns
-                    if any(hardware_number(raw) is None for raw in source[field])]
-    if text_columns:
-        editor_data = editor_data.copy(deep=True)
-        for field in text_columns:
-            editor_data[field] = editor_data[field].map(lambda raw: None if pd.isna(raw) else str(raw))
-    edited_df = persistent_data_editor(
-        editor_data,
-        persist_to=("hardware_editor_draft", None),
-        normalize=_commit_hardware_grade_only,
-        column_config={
-            "Description": st.column_config.SelectboxColumn(
-                "Description",
-                options=[name for name in materials_db.HARDWARE_DESCRIPTIONS
-                         if name != "Tubing" or source["Description"].eq("Tubing").any()]
-                        + (["CT"] if st.session_state.get("job_type") == materials_db.CT_JOB else []),
-                default="Casing",
-                required=True,
-                width="medium"
-            ),
-            "MD (m)": st.column_config.TextColumn(
-                "MD (m)",
-                help="Single depth (e.g. 3927.0) or interval (e.g. 1200.0-2816.0)",
-                default="0.0",
-                required=True,
-                alignment="center"
-            ),
-            "Size (in)": st.column_config.TextColumn(
-                "Size (in)",
-                help="e.g. 20, 13 3/8, 9 5/8, 7, 5",
-                default="",
-                required=False,
-                alignment="center"
-            ),
-            "ID (in)": st.column_config.NumberColumn(
-                "ID (in)",
-                help="Inner Diameter with 3 decimal places (e.g. 8.535)",
-                format="%.3f",
-                step=0.001,
-                default=0.000,
-                required=False,
-                alignment="center"
-            ),
-            "Joint (m)": st.column_config.NumberColumn(
-                "Joint (m)",
-                help="Joint / single-pipe length in meters (e.g. 12.2). 0 for Open Hole.",
-                format="%.1f",
-                step=0.1,
-                default=None if st.session_state.get("job_type") == materials_db.CT_JOB else 12.2,
-                required=False,
-                alignment="center"
-            ),
-            "Weight (ppf)": st.column_config.NumberColumn(
-                "Weight (ppf)",
-                help="Linear weight in lb/ft (0 for Open Hole)",
-                format="%.1f",
-                step=0.5,
-                default=0.0,
-                required=False,
-                alignment="center"
-            ),
-            "Grade": st.column_config.TextColumn(
-                "Grade",
-                default="-",
-                required=False
-            ),
-            "Collapse (psi)": st.column_config.NumberColumn(
-                "Collapse (psi)",
-                help="Collapse rating in psi (0 / blank for Open Hole)",
-                format="%.0f",
-                step=10.0,
-                default=0.0,
-                required=False,
-                alignment="center"
-            ),
-            "Burst (psi)": st.column_config.NumberColumn(
-                "Burst (psi)",
-                help="Burst rating in psi (0 / blank for Open Hole)",
-                format="%.0f",
-                step=10.0,
-                default=0.0,
-                required=False,
-                alignment="center"
-            ),
-            **{field: st.column_config.TextColumn(field, help="Correct the unreadable numeric cell.", alignment="center")
-                 for field in text_columns}
-        },
-        num_rows="dynamic",
-        key=editor_key,
-        width='stretch'
-    )
+        # Hold unfinished grid rows separately: an MD entered before Description
+        # is a real operator edit, but must not become a hardware/export row yet.
+        hardware_draft = st.session_state.get("hardware_editor_draft")
+        editor_data = (hardware_draft if isinstance(hardware_draft, pd.DataFrame)
+                       else st.session_state["hardware_table"])
+        # Grade uses a text cell, including legacy numeric-grade drafts.
+        editor_data = editor_data.assign(Grade=pd.Series(
+            (None if pd.isna(value) else str(value) for value in editor_data["Grade"]),
+            index=editor_data.index, dtype=object,
+        ))
+        hardware_revision_key = "_editor_hardware_revision"
+        editor_key = f"_editor_hardware_{st.session_state.get(hardware_revision_key, 0)}"
+        # A malformed restored cell needs a text editor until explicitly repaired.
+        # Keep that column type stable while this widget/source remains mounted.
+        source = (st.session_state.get(f"_editor_source_{editor_key}", editor_data)
+                  if editor_key in st.session_state else editor_data)
+        text_columns = [field for field in numeric_columns
+                        if any(hardware_number(raw) is None for raw in source[field])]
+        if text_columns:
+            editor_data = editor_data.copy(deep=True)
+            for field in text_columns:
+                editor_data[field] = editor_data[field].map(lambda raw: None if pd.isna(raw) else str(raw))
+        edited_df = persistent_data_editor(
+            editor_data,
+            persist_to=("hardware_editor_draft", None),
+            normalize=_commit_hardware_grade_only,
+            column_config={
+                "Description": st.column_config.SelectboxColumn(
+                    "Description",
+                    options=[name for name in materials_db.HARDWARE_DESCRIPTIONS
+                             if name != "Tubing" or source["Description"].eq("Tubing").any()]
+                            + (["CT"] if st.session_state.get("job_type") == materials_db.CT_JOB else []),
+                    default="Casing",
+                    required=True,
+                    width="medium"
+                ),
+                "MD (m)": st.column_config.TextColumn(
+                    "MD (m)",
+                    help="Single depth (e.g. 3927.0) or interval (e.g. 1200.0-2816.0)",
+                    default="0.0",
+                    required=True,
+                    alignment="center"
+                ),
+                "Size (in)": st.column_config.TextColumn(
+                    "Size (in)",
+                    help="e.g. 20, 13 3/8, 9 5/8, 7, 5",
+                    default="",
+                    required=False,
+                    alignment="center"
+                ),
+                "ID (in)": st.column_config.NumberColumn(
+                    "ID (in)",
+                    help="Inner Diameter with 3 decimal places (e.g. 8.535)",
+                    format="%.3f",
+                    step=0.001,
+                    default=0.000,
+                    required=False,
+                    alignment="center"
+                ),
+                "Joint (m)": st.column_config.NumberColumn(
+                    "Joint (m)",
+                    help="Joint / single-pipe length in meters (e.g. 12.2). 0 for Open Hole.",
+                    format="%.1f",
+                    step=0.1,
+                    default=None if st.session_state.get("job_type") == materials_db.CT_JOB else 12.2,
+                    required=False,
+                    alignment="center"
+                ),
+                "Weight (ppf)": st.column_config.NumberColumn(
+                    "Weight (ppf)",
+                    help="Linear weight in lb/ft (0 for Open Hole)",
+                    format="%.1f",
+                    step=0.5,
+                    default=0.0,
+                    required=False,
+                    alignment="center"
+                ),
+                "Grade": st.column_config.TextColumn(
+                    "Grade",
+                    default="-",
+                    required=False
+                ),
+                "Collapse (psi)": st.column_config.NumberColumn(
+                    "Collapse (psi)",
+                    help="Collapse rating in psi (0 / blank for Open Hole)",
+                    format="%.0f",
+                    step=10.0,
+                    default=0.0,
+                    required=False,
+                    alignment="center"
+                ),
+                "Burst (psi)": st.column_config.NumberColumn(
+                    "Burst (psi)",
+                    help="Burst rating in psi (0 / blank for Open Hole)",
+                    format="%.0f",
+                    step=10.0,
+                    default=0.0,
+                    required=False,
+                    alignment="center"
+                ),
+                **{field: st.column_config.TextColumn(field, help="Correct the unreadable numeric cell.", alignment="center")
+                     for field in text_columns}
+            },
+            num_rows="dynamic",
+            key=editor_key,
+            width='stretch'
+        )
 
-    pending_rows = edited_df.copy(deep=True)
-    pending_rows["Grade"] = pending_rows["Grade"].astype(object)
-    cleaned_rows = []
-    dimension_warnings = []
-    corrected_hardware = False
-    incomplete_hardware = False
+        pending_rows = edited_df.copy(deep=True)
+        pending_rows["Grade"] = pending_rows["Grade"].astype(object)
+        cleaned_rows = []
+        dimension_warnings = []
+        corrected_hardware = False
+        incomplete_hardware = False
     
-    for idx, row in edited_df.iterrows():
-        desc = str(row.get("Description") or "").strip()
-        if not desc or desc in ["None", "nan"]:
-            if st.session_state.get("job_type") == materials_db.CT_JOB:
+        for idx, row in edited_df.iterrows():
+            desc = str(row.get("Description") or "").strip()
+            if not desc or desc in ["None", "nan"]:
+                if st.session_state.get("job_type") == materials_db.CT_JOB:
+                    cleaned_rows.append(row.to_dict())
+                incomplete_hardware = True
+                continue
+            if desc == "CT" or st.session_state.get("job_type") == materials_db.CT_JOB:
+                # Retained CT rows keep their edited values across job switches too.
+                # The CT schematic projection validates supplied geometry without repairs.
                 cleaned_rows.append(row.to_dict())
-            incomplete_hardware = True
-            continue
-        if desc == "CT" or st.session_state.get("job_type") == materials_db.CT_JOB:
-            # Retained CT rows keep their edited values across job switches too.
-            # The CT schematic projection validates supplied geometry without repairs.
-            cleaned_rows.append(row.to_dict())
-            continue
+                continue
 
-        numbers = {field: hardware_number(row.get(field)) for field in numeric_columns}
-        invalid = [field for field, number in numbers.items() if number is None]
-        if invalid:
-            for field in invalid:
-                dimension_warnings.append(f"Row {idx+1} ({desc}): {field} is not a finite number; correct the cell.")
-            incomplete_hardware = True
-            invalidate_document(st.session_state)
-            continue
-        id_val, joint_val, wt_val, collapse_val, burst_val = (numbers[field] for field in numeric_columns)
-        grade_clean = _hardware_grade(row.get("Grade")) or "-"
-        size_str = str(row.get("Size (in)") or "").strip()
-        
-        # Guardrail: Check ID vs OD
-        if desc != "Open Hole Size" and size_str:
-            od_val = parse_fractional_size(size_str)
-            if od_val > 0.0 and id_val is not None and id_val >= od_val:
-                dimension_warnings.append(f"Row {idx+1} ({desc}): ID ({id_val}\") is equal to or larger than Size ({size_str}\").")
-        
-        # Open hole specific rules
-        if desc == "Open Hole Size":
-            if (joint_val != 0.0 or wt_val != 0.0 or grade_clean != "-"
-                    or collapse_val != 0.0 or burst_val != 0.0):
-                corrected_hardware = True
-                for column in ("Joint (m)", "Weight (ppf)", "Collapse (psi)", "Burst (psi)"):
-                    pending_rows.at[idx, column] = 0.0
-                pending_rows.at[idx, "Grade"] = "-"
-            wt_val = 0.0
-            grade_clean = "-"
-            joint_val = 0.0
-            collapse_val = 0.0
-            burst_val = 0.0
-            
-        raw_depth = row.get("MD (m)")
-        cleaned_rows.append({
-            "Description": desc,
-            # A blank depth in an older, unfinished row is still blank. It
-            # must not turn into an invented zero when this phase first opens.
-            "MD (m)": "" if raw_depth is None or pd.isna(raw_depth) else str(raw_depth),
-            "Size (in)": size_str,
-            "ID (in)": id_val,
-            "Joint (m)": joint_val,
-            "Weight (ppf)": wt_val,
-            "Grade": grade_clean,
-            "Collapse (psi)": collapse_val,
-            "Burst (psi)": burst_val
-        })
-        
-    st.session_state["hardware_table"] = pd.DataFrame(cleaned_rows, columns=HARDWARE_COLUMNS)
-    if incomplete_hardware:
-        st.session_state["hardware_editor_draft"] = pending_rows
-    else:
-        st.session_state.pop("hardware_editor_draft", None)
-    if corrected_hardware:
-        # Reflect enforced Open Hole zeroes in the editor itself. Ordinary
-        # edits retain the same widget identity and remain visible immediately.
-        st.session_state[hardware_revision_key] = st.session_state.get(hardware_revision_key, 0) + 1
-        st.rerun()
-
-    for warn in dimension_warnings:
-        st.warning(f"⚠ **Tubular Geometry Alert:** {warn}")
-
-    st.subheader("Cement placement reference")
-    job_type = st.session_state.get("job_type", "")
-    placement = st.session_state.setdefault("placement_config", {})
-    if placement.get("job_type") != job_type:
-        placement.clear()
-        placement["job_type"] = job_type
-        st.session_state["_placement_excess_revision"] = st.session_state.get("_placement_excess_revision", 0) + 1
-    load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
-    summary = summary_config_for_job(st.session_state.get("executive_summary_config"), job_type, [])
-    basis_key = f"_summary_volume_basis_{fingerprint(job_type)[:10]}_{load_sig}"
-    st.session_state[basis_key] = summary.get("volume_basis")
-    st.selectbox("Volume Basis", ["client_request", "excess"], index=None,
-                 format_func=lambda value: "Client Request" if value == "client_request" else "Actual Calculation",
-                 key=basis_key, on_change=_commit_volume_basis, args=(basis_key, job_type, load_sig))
-    if "_placement_widget_owner" not in st.session_state:
-        st.session_state["_placement_widget_owner"] = uuid4().hex
-    choice_key = _placement_widget_key("target_row")
-    if job_type == materials_db.CT_JOB:
-        from placement import ct_setting_depth
-        try:
-            st.caption(f"CT Setting Depth / RIH / circulation / Main Plug Bottom: {ct_setting_depth(st.session_state['hardware_table']):g} m MD")
-        except ValueError as exc:
-            st.warning(str(exc))
-    else:
-        targets = hardware_choices(st.session_state["hardware_table"], target_descriptions(job_type))
-        options = ["", *targets, "__manual__"]
-        selected = placement.get("target_row", "")
-        selected = selected if selected in options else ""
-        placement["target_row"] = st.selectbox(
-            "Target shoe / treatment depth source",
-            options,
-            index=options.index(selected),
-            format_func=lambda token: ("Select a hardware row or enter a measured depth" if not token
-                                       else "Enter measured depth manually" if token == "__manual__"
-                                       else targets[token]["label"]),
-            key=choice_key,
-            on_change=_commit_placement, args=("target_row", choice_key),
-            help="Choose the actual target row for this job. Changing its MD invalidates the previous selection."
-        )
-        if placement["target_row"] == "__manual__":
-            manual_key = _placement_widget_key("manual_depth_m")
-            placement["manual_depth_m"] = st.number_input(
-                "Measured target depth (m MD)", min_value=0.0, step=1.0,
-                value=float(placement.get("manual_depth_m") or 0.0),
-                key=manual_key, on_change=_commit_placement, args=("manual_depth_m", manual_key),
-                help="0 means not entered; only a measured job-specific depth is printed."
-            )
-    if "TIE BACK" in job_type.upper():
-        hosts = hardware_choices(st.session_state["hardware_table"], HOST_DESCRIPTIONS)
-        host_options = ["", *hosts]
-        host = placement.get("host_row", "")
-        host = host if host in host_options else ""
-        host_key = _placement_widget_key("host_row")
-        placement["host_row"] = st.selectbox(
-            "Tie Back host (the existing casing / liner)", host_options,
-            index=host_options.index(host),
-            format_func=lambda token: hosts[token]["label"] if token else "Select the actual host",
-            key=host_key, on_change=_commit_placement, args=("host_row", host_key)
-        )
-    from pumping_simulation import trajectory_coverage_advisory
-    try:
-        coverage = trajectory_coverage_advisory(st.session_state)
-    except ValueError as exc:
-        st.warning(f"Pumping Simulation geometry check unavailable. {exc}")
-    else:
-        if coverage:
-            st.warning(f"Pumping Simulation — Phase II & III: {coverage}")
-    if job_type == materials_db.CT_JOB:
-        from well_schematic_adapter import prepare_schematic, source_signature
-        try:
-            presentation = prepare_schematic(st.session_state)
-            signature = source_signature(st.session_state)
-            if st.session_state.get("_well_schematic_source") != signature:
+            numbers = {field: hardware_number(row.get(field)) for field in numeric_columns}
+            invalid = [field for field, number in numbers.items() if number is None]
+            if invalid:
+                for field in invalid:
+                    dimension_warnings.append(f"Row {idx+1} ({desc}): {field} is not a finite number; correct the cell.")
+                incomplete_hardware = True
                 invalidate_document(st.session_state)
-            st.session_state["_well_schematic_source"] = signature
-            if not presentation["available"]:
-                st.info(presentation["message"])
-                st.caption("; ".join(presentation["missing_geometry"]))
-            elif st.button("Preview Well Schematic", key="_ct_schematic_preview"):
-                from well_report import render_schematic_png
-                st.image(render_schematic_png(presentation))
+                continue
+            id_val, joint_val, wt_val, collapse_val, burst_val = (numbers[field] for field in numeric_columns)
+            grade_clean = _hardware_grade(row.get("Grade")) or "-"
+            size_str = str(row.get("Size (in)") or "").strip()
+        
+            # Guardrail: Check ID vs OD
+            if desc != "Open Hole Size" and size_str:
+                od_val = parse_fractional_size(size_str)
+                if od_val > 0.0 and id_val is not None and id_val >= od_val:
+                    dimension_warnings.append(f"Row {idx+1} ({desc}): ID ({id_val}\") is equal to or larger than Size ({size_str}\").")
+        
+            # Open hole specific rules
+            if desc == "Open Hole Size":
+                if (joint_val != 0.0 or wt_val != 0.0 or grade_clean != "-"
+                        or collapse_val != 0.0 or burst_val != 0.0):
+                    corrected_hardware = True
+                    for column in ("Joint (m)", "Weight (ppf)", "Collapse (psi)", "Burst (psi)"):
+                        pending_rows.at[idx, column] = 0.0
+                    pending_rows.at[idx, "Grade"] = "-"
+                wt_val = 0.0
+                grade_clean = "-"
+                joint_val = 0.0
+                collapse_val = 0.0
+                burst_val = 0.0
+            
+            raw_depth = row.get("MD (m)")
+            cleaned_rows.append({
+                "Description": desc,
+                # A blank depth in an older, unfinished row is still blank. It
+                # must not turn into an invented zero when this phase first opens.
+                "MD (m)": "" if raw_depth is None or pd.isna(raw_depth) else str(raw_depth),
+                "Size (in)": size_str,
+                "ID (in)": id_val,
+                "Joint (m)": joint_val,
+                "Weight (ppf)": wt_val,
+                "Grade": grade_clean,
+                "Collapse (psi)": collapse_val,
+                "Burst (psi)": burst_val
+            })
+        
+        st.session_state["hardware_table"] = pd.DataFrame(cleaned_rows, columns=HARDWARE_COLUMNS)
+        if incomplete_hardware:
+            st.session_state["hardware_editor_draft"] = pending_rows
+        else:
+            st.session_state.pop("hardware_editor_draft", None)
+        if corrected_hardware:
+            # Reflect enforced Open Hole zeroes in the editor itself. Ordinary
+            # edits retain the same widget identity and remain visible immediately.
+            st.session_state[hardware_revision_key] = st.session_state.get(hardware_revision_key, 0) + 1
+            st.rerun()
+
+        for warn in dimension_warnings:
+            st.warning(f"⚠ **Tubular Geometry Alert:** {warn}")
+
+    with ui_sections.section_panel("phase2_placement", "Cement placement reference"):
+        job_type = st.session_state.get("job_type", "")
+        placement = st.session_state.setdefault("placement_config", {})
+        if placement.get("job_type") != job_type:
+            placement.clear()
+            placement["job_type"] = job_type
+            st.session_state["_placement_excess_revision"] = st.session_state.get("_placement_excess_revision", 0) + 1
+        load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
+        summary = summary_config_for_job(st.session_state.get("executive_summary_config"), job_type, [])
+        basis_key = f"_summary_volume_basis_{fingerprint(job_type)[:10]}_{load_sig}"
+        st.session_state[basis_key] = summary.get("volume_basis")
+        st.selectbox("Volume Basis", ["client_request", "excess"], index=None,
+                     format_func=lambda value: "Client Request" if value == "client_request" else "Actual Calculation",
+                     key=basis_key, on_change=_commit_volume_basis, args=(basis_key, job_type, load_sig))
+        if "_placement_widget_owner" not in st.session_state:
+            st.session_state["_placement_widget_owner"] = uuid4().hex
+        choice_key = _placement_widget_key("target_row")
+        if job_type == materials_db.CT_JOB:
+            from placement import ct_setting_depth
+            try:
+                st.caption(f"CT Setting Depth / RIH / circulation / Main Plug Bottom: {ct_setting_depth(st.session_state['hardware_table']):g} m MD")
+            except ValueError as exc:
+                st.warning(str(exc))
+        else:
+            targets = hardware_choices(st.session_state["hardware_table"], target_descriptions(job_type))
+            options = ["", *targets, "__manual__"]
+            selected = placement.get("target_row", "")
+            selected = selected if selected in options else ""
+            placement["target_row"] = st.selectbox(
+                "Target shoe / treatment depth source",
+                options,
+                index=options.index(selected),
+                format_func=lambda token: ("Select a hardware row or enter a measured depth" if not token
+                                           else "Enter measured depth manually" if token == "__manual__"
+                                           else targets[token]["label"]),
+                key=choice_key,
+                on_change=_commit_placement, args=("target_row", choice_key),
+                help="Choose the actual target row for this job. Changing its MD invalidates the previous selection."
+            )
+            if placement["target_row"] == "__manual__":
+                manual_key = _placement_widget_key("manual_depth_m")
+                placement["manual_depth_m"] = st.number_input(
+                    "Measured target depth (m MD)", min_value=0.0, step=1.0,
+                    value=float(placement.get("manual_depth_m") or 0.0),
+                    key=manual_key, on_change=_commit_placement, args=("manual_depth_m", manual_key),
+                    help="0 means not entered; only a measured job-specific depth is printed."
+                )
+        if "TIE BACK" in job_type.upper():
+            hosts = hardware_choices(st.session_state["hardware_table"], HOST_DESCRIPTIONS)
+            host_options = ["", *hosts]
+            host = placement.get("host_row", "")
+            host = host if host in host_options else ""
+            host_key = _placement_widget_key("host_row")
+            placement["host_row"] = st.selectbox(
+                "Tie Back host (the existing casing / liner)", host_options,
+                index=host_options.index(host),
+                format_func=lambda token: hosts[token]["label"] if token else "Select the actual host",
+                key=host_key, on_change=_commit_placement, args=("host_row", host_key)
+            )
+        from pumping_simulation import trajectory_coverage_advisory
+        try:
+            coverage = trajectory_coverage_advisory(st.session_state)
         except ValueError as exc:
-            st.session_state.pop("_well_schematic_source", None)
-            invalidate_document(st.session_state)
-            st.warning(str(exc))
-    else:
-        _render_schematic_inputs(load_sig)
-    for field, label, _ in EXCESS_FIELDS:
-        widget_key = _placement_widget_key(field)
-        st.session_state[widget_key] = placement.get(field)
-        placement[field] = st.number_input(
-            label, min_value=0.0, step=0.1, value=None,
-            key=widget_key, on_change=_commit_placement, args=(field, widget_key),
-            help="Enter percentage points (25 means 25%). Leave blank if not supplied."
-        )
-    if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
-        widget_key = _placement_widget_key("chart_excess_mode")
-        st.session_state[widget_key] = placement.get("chart_excess_mode")
-        st.selectbox("Chart Capacity Excess Mode", ["apply", "ignore"], index=None,
-                     format_func=lambda value: "Apply Excess" if value == "apply" else "Ignore Excess",
-                     key=widget_key, on_change=_commit_placement, args=("chart_excess_mode", widget_key),
-                     help="Choose explicitly. Annular capacity and modelled cement placement use this mode.")
-    if job_type != materials_db.CT_JOB and placement["target_row"] == "__manual__" and measured_depth(placement.get("manual_depth_m")) is None:
-        st.warning("Enter the actual target depth before citing it in the executive summary.")
+            st.warning(f"Pumping Simulation geometry check unavailable. {exc}")
+        else:
+            if coverage:
+                st.warning(f"Pumping Simulation — Phase II & III: {coverage}")
+        if job_type == materials_db.CT_JOB:
+            from well_schematic_adapter import prepare_schematic, source_signature
+            try:
+                presentation = prepare_schematic(st.session_state)
+                signature = source_signature(st.session_state)
+                if st.session_state.get("_well_schematic_source") != signature:
+                    invalidate_document(st.session_state)
+                st.session_state["_well_schematic_source"] = signature
+                if not presentation["available"]:
+                    st.info(presentation["message"])
+                    st.caption("; ".join(presentation["missing_geometry"]))
+                elif st.button("Preview Well Schematic", key="_ct_schematic_preview"):
+                    from well_report import render_schematic_png
+                    st.image(render_schematic_png(presentation))
+            except ValueError as exc:
+                st.session_state.pop("_well_schematic_source", None)
+                invalidate_document(st.session_state)
+                st.warning(str(exc))
+        else:
+            _render_schematic_inputs(load_sig)
+        for field, label, _ in EXCESS_FIELDS:
+            widget_key = _placement_widget_key(field)
+            st.session_state[widget_key] = placement.get(field)
+            placement[field] = st.number_input(
+                label, min_value=0.0, step=0.1, value=None,
+                key=widget_key, on_change=_commit_placement, args=(field, widget_key),
+                help="Enter percentage points (25 means 25%). Leave blank if not supplied."
+            )
+        if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
+            widget_key = _placement_widget_key("chart_excess_mode")
+            st.session_state[widget_key] = placement.get("chart_excess_mode")
+            st.selectbox("Chart Capacity Excess Mode", ["apply", "ignore"], index=None,
+                         format_func=lambda value: "Apply Excess" if value == "apply" else "Ignore Excess",
+                         key=widget_key, on_change=_commit_placement, args=("chart_excess_mode", widget_key),
+                         help="Choose explicitly. Annular capacity and modelled cement placement use this mode.")
+        if job_type != materials_db.CT_JOB and placement["target_row"] == "__manual__" and measured_depth(placement.get("manual_depth_m")) is None:
+            st.warning("Enter the actual target depth before citing it in the executive summary.")
 
     st.markdown("---")
     
     # --- SECTION 2: DRILLING FLUID DATA ---
-    st.subheader("Drilling fluid data")
+    with ui_sections.section_panel("phase2_drilling_fluid", "Drilling fluid data"):
     
-    col_m1, col_m2, col_m3, col_m4 = st.columns(4)
-    with col_m1:
-        _seed("_w_mud_type", "mud_type")
-        if st.session_state["_w_mud_type"] not in MUD_TYPES:
-            st.session_state["_w_mud_type"] = MUD_TYPES[0]
-        st.selectbox("Mud type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
-        st.session_state["mud_type"] = st.session_state["_w_mud_type"]
+        col_m1, col_m2, col_m3, col_m4 = st.columns(4)
+        with col_m1:
+            _seed("_w_mud_type", "mud_type")
+            if st.session_state["_w_mud_type"] not in MUD_TYPES:
+                st.session_state["_w_mud_type"] = MUD_TYPES[0]
+            st.selectbox("Mud type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
+            st.session_state["mud_type"] = st.session_state["_w_mud_type"]
         
-    with col_m2:
-        st.text_input(
-            "Mud weight (pcf)", 
-            value=st.session_state["mud_density"], key="_w_mud_density", on_change=_commit_well_widget, args=("mud_density",),
-            help="Single density (e.g. 82.0) or range (e.g. 80-82)"
-        )
-        # General density keeps its mean; only automatic BHSP uses the upper end.
-        _eff_md = parse_effective_numeric(st.session_state["mud_density"], default=None)
-        if _eff_md is not None:
-            is_range = any(c in st.session_state["mud_density"] for c in "-/")
-            density_caption = f"↳ Effective density: **{_eff_md:.1f} pcf**" + (" (range mean)" if is_range else "")
-            if is_range:
-                try:
-                    bhsp_density = require_bhsp_density(st.session_state["mud_density"])
-                except ValueError:
-                    pass  # Invalid ranges have no valid BHSP basis to display.
-                else:
-                    density_caption += f"; BHSP density basis: **{bhsp_density:.1f} pcf** (upper end)"
-            st.markdown(density_caption)
+        with col_m2:
+            st.text_input(
+                "Mud weight (pcf)", 
+                value=st.session_state["mud_density"], key="_w_mud_density", on_change=_commit_well_widget, args=("mud_density",),
+                help="Single density (e.g. 82.0) or range (e.g. 80-82)"
+            )
+            # General density keeps its mean; only automatic BHSP uses the upper end.
+            _eff_md = parse_effective_numeric(st.session_state["mud_density"], default=None)
+            if _eff_md is not None:
+                is_range = any(c in st.session_state["mud_density"] for c in "-/")
+                density_caption = f"↳ Effective density: **{_eff_md:.1f} pcf**" + (" (range mean)" if is_range else "")
+                if is_range:
+                    try:
+                        bhsp_density = require_bhsp_density(st.session_state["mud_density"])
+                    except ValueError:
+                        pass  # Invalid ranges have no valid BHSP basis to display.
+                    else:
+                        density_caption += f"; BHSP density basis: **{bhsp_density:.1f} pcf** (upper end)"
+                st.markdown(density_caption)
         
-    with col_m3:
-        st.text_input(
-            "Plastic viscosity (cP)", 
-            value=st.session_state["plastic_viscosity"], key="_w_plastic_viscosity", on_change=_commit_well_widget, args=("plastic_viscosity",),
-            help="e.g. 45 or 45-50"
-        )
-        _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
-        if _eff_pv is not None:
-            st.markdown(f"↳ Effective: **{_eff_pv:.1f} cP**" + (" (range mean)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
+        with col_m3:
+            st.text_input(
+                "Plastic viscosity (cP)", 
+                value=st.session_state["plastic_viscosity"], key="_w_plastic_viscosity", on_change=_commit_well_widget, args=("plastic_viscosity",),
+                help="e.g. 45 or 45-50"
+            )
+            _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
+            if _eff_pv is not None:
+                st.markdown(f"↳ Effective: **{_eff_pv:.1f} cP**" + (" (range mean)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
         
-    with col_m4:
-        st.text_input(
-            "Yield point (lb/100ft²)", 
-            value=st.session_state["yield_point"], key="_w_yield_point", on_change=_commit_well_widget, args=("yield_point",),
-            help="e.g. 15 or 10-20"
-        )
-        _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
-        if _eff_yp is not None:
-            st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
+        with col_m4:
+            st.text_input(
+                "Yield point (lb/100ft²)", 
+                value=st.session_state["yield_point"], key="_w_yield_point", on_change=_commit_well_widget, args=("yield_point",),
+                help="e.g. 15 or 10-20"
+            )
+            _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
+            if _eff_yp is not None:
+                st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
-    # Clean bridge for mathematical models downstream
-    st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)
-    st.session_state["effective_pv"] = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
-    st.session_state["effective_yp"] = parse_effective_numeric(st.session_state["yield_point"], default=None)
+        # Clean bridge for mathematical models downstream
+        st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)
+        st.session_state["effective_pv"] = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
+        st.session_state["effective_yp"] = parse_effective_numeric(st.session_state["yield_point"], default=None)
 
-    if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
-        from formation_pressure_ui import render_formation_inputs
-        render_formation_inputs(st.session_state, _commit_well_widget)
+        if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
+            from formation_pressure_ui import render_formation_inputs
+            render_formation_inputs(st.session_state, _commit_well_widget)
 
     st.markdown("---")
     
     # --- SECTION 3: GEOTHERMAL TEMPERATURE PROFILE ---
-    st.subheader("Geothermal temperature profile")
-    _render_well_profile()
-    cols = st.columns(2)
-    with cols[0]:
-        _seed("_w_bhct", "bhct")
-        st.number_input("BHCT (°F)", value=None, min_value=60.0, max_value=400.0,
-                        step=5.0, key="_w_bhct", on_change=_commit_well_widget, args=("bhct",),
-                        help="Shared well circulating temperature for every fluid and slurry.")
-        suggestion = _bhct_suggestion()
-        if suggestion is not None:
-            tvd_m, result = suggestion
-            raw = round(result["temp_degF"])
-            applied = max(60, min(400, raw))
-            clamp = " (clamped to 60–400 °F)" if raw != applied else ""
-            st.caption(f"Suggested BHCT ≈ {raw} °F{clamp} — i-Handbook/API 10B, TVD {tvd_m * M_TO_FT:,.0f} ft.")
-            st.button(f"Apply {applied} °F", key="_apply_well_bhct", on_click=_apply_bhct_suggestion,
-                      help="Explicitly apply the advisory estimate to the single well BHCT input.")
-        if (st.session_state["bhct"] is not None and st.session_state["bhst"] is not None
-                and st.session_state["bhct"] > st.session_state["bhst"]):
-            st.error("BHCT cannot exceed BHST; correct the well temperature before Lab review.")
-    with cols[1]:
-        _seed("_w_bhsp", "bhsp")
-        precise_pressure = hardware_number(st.session_state["bhsp"])
-        if auto_fields["bhsp"] and st.session_state["bhsp"] not in (None, "") and precise_pressure is not None:
-            st.session_state["_w_bhsp"] = str(math.ceil(precise_pressure))
-        st.text_input("BHSP (psi)", key="_w_bhsp", on_change=_commit_well_widget, args=("bhsp",),
-                      help="Automatic pressure uses canonical TVD and the upper Mud Weight range value. A manual entry remains authoritative.")
-    if st.session_state["bhst"] is not None and st.session_state["bhst"] < 80:
-        st.warning("⚠ **Thermal Alert:** BHST appears unusually low for deep well operations.")
+    with ui_sections.section_panel("phase2_geothermal", "Geothermal temperature profile"):
+        _render_well_profile()
+        cols = st.columns(2)
+        with cols[0]:
+            _seed("_w_bhct", "bhct")
+            st.number_input("BHCT (°F)", value=None, min_value=60.0, max_value=400.0,
+                            step=5.0, key="_w_bhct", on_change=_commit_well_widget, args=("bhct",),
+                            help="Shared well circulating temperature for every fluid and slurry.")
+            suggestion = _bhct_suggestion()
+            if suggestion is not None:
+                tvd_m, result = suggestion
+                raw = round(result["temp_degF"])
+                applied = max(60, min(400, raw))
+                clamp = " (clamped to 60–400 °F)" if raw != applied else ""
+                st.caption(f"Suggested BHCT ≈ {raw} °F{clamp} — i-Handbook/API 10B, TVD {tvd_m * M_TO_FT:,.0f} ft.")
+                st.button(f"Apply {applied} °F", key="_apply_well_bhct", on_click=_apply_bhct_suggestion,
+                          help="Explicitly apply the advisory estimate to the single well BHCT input.")
+            if (st.session_state["bhct"] is not None and st.session_state["bhst"] is not None
+                    and st.session_state["bhct"] > st.session_state["bhst"]):
+                st.error("BHCT cannot exceed BHST; correct the well temperature before Lab review.")
+        with cols[1]:
+            _seed("_w_bhsp", "bhsp")
+            precise_pressure = hardware_number(st.session_state["bhsp"])
+            if auto_fields["bhsp"] and st.session_state["bhsp"] not in (None, "") and precise_pressure is not None:
+                st.session_state["_w_bhsp"] = str(math.ceil(precise_pressure))
+            st.text_input("BHSP (psi)", key="_w_bhsp", on_change=_commit_well_widget, args=("bhsp",),
+                          help="Automatic pressure uses canonical TVD and the upper Mud Weight range value. A manual entry remains authoritative.")
+        if st.session_state["bhst"] is not None and st.session_state["bhst"] < 80:
+            st.warning("⚠ **Thermal Alert:** BHST appears unusually low for deep well operations.")
 
-    st.session_state["well_data"] = get_well_data()
+        st.session_state["well_data"] = get_well_data()
 
-    from formation_pressure_ui import render_static_security
-    render_static_security(st.session_state)
+        from formation_pressure_ui import render_static_security
+        render_static_security(st.session_state)
