@@ -2108,13 +2108,64 @@ def before_uat27_a(source, filename):
     return parent
 
 
+
+# GUX-R4 presentation-layer inverse (research overlay; newest layer, chained
+# before before_uat27_a at the live-byte entry). Strict fixed pins; the new
+# shared helper's existence and identity are protected.
+GUX_R4_BASE = "3f2f18c5797668d1a35c37827a24acb2807f7e23"
+GUX_R4_SOURCE_PINS = {
+    "main.py": ("8943e3ccf1322fc7b2ce855308e0a21aabb35fb757fbacad7a58b61d2fa95382",
+        "5aef6ebe07e746cf4cadca0b857a01d61ec1080b19167253a09db48c904f092b"),
+    "phase_1_doc_control.py": ("bca845ed02c540e25966b7b4cc8c9eb2294da8b21a4197aa36757792f9d525ae",
+        "a328db3bbc89d9e7d49b2f42d6dc1b6b340095362ad7a232edf6d7d05b2d8a45"),
+    "phase_2_3_well_data.py": ("306df1b0cd2a070d49a3dc094a10f567fe3908453d44fc48ddfdcf3c4a1bd053",
+        "2753c13c587c5154fe6b3c0772d51ce23d9abd892399b00f6cdaafd0d4fe8fcc"),
+    "phase_4_fluids.py": ("eb9785677927ca5328bd81454fb84549f85be62c8816fa9fa6c146cba8faec42",
+        "28666b1337e5de17da60364a9bbd6aa1f7d89fd26a9c159d88c061eca1de7a01"),
+    "phase_5_cement.py": ("2663f5f2c447d11d9839482d92e6ce4ba162e1d8ccef6c69f7e69f74a6e2867e",
+        "c06f4fecbee4e36f30b0309ae18d0c57d30923ef6e994d0d9dcc778ef10ad10a"),
+    "phase_6_spacer.py": ("05b644ebb3f86a8fa244600e8367bf85e7e1b1d7230218e43f421b6784c9f0db",
+        "004282aa34d76d71ab880e5f9e9b6b482360e9aedc15c28f9cbe8a00e7af8288"),
+    "phase_7_lab.py": ("b16638f5491f8f57aea0153710fa630e15f3dadc021c97c83353f3e59e952ec1",
+        "45368a3039bf318370b04836179dffd7103e154c3e7fa1f6306559defa9fc84d"),
+    "phase_9_centralizer.py": ("806f2b6aa85bab2e8f609a2e1e23d28863a70dd054167987d6dc1945d61da52f",
+        "efbec8f2aab852479d03bc1c9469af22e251b9de37fbd8f9e4b6e879aa6706c2"),
+    "phase_10_procedure.py": ("1e157b584066fd121150f777de32f747de9265b85e39fd004acf23faf22588f2",
+        "3124126c8bad5ad387447643fc40cf800f3f54073d490a468f260e2748f6a142"),
+}
+GUX_R4_HELPER_PIN = "4c6b75d2273d8d89947e1d2e3a98ea6d6fdc9879150c5a1aa2d2749c684b8588"
+
+
+def gux_r4_guar_helper():
+    from pathlib import Path
+
+    helper = Path("ui_sections.py")
+    assert helper.exists(), "ui_sections.py"
+    assert sha256(helper.read_bytes()).hexdigest() == GUX_R4_HELPER_PIN, "ui_sections.py"
+
+
+def before_gux_r4(source, filename):
+    from subprocess import check_output
+
+    gux_r4_guar_helper()
+    if filename not in GUX_R4_SOURCE_PINS:
+        return source
+    base_pin, candidate_pin = GUX_R4_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{GUX_R4_BASE}:{filename}"])
+    assert sha256(parent).hexdigest() == base_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
     if filename == "master_template.docx":
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
-    return before_uat26_b(before_uat27_a(Path(filename).read_bytes(), filename), filename)
+    return before_uat26_b(
+        before_uat27_a(before_gux_r4(Path(filename).read_bytes(), filename), filename),
+        filename)
 
 
 def uat24_b2_previous_source(filename):

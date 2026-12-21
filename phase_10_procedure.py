@@ -1,5 +1,6 @@
 # phase_10_procedure.py
 import streamlit as st
+import ui_sections
 import pandas as pd
 import io
 import hashlib
@@ -2182,7 +2183,7 @@ def _commit_simulation_selection():
 
 def render():
     from cfw128_method_context import RuntimeUnavailable
-    st.header("Phase X: Procedure & Export")
+    ui_sections.phase_heading("Phase X: Procedure & Export")
     unavailable = st.session_state.pop('_cfw128_runtime_unavailable', None)
     if (type(unavailable) is tuple and len(unavailable) == 2
             and unavailable[0] == st.session_state.get('last_loaded_hash')
@@ -2304,78 +2305,78 @@ def render():
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
         st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
-    st.subheader("1. Executive summary (proposal preamble)")
-    _render_report_editor("exec_summary_text", specs["exec_summary_text"],
-                          "Executive summary text (official NIDC format):", 240,
-                          f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
+    with ui_sections.section_panel("phase10_exec_summary", "1. Executive summary (proposal preamble)"):
+        _render_report_editor("exec_summary_text", specs["exec_summary_text"],
+                              "Executive summary text (official NIDC format):", 240,
+                              f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
     st.markdown("---")
-    st.subheader("2. Rig execution procedure")
-    _render_report_editor("procedure_text", specs["procedure_text"],
-                          "Execution instructions (official company format):", 400,
-                          f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
+    with ui_sections.section_panel("phase10_procedure", "2. Rig execution procedure"):
+        _render_report_editor("procedure_text", specs["procedure_text"],
+                              "Execution instructions (official company format):", 400,
+                              f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
     st.markdown("---")
 
     # 3. Executive Logistics & Material Summary
-    st.subheader("3. Logistics & material summary")
+    with ui_sections.section_panel("phase10_logistics", "3. Logistics & material summary"):
     
-    slurry_archetypes = materials_db.CEMENT_FORMULATION_FLUIDS
-    active_slurries = [
-        f for f in active_fluids 
-        if any(f.replace(" ", "").lower() == s.replace(" ", "").lower() for s in slurry_archetypes)
-    ]
+        slurry_archetypes = materials_db.CEMENT_FORMULATION_FLUIDS
+        active_slurries = [
+            f for f in active_fluids 
+            if any(f.replace(" ", "").lower() == s.replace(" ", "").lower() for s in slurry_archetypes)
+        ]
     
-    summary_cards = []
-    total_well_sacks = 0.0
-    total_slurry_vol = 0.0
-    # F-01 (system audit 2026-09-29, owner-approved): these cards used to read
-    # fluid volumes with a raw float() — OUTSIDE the F3 unreadable-volume gate
-    # in build_master_context. A malformed project JSON can carry a textual
-    # fluid_data volume (the loader number-checks only fluids_config.params,
-    # not fluid_data), and whenever refresh_fluids aborts on the same junk the
-    # stale payload survives into this render: the page died with a raw
-    # ValueError crash screen. Same philosophy as F3: a controlled,
-    # offender-naming gate — never a crash, never a fabricated 0.0 bbl row;
-    # unreadable cells render as honest N/A (same convention as the blank
-    # volume-basis fix) and Build stays blocked via invalidate_document.
-    unreadable_card_volumes = []
-    for s in active_slurries:
-        p = cement_params.get(s, {})
-        record = fluid_data.get(s)
-        vol_raw = record.get("volume") if isinstance(record, dict) else None
-        vol = safe_float(vol_raw, None)
-        if vol is None:
-            unreadable_card_volumes.append(f"{s} → volume ({vol_raw!r})")
-        yd = float(p.get("yield", 1.18))
-        sacks = safe_float(p["total_sacks"], None) if p.get("total_sacks") else None
-        if sacks is None and vol is not None:
-            sacks = (vol * BBL_TO_CUFT) / yd if yd > 0 else 0.0
-        if vol is not None:
-            total_slurry_vol += vol
-        if sacks is not None:
-            total_well_sacks += sacks
-        summary_cards.append({
-            "Slurry": s,
-            "Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",
-            "Sacks": f"{sacks:.1f}" if sacks is not None else "N/A",
-            "Mix Water (bbl)": f"{float(p.get('mix_water', 0.0)):.1f}",
-            "Dead Vol (bbl)": f"{float(p['dead_vol']):.1f}" if p.get("dead_vol") is not None else "N/A",
-            "Tank": p.get("tank_name", "-")
-        })
+        summary_cards = []
+        total_well_sacks = 0.0
+        total_slurry_vol = 0.0
+        # F-01 (system audit 2026-09-29, owner-approved): these cards used to read
+        # fluid volumes with a raw float() — OUTSIDE the F3 unreadable-volume gate
+        # in build_master_context. A malformed project JSON can carry a textual
+        # fluid_data volume (the loader number-checks only fluids_config.params,
+        # not fluid_data), and whenever refresh_fluids aborts on the same junk the
+        # stale payload survives into this render: the page died with a raw
+        # ValueError crash screen. Same philosophy as F3: a controlled,
+        # offender-naming gate — never a crash, never a fabricated 0.0 bbl row;
+        # unreadable cells render as honest N/A (same convention as the blank
+        # volume-basis fix) and Build stays blocked via invalidate_document.
+        unreadable_card_volumes = []
+        for s in active_slurries:
+            p = cement_params.get(s, {})
+            record = fluid_data.get(s)
+            vol_raw = record.get("volume") if isinstance(record, dict) else None
+            vol = safe_float(vol_raw, None)
+            if vol is None:
+                unreadable_card_volumes.append(f"{s} → volume ({vol_raw!r})")
+            yd = float(p.get("yield", 1.18))
+            sacks = safe_float(p["total_sacks"], None) if p.get("total_sacks") else None
+            if sacks is None and vol is not None:
+                sacks = (vol * BBL_TO_CUFT) / yd if yd > 0 else 0.0
+            if vol is not None:
+                total_slurry_vol += vol
+            if sacks is not None:
+                total_well_sacks += sacks
+            summary_cards.append({
+                "Slurry": s,
+                "Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",
+                "Sacks": f"{sacks:.1f}" if sacks is not None else "N/A",
+                "Mix Water (bbl)": f"{float(p.get('mix_water', 0.0)):.1f}",
+                "Dead Vol (bbl)": f"{float(p['dead_vol']):.1f}" if p.get("dead_vol") is not None else "N/A",
+                "Tank": p.get("tank_name", "-")
+            })
 
-    if unreadable_card_volumes:
-        # Controlled F3-style gate naming the offender, so the operator sees
-        # exactly which fluid record is broken; the compiled document is
-        # invalidated so a stale download can never outlive the broken input.
-        invalidate_document(st.session_state)
-        st.error("Unreadable numeric volume in Phase IV fluid data — open Phase IV to repair it: "
-                 + ", ".join(unreadable_card_volumes))
+        if unreadable_card_volumes:
+            # Controlled F3-style gate naming the offender, so the operator sees
+            # exactly which fluid record is broken; the compiled document is
+            # invalidated so a stale download can never outlive the broken input.
+            invalidate_document(st.session_state)
+            st.error("Unreadable numeric volume in Phase IV fluid data — open Phase IV to repair it: "
+                     + ", ".join(unreadable_card_volumes))
         
-    if summary_cards:
-        with st.container(key="b8_static_logistics", border=False, gap=None):
-            st.table(pd.DataFrame(summary_cards))
-        st.info(f"**Total Slurry Volume:** {total_slurry_vol:.1f} bbl | **Total Cement Sacks:** {total_well_sacks:.1f} sacks (~{total_well_sacks * 0.05:.1f} Metric Tons)")
-    else:
-        st.warning("⚠ No cement slurries are active in the fluid train.")
+        if summary_cards:
+            with st.container(key="b8_static_logistics", border=False, gap=None):
+                st.table(pd.DataFrame(summary_cards))
+            st.info(f"**Total Slurry Volume:** {total_slurry_vol:.1f} bbl | **Total Cement Sacks:** {total_well_sacks:.1f} sacks (~{total_well_sacks * 0.05:.1f} Metric Tons)")
+        else:
+            st.warning("⚠ No cement slurries are active in the fluid train.")
 
     st.markdown("---")
 
@@ -2396,110 +2397,110 @@ def render():
         invalidate_document(st.session_state)
 
     # 4. Document Generation & In-Memory Streaming
-    st.subheader("4. Word export (.docx)")
-    st.markdown("Existing Word template: all project phases, tables, executive summary and notes.")
-    if DocxTemplate is None:
-        invalidate_document(st.session_state)
-        st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
-        return
-
-    template_path = str(TEMPLATE_PATH)
-    template_exists = os.path.exists(template_path)
-
-    if not template_exists:
-        invalidate_document(st.session_state)
-        st.error(f"✕ Template file `{template_path}` not found in the application root. Place `master_template.docx` in the project directory.")
-    else:
-        master_context = None
-        current_doc_signature = None
-        if any(spec["pending"] for spec in specs.values()):
-            st.warning("Review the preserved report text above before building the document.")
-        elif not issues:
-            try:
-                master_context = build_master_context(calculations_prepared=True)
-                current_doc_signature = document_signature(master_context, template_path)
-            except Exception as exc:
-                st.error(f"Cannot prepare a current report: {exc}")
-        if current_doc_signature is None or st.session_state.get("_compiled_doc_signature") != current_doc_signature:
+    with ui_sections.section_panel("phase10_word_export", "4. Word export (.docx)"):
+        st.markdown("Existing Word template: all project phases, tables, executive summary and notes.")
+        if DocxTemplate is None:
             invalidate_document(st.session_state)
-        col_gen, col_down = st.columns([1.5, 2.5])
-        with col_gen:
-            if st.button("Build Word Document", type="primary",
-                         disabled=master_context is None or bool(_unresolved)):
-                invalidate_document(st.session_state)
-                st.session_state.pop('_export_ui_summary', None)
-                started = time.monotonic()
-                stage = 'Preparing export'
-                stage_view = st.empty()
-                pumping = None
+            st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
+            return
+
+        template_path = str(TEMPLATE_PATH)
+        template_exists = os.path.exists(template_path)
+
+        if not template_exists:
+            invalidate_document(st.session_state)
+            st.error(f"✕ Template file `{template_path}` not found in the application root. Place `master_template.docx` in the project directory.")
+        else:
+            master_context = None
+            current_doc_signature = None
+            if any(spec["pending"] for spec in specs.values()):
+                st.warning("Review the preserved report text above before building the document.")
+            elif not issues:
                 try:
-                    with st.spinner("Generating Word document…", show_time=True):
-                        stage = _export_simulation_stage(st.session_state)
-                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
-                        pumping = pumping_simulation.run_pumping_simulation(st.session_state)
-                        pumping_simulation.validate_pumping_report(st.session_state, pumping)
-                        stage = 'Rendering Word document'
-                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
-                        schematic = prepare_schematic(st.session_state)
-                        # BUG-28: render from the cached template bytes instead
-                        # of re-reading the 650 KB file on every Build.
-                        _tpl_mtime = os.path.getmtime(template_path) if os.path.exists(template_path) else 0.0
-                        doc = DocxTemplate(io.BytesIO(_load_template_bytes(str(template_path), _tpl_mtime)))
-                        doc.render(_word_quantity_context(master_context))
-                        
-                        doc_io = io.BytesIO()
-                        doc.save(doc_io)
-                        doc_io.seek(0)
-                        
-                        filename = _word_download_filename(st.session_state.get("doc_control", {}))
-                        
-                        final_bytes = postprocess_well_report(doc_io.getvalue(), master_context["well_profile_report"],
-                                                              master_context["note_vertical"], master_context["cement_chart_report"],
-                                                              master_context["centralizer_report"], pumping_report=pumping,
-                                                              schematic_report=schematic,
-                                                              section_vi_programs={
-                                                                  **{key: master_context[key] for key in
-                                                                     ("has_preflush", "has_spacer", "has_scavenger")},
-                                                                  **({"has_mud_system_spacer": True}
-                                                                     if "mud_system_spacer" in master_context else {}),
-                                                              })
-                        stage = 'Final validation'
-                        stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
-                        pumping_simulation.validate_pumping_report(st.session_state, pumping)
-                        if (
-                                pumping_simulation.source_signature(st.session_state)
-                                != master_context["pumping_simulation_source"]):
-                            raise ValueError("Pumping export selection/source changed during the Word build.")
-                        st.session_state["_compiled_doc_bytes"] = final_bytes
-                        st.session_state["_compiled_doc_filename"] = filename
-                        st.session_state["_compiled_doc_signature"] = current_doc_signature
-                        st.session_state['_export_ui_summary'] = {
-                            'signature': current_doc_signature, 'seconds': time.monotonic() - started,
-                            'bytes': len(final_bytes), 'message':
-                            "✓ Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")
-                            else "✓ Document generated."}
-                        stage_view.empty()
-                except RuntimeUnavailable as e:
-                    stage_view.empty()
-                    st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False
+                    master_context = build_master_context(calculations_prepared=True)
+                    current_doc_signature = document_signature(master_context, template_path)
+                except Exception as exc:
+                    st.error(f"Cannot prepare a current report: {exc}")
+            if current_doc_signature is None or st.session_state.get("_compiled_doc_signature") != current_doc_signature:
+                invalidate_document(st.session_state)
+            col_gen, col_down = st.columns([1.5, 2.5])
+            with col_gen:
+                if st.button("Build Word Document", type="primary",
+                             disabled=master_context is None or bool(_unresolved)):
                     invalidate_document(st.session_state)
                     st.session_state.pop('_export_ui_summary', None)
-                    st.session_state['_cfw128_runtime_unavailable'] = (st.session_state.get('last_loaded_hash'), str(e))
-                    st.rerun()
-                except Exception as e:
-                    stage_view.empty()
-                    st.error(f"Word export failed during {stage}: {e}")
-                finally:
-                    if pumping is not None and pumping.get("figure") is not None:
-                        pumping_simulation.fcm.plt.close(pumping["figure"])
+                    started = time.monotonic()
+                    stage = 'Preparing export'
+                    stage_view = st.empty()
+                    pumping = None
+                    try:
+                        with st.spinner("Generating Word document…", show_time=True):
+                            stage = _export_simulation_stage(st.session_state)
+                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            pumping = pumping_simulation.run_pumping_simulation(st.session_state)
+                            pumping_simulation.validate_pumping_report(st.session_state, pumping)
+                            stage = 'Rendering Word document'
+                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            schematic = prepare_schematic(st.session_state)
+                            # BUG-28: render from the cached template bytes instead
+                            # of re-reading the 650 KB file on every Build.
+                            _tpl_mtime = os.path.getmtime(template_path) if os.path.exists(template_path) else 0.0
+                            doc = DocxTemplate(io.BytesIO(_load_template_bytes(str(template_path), _tpl_mtime)))
+                            doc.render(_word_quantity_context(master_context))
+                        
+                            doc_io = io.BytesIO()
+                            doc.save(doc_io)
+                            doc_io.seek(0)
+                        
+                            filename = _word_download_filename(st.session_state.get("doc_control", {}))
+                        
+                            final_bytes = postprocess_well_report(doc_io.getvalue(), master_context["well_profile_report"],
+                                                                  master_context["note_vertical"], master_context["cement_chart_report"],
+                                                                  master_context["centralizer_report"], pumping_report=pumping,
+                                                                  schematic_report=schematic,
+                                                                  section_vi_programs={
+                                                                      **{key: master_context[key] for key in
+                                                                         ("has_preflush", "has_spacer", "has_scavenger")},
+                                                                      **({"has_mud_system_spacer": True}
+                                                                         if "mud_system_spacer" in master_context else {}),
+                                                                  })
+                            stage = 'Final validation'
+                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            pumping_simulation.validate_pumping_report(st.session_state, pumping)
+                            if (
+                                    pumping_simulation.source_signature(st.session_state)
+                                    != master_context["pumping_simulation_source"]):
+                                raise ValueError("Pumping export selection/source changed during the Word build.")
+                            st.session_state["_compiled_doc_bytes"] = final_bytes
+                            st.session_state["_compiled_doc_filename"] = filename
+                            st.session_state["_compiled_doc_signature"] = current_doc_signature
+                            st.session_state['_export_ui_summary'] = {
+                                'signature': current_doc_signature, 'seconds': time.monotonic() - started,
+                                'bytes': len(final_bytes), 'message':
+                                "✓ Document generated (CFW128 Design/Prediction)." if pumping.get("prediction")
+                                else "✓ Document generated."}
+                            stage_view.empty()
+                    except RuntimeUnavailable as e:
+                        stage_view.empty()
+                        st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False
+                        invalidate_document(st.session_state)
+                        st.session_state.pop('_export_ui_summary', None)
+                        st.session_state['_cfw128_runtime_unavailable'] = (st.session_state.get('last_loaded_hash'), str(e))
+                        st.rerun()
+                    except Exception as e:
+                        stage_view.empty()
+                        st.error(f"Word export failed during {stage}: {e}")
+                    finally:
+                        if pumping is not None and pumping.get("figure") is not None:
+                            pumping_simulation.fcm.plt.close(pumping["figure"])
 
-        _export_build_summary(current_doc_signature)
-        with col_down:
-            if "_compiled_doc_bytes" in st.session_state:
-                st.download_button(
-                    label="Download final document (.docx)",
-                    data=st.session_state["_compiled_doc_bytes"],
-                    file_name=st.session_state["_compiled_doc_filename"],
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    key=f"_btn_download_doc_{load_sig}"
-                )
+            _export_build_summary(current_doc_signature)
+            with col_down:
+                if "_compiled_doc_bytes" in st.session_state:
+                    st.download_button(
+                        label="Download final document (.docx)",
+                        data=st.session_state["_compiled_doc_bytes"],
+                        file_name=st.session_state["_compiled_doc_filename"],
+                        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        key=f"_btn_download_doc_{load_sig}"
+                    )

@@ -201,6 +201,8 @@ def build_salt_additive_row(item: int, name: str, material_type: str,
         "(lbs or gal)/bbl": f"{round_half_up(amounts['lbs_per_bbl'], 3):.3f}",
         "lbs or gal (with dead Vol.)": f"{round_half_up(amounts['with_dead_lb'], 1):.1f}",
     }
+import ui_sections
+
 
 def get_slurry_key(slurry_name: str, prefix: str) -> str:
     sanitized = "".join(c if c.isalnum() else "_" for c in str(slurry_name)).lower()
@@ -420,7 +422,7 @@ def refresh_cement_calculations(state):
 
 
 def render():
-    st.header("Phase V: Cement Program")
+    ui_sections.phase_heading("Phase V: Cement Program")
     
     # 1. Strict SSOT Tab Derivation: Directly from Phase IV ordered active sequence
     active_pipeline = st.session_state.get("fluids_config", {}).get("active", [])
@@ -481,544 +483,543 @@ def render():
     
     for i, slurry in enumerate(active_slurries):
         with tabs[i]:
-            st.subheader(f"{slurry} slurry formulation")
+            with ui_sections.section_panel(get_slurry_key(slurry, "formulation_panel"), f"{slurry} slurry formulation"):
             
-            # Fluid data from Phase IV
-            f_info = fluid_data.get(slurry, {})
-            fluid_issue = None
-            try:
-                vol = clean_number(f_info.get("volume"))
-                if vol <= 0:
-                    raise ValueError("Phase IV slurry volume must be positive")
-                effective_density = require_positive_density(f_info.get("density"))
-            except ValueError as exc:
-                fluid_issue = exc
-                vol = 0.0
-                effective_density = 0.0
-                st.error(f"{slurry}: invalid Phase IV fluid value ({exc}). Review Phase IV before calculating.")
-                # Keep the formulation editor available while Phase IV is
-                # incomplete. Only the calculation depends on its fluid data.
-
-            # FIX (confirmed via direct numerical test of calculate_slurry_from_
-            # components): the mass-balance formula's denominator is
-            # (slurry_weight_pcf - water_density_pcf) at zero salt, so as the
-            # entered Slurry Weight approaches fresh water's ~62.4 pcf, the
-            # water-per-sack result explodes toward +/-infinity and flips sign
-            # right at that point; below ~62.4 pcf it goes strongly negative,
-            # which the existing `if yield_ft3_per_sk > 0` guard then silently
-            # collapses to a bland 0.0 sacks — indistinguishable from a normal
-            # "nothing entered yet" result, not an obvious error. Nothing
-            # constrains this Density field (a free-text field carried over
-            # from Phase IV) to a physically sane cement-slurry range, so a
-            # single dropped digit (126 -> 26) or pasting mud density instead
-            # of slurry density silently reaches this formula. Warn the same
-            # way Phase II/III already does for TVD>MD / BHST<80.
-            if effective_density and not (75.0 <= effective_density <= 180.0):
-                st.error(
-                    f"✕ **Physically Implausible Slurry Weight:** {effective_density:.1f} pcf for {slurry} is outside the "
-                    "realistic range for a cement slurry (~75-180 pcf). Near fresh water's density (~62.4 pcf) the "
-                    "mass-balance formula becomes numerically unstable and can silently produce 0 sacks or a nonsensical "
-                    "water volume. Please verify this is the intended Slurry Weight, not a mud density or a typo."
-                )
-                st.button(f"→ Fix {slurry} density in Phase IV", key=f"fix_den_{slurry}",
-                          on_click=_go_to_fluid_configuration)
-            
-            p = st.session_state["cement_params"].setdefault(
-                slurry, {
-                    "yield": 1.180, 
-                    "mix_water": 119.0, 
-                    "dead_vol": None,
-                    "tank_name": default_tank,
-                    "last_job_type": job_type,
-                    "base_cement": "Cement G Delijan",
-                    "cmt_sg": catalog_cement_sg(),
-                    "cmt_sg_source": "catalog",
-                    "total_sacks": 0.0,
-                    "auto_calc": True
-                }
-            )
-            p.setdefault("dead_vol", None)
-            p.setdefault("tank_name", default_tank)
-            p.setdefault("base_cement", "Cement G Delijan")
-            p.setdefault("cmt_sg", catalog_cement_sg(p["base_cement"]))
-            p.setdefault("cmt_sg_source", "catalog")
-            p["cmt_sg"] = resolve_cement_sg(p)
-            p.setdefault("auto_calc", True)
-
-            # --- TOP LEVEL PARAMETERS: Cement, Tank, Dead Vol ---
-            col_t1, col_t2, col_t3, col_t4 = st.columns([1.5, 1.2, 1.8, 1.2])
-            with col_t1:
-                cement_options = materials_db.get_names_for_material_type("Cement")
-                cur_cement = str(p.get("base_cement", "Cement G Delijan")).strip()
-                if cur_cement not in cement_options:
-                    # Legacy project (pre master-list update): heal old short
-                    # forms ("G Delijan" / "D Delijan" / bare "G" or "D") to
-                    # the matching new class instead of always defaulting to G.
-                    legacy_lower = cur_cement.lower()
-                    if legacy_lower.startswith("d") or " d " in f" {legacy_lower} ":
-                        cur_cement = "Cement D Delijan"
-                    else:
-                        cur_cement = "Cement G Delijan"
-                cement_idx = cement_options.index(cur_cement) if cur_cement in cement_options else 0
-                cemb_key = f"_{get_slurry_key(slurry, 'cemb')}_{load_sig}"
-                p["base_cement"] = st.selectbox(
-                    "Base cement",
-                    options=cement_options,
-                    index=cement_idx,
-                    key=cemb_key,
-                    on_change=_commit_cement_param,
-                    args=(slurry, "base_cement", cemb_key)
-                )
-            with col_t2:
-                sg_ref = materials_db.CEMENT_SG_REFERENCE
-                sg_ref_text = " | ".join(f"{k}: {v:.2f}" for k, v in sg_ref.items())
-                sg_key = (f"_{get_slurry_key(slurry, 'sg')}_{load_sig}_"
-                          f"{st.session_state['material_property_schema']}_{fingerprint(p['base_cement'])[:10]}_"
-                          f"{st.session_state.get('_' + get_slurry_key(slurry, 'cmt_sg_revision'), 0)}")
-                p["cmt_sg"] = st.number_input(
-                    "Cement SG",
-                    min_value=2.5,
-                    max_value=3.5,
-                    step=0.01,
-                    value=float(p.get("cmt_sg", 3.20)),
-                    format="%.2f",
-                    key=sg_key,
-                    on_change=_commit_cement_param,
-                    args=(slurry, "cmt_sg", sg_key),
-                    help=f"Specific Gravity of base dry cement. Reference: {sg_ref_text}."
-                )
-            with col_t3:
-                job_tank_options = materials_db.get_available_tanks(job_type)
-                if not job_tank_options:
-                    job_tank_options = [default_tank]
-                cur_tank = p.get("tank_name", default_tank)
-                tank_idx = job_tank_options.index(cur_tank) if cur_tank in job_tank_options else 0
-                tank_key = f"_{get_slurry_key(slurry, 'tank_choice')}_{load_sig}"
-                selected_tank = st.selectbox(
-                    "Mixing tank",
-                    options=job_tank_options,
-                    index=tank_idx,
-                    key=tank_key,
-                    on_change=_commit_cement_param,
-                    args=(slurry, "tank_name", tank_key)
-                )
-                p["tank_name"] = selected_tank
-            with col_t4:
-                dv_key = f"_{get_slurry_key(slurry, 'dv')}_{load_sig}"
-                if dv_key not in st.session_state:
-                    st.session_state[dv_key] = p["dead_vol"]
-                p["dead_vol"] = st.number_input(
-                    "Dead volume (bbl)",
-                    min_value=0.0,
-                    step=1.0,
-                    value=None,
-                    key=dv_key,
-                    on_change=_commit_cement_param,
-                    args=(slurry, "dead_vol", dv_key),
-                    help="Unpumpable liquid volume retained in the mixing tank."
-                )
-
-            if job_type == materials_db.CT_JOB and slurry == "Main":
-                from ct_stages import CONFIG_KEY, main_volume, decimal_text
+                # Fluid data from Phase IV
+                f_info = fluid_data.get(slurry, {})
+                fluid_issue = None
                 try:
-                    stage_volume = main_volume(st.session_state)
+                    vol = clean_number(f_info.get("volume"))
+                    if vol <= 0:
+                        raise ValueError("Phase IV slurry volume must be positive")
+                    effective_density = require_positive_density(f_info.get("density"))
                 except ValueError as exc:
-                    st.error(str(exc))
-                else:
-                    if stage_volume > 12:
-                        stage_key = f"_ct_stage_count_{decimal_text(stage_volume)}_{load_sig}"
-                        count = st.session_state.get(CONFIG_KEY, {}).get("count")
-                        choices = ["2 stages", "3 stages"]
-                        choice = {2: "2 stages", 3: "3 stages"}.get(count)
-                        st.session_state[stage_key] = choice
-                        st.selectbox("Stage count", choices, index=None,
-                                     key=stage_key, on_change=_commit_ct_stage_count, args=(stage_key,))
+                    fluid_issue = exc
+                    vol = 0.0
+                    effective_density = 0.0
+                    st.error(f"{slurry}: invalid Phase IV fluid value ({exc}). Review Phase IV before calculating.")
+                    # Keep the formulation editor available while Phase IV is
+                    # incomplete. Only the calculation depends on its fluid data.
+
+                # FIX (confirmed via direct numerical test of calculate_slurry_from_
+                # components): the mass-balance formula's denominator is
+                # (slurry_weight_pcf - water_density_pcf) at zero salt, so as the
+                # entered Slurry Weight approaches fresh water's ~62.4 pcf, the
+                # water-per-sack result explodes toward +/-infinity and flips sign
+                # right at that point; below ~62.4 pcf it goes strongly negative,
+                # which the existing `if yield_ft3_per_sk > 0` guard then silently
+                # collapses to a bland 0.0 sacks — indistinguishable from a normal
+                # "nothing entered yet" result, not an obvious error. Nothing
+                # constrains this Density field (a free-text field carried over
+                # from Phase IV) to a physically sane cement-slurry range, so a
+                # single dropped digit (126 -> 26) or pasting mud density instead
+                # of slurry density silently reaches this formula. Warn the same
+                # way Phase II/III already does for TVD>MD / BHST<80.
+                if effective_density and not (75.0 <= effective_density <= 180.0):
+                    st.error(
+                        f"✕ **Physically Implausible Slurry Weight:** {effective_density:.1f} pcf for {slurry} is outside the "
+                        "realistic range for a cement slurry (~75-180 pcf). Near fresh water's density (~62.4 pcf) the "
+                        "mass-balance formula becomes numerically unstable and can silently produce 0 sacks or a nonsensical "
+                        "water volume. Please verify this is the intended Slurry Weight, not a mud density or a typo."
+                    )
+                    st.button(f"→ Fix {slurry} density in Phase IV", key=f"fix_den_{slurry}",
+                              on_click=_go_to_fluid_configuration)
+            
+                p = st.session_state["cement_params"].setdefault(
+                    slurry, {
+                        "yield": 1.180, 
+                        "mix_water": 119.0, 
+                        "dead_vol": None,
+                        "tank_name": default_tank,
+                        "last_job_type": job_type,
+                        "base_cement": "Cement G Delijan",
+                        "cmt_sg": catalog_cement_sg(),
+                        "cmt_sg_source": "catalog",
+                        "total_sacks": 0.0,
+                        "auto_calc": True
+                    }
+                )
+                p.setdefault("dead_vol", None)
+                p.setdefault("tank_name", default_tank)
+                p.setdefault("base_cement", "Cement G Delijan")
+                p.setdefault("cmt_sg", catalog_cement_sg(p["base_cement"]))
+                p.setdefault("cmt_sg_source", "catalog")
+                p["cmt_sg"] = resolve_cement_sg(p)
+                p.setdefault("auto_calc", True)
+
+                # --- TOP LEVEL PARAMETERS: Cement, Tank, Dead Vol ---
+                col_t1, col_t2, col_t3, col_t4 = st.columns([1.5, 1.2, 1.8, 1.2])
+                with col_t1:
+                    cement_options = materials_db.get_names_for_material_type("Cement")
+                    cur_cement = str(p.get("base_cement", "Cement G Delijan")).strip()
+                    if cur_cement not in cement_options:
+                        # Legacy project (pre master-list update): heal old short
+                        # forms ("G Delijan" / "D Delijan" / bare "G" or "D") to
+                        # the matching new class instead of always defaulting to G.
+                        legacy_lower = cur_cement.lower()
+                        if legacy_lower.startswith("d") or " d " in f" {legacy_lower} ":
+                            cur_cement = "Cement D Delijan"
+                        else:
+                            cur_cement = "Cement G Delijan"
+                    cement_idx = cement_options.index(cur_cement) if cur_cement in cement_options else 0
+                    cemb_key = f"_{get_slurry_key(slurry, 'cemb')}_{load_sig}"
+                    p["base_cement"] = st.selectbox(
+                        "Base cement",
+                        options=cement_options,
+                        index=cement_idx,
+                        key=cemb_key,
+                        on_change=_commit_cement_param,
+                        args=(slurry, "base_cement", cemb_key)
+                    )
+                with col_t2:
+                    sg_ref = materials_db.CEMENT_SG_REFERENCE
+                    sg_ref_text = " | ".join(f"{k}: {v:.2f}" for k, v in sg_ref.items())
+                    sg_key = (f"_{get_slurry_key(slurry, 'sg')}_{load_sig}_"
+                              f"{st.session_state['material_property_schema']}_{fingerprint(p['base_cement'])[:10]}_"
+                              f"{st.session_state.get('_' + get_slurry_key(slurry, 'cmt_sg_revision'), 0)}")
+                    p["cmt_sg"] = st.number_input(
+                        "Cement SG",
+                        min_value=2.5,
+                        max_value=3.5,
+                        step=0.01,
+                        value=float(p.get("cmt_sg", 3.20)),
+                        format="%.2f",
+                        key=sg_key,
+                        on_change=_commit_cement_param,
+                        args=(slurry, "cmt_sg", sg_key),
+                        help=f"Specific Gravity of base dry cement. Reference: {sg_ref_text}."
+                    )
+                with col_t3:
+                    job_tank_options = materials_db.get_available_tanks(job_type)
+                    if not job_tank_options:
+                        job_tank_options = [default_tank]
+                    cur_tank = p.get("tank_name", default_tank)
+                    tank_idx = job_tank_options.index(cur_tank) if cur_tank in job_tank_options else 0
+                    tank_key = f"_{get_slurry_key(slurry, 'tank_choice')}_{load_sig}"
+                    selected_tank = st.selectbox(
+                        "Mixing tank",
+                        options=job_tank_options,
+                        index=tank_idx,
+                        key=tank_key,
+                        on_change=_commit_cement_param,
+                        args=(slurry, "tank_name", tank_key)
+                    )
+                    p["tank_name"] = selected_tank
+                with col_t4:
+                    dv_key = f"_{get_slurry_key(slurry, 'dv')}_{load_sig}"
+                    if dv_key not in st.session_state:
+                        st.session_state[dv_key] = p["dead_vol"]
+                    p["dead_vol"] = st.number_input(
+                        "Dead volume (bbl)",
+                        min_value=0.0,
+                        step=1.0,
+                        value=None,
+                        key=dv_key,
+                        on_change=_commit_cement_param,
+                        args=(slurry, "dead_vol", dv_key),
+                        help="Unpumpable liquid volume retained in the mixing tank."
+                    )
+
+                if job_type == materials_db.CT_JOB and slurry == "Main":
+                    from ct_stages import CONFIG_KEY, main_volume, decimal_text
+                    try:
+                        stage_volume = main_volume(st.session_state)
+                    except ValueError as exc:
+                        st.error(str(exc))
+                    else:
+                        if stage_volume > 12:
+                            stage_key = f"_ct_stage_count_{decimal_text(stage_volume)}_{load_sig}"
+                            count = st.session_state.get(CONFIG_KEY, {}).get("count")
+                            choices = ["2 stages", "3 stages"]
+                            choice = {2: "2 stages", 3: "3 stages"}.get(count)
+                            st.session_state[stage_key] = choice
+                            st.selectbox("Stage count", choices, index=None,
+                                         key=stage_key, on_change=_commit_ct_stage_count, args=(stage_key,))
 
             if slurry in materials_db.PLACEMENT_SLURRIES:
-                st.markdown("#### Slurry placement")
-                volume_driven = job_type not in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB)
-                if volume_driven:
-                    if p.get("top_job_type") not in (None, job_type):
-                        p["report_bottom_depth"] = None
-                    interval = slurry_intervals(st.session_state.get("hardware_table"), job_type,
-                        st.session_state.get("placement_config", {}),
-                        [name for name in active_pipeline if name in materials_db.PLACEMENT_SLURRIES],
-                        st.session_state["cement_params"], st.session_state.get("fluids_config", {}).get("params", {}))[slurry]
-                    if "issue" in interval:
-                        st.warning(interval["issue"])
-                    else:
-                        st.caption(f"Modelled placement: {interval['top']} → {interval['bottom']}. "
-                                   f"Returned/dumped at Surface: {interval['returned_bbl']:.2f} bbl.")
-                    st.markdown("Optional Word Top/Bottom overrides affect report presentation only. Phase IV volume and explicit Hardware capacity determine theoretical placement, not measured TOC.")
-                    bottom_key = f"_report_bottom_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
-                    st.number_input("Word Bottom override (m MD)", min_value=0.0,
-                                    value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,
-                                    on_change=_commit_cement_param,
-                                    args=(slurry, "report_bottom_depth", bottom_key),
-                                    help="Leave blank to use calculated placement; zero means Surface.")
-                else:
-                    st.caption("Enter the approved TOC. Select Surface only for planned surface placement; unknown tops remain unreported.")
-                top_options = ["Not entered", "Depth (m MD)"]
-                if volume_driven or slurry != "Tail":
-                    top_options.append("Surface")
-                top_mode = p.get("top_mode")
-                if not volume_driven and slurry == "Tail" and top_mode == "Surface":
-                    top_mode = "Not entered"
-                if top_mode not in top_options:
-                    top_mode = "Depth (m MD)" if p.get("top_depth") not in (None, "", 0) else "Not entered"
-                if p.get("top_job_type") not in (None, job_type):
-                    top_mode = "Not entered"
-                    p.pop("draft_top_depth", None)
-                if p.get("draft_top_job_type") not in (None, job_type):
-                    p.pop("draft_top_depth", None)
-                if top_mode == "Depth (m MD)" and p.get("top_depth") is not None:
-                    if repair_invalid_inputs(
-                        [(p, "top_depth", f"Top depth - {slurry}", 0.0, None, False)],
-                        f"phase5_{load_sig}",
-                    ):
-                        return
-                mode_key = f"_top_mode_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
-                p["top_mode"] = st.selectbox("Top of cement", top_options,
-                                             index=top_options.index(top_mode), key=mode_key,
-                                             on_change=_commit_cement_param,
-                                             args=(slurry, "top_mode", mode_key))
-                if p["top_mode"] == "Depth (m MD)":
-                    initial_depth = p.get("top_depth") or p.get("draft_top_depth") or (None if volume_driven else 0.0)
+                with ui_sections.section_panel(get_slurry_key(slurry, "placement_panel"), "Slurry placement"):
+                    volume_driven = job_type not in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB)
                     if volume_driven:
-                        initial_depth = None
-                        for value in (p.get("top_depth"), p.get("draft_top_depth")):
-                            _, depth = top_label({"top_mode": "Depth (m MD)", "top_depth": value})
-                            if depth is not None:
-                                initial_depth = depth
-                                break
-                    if not volume_driven and slurry == "Tail":
-                        initial_depth = None
-                        for value in (p.get("top_depth"), p.get("draft_top_depth")):
-                            _, depth = top_label({"top_mode": "Depth (m MD)", "top_depth": value})
-                            if depth is not None:
-                                initial_depth = depth
-                                break
+                        if p.get("top_job_type") not in (None, job_type):
+                            p["report_bottom_depth"] = None
+                        interval = slurry_intervals(st.session_state.get("hardware_table"), job_type,
+                            st.session_state.get("placement_config", {}),
+                            [name for name in active_pipeline if name in materials_db.PLACEMENT_SLURRIES],
+                            st.session_state["cement_params"], st.session_state.get("fluids_config", {}).get("params", {}))[slurry]
+                        if "issue" in interval:
+                            st.warning(interval["issue"])
                         else:
-                            target = target_depth(st.session_state.get("hardware_table"), job_type,
-                                                  st.session_state.get("placement_config", {}))
-                            if target is not None and target > 150.0:
-                                initial_depth = target - 150.0
-                    topd_key = f"_top_depth_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
-                    p["top_depth"] = st.number_input(
-                        "Top of cement depth (m MD)",
-                        min_value=0.0, step=1.0, value=float(initial_depth) if initial_depth is not None else None,
-                        key=topd_key,
-                        on_change=_commit_cement_param,
-                        args=(slurry, "top_depth", topd_key),
-                        help="0 means the depth has not yet been entered."
-                    )
-                    if p["top_depth"] is not None and p["top_depth"] > 0.0:
-                        p["draft_top_depth"] = p["top_depth"]
-                        p["draft_top_job_type"] = job_type
+                            st.caption(f"Modelled placement: {interval['top']} → {interval['bottom']}. "
+                                       f"Returned/dumped at Surface: {interval['returned_bbl']:.2f} bbl.")
+                        st.markdown("Optional Word Top/Bottom overrides affect report presentation only. Phase IV volume and explicit Hardware capacity determine theoretical placement, not measured TOC.")
+                        bottom_key = f"_report_bottom_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
+                        st.number_input("Word Bottom override (m MD)", min_value=0.0,
+                                        value=p.get("report_bottom_depth"), step=1.0, key=bottom_key,
+                                        on_change=_commit_cement_param,
+                                        args=(slurry, "report_bottom_depth", bottom_key),
+                                        help="Leave blank to use calculated placement; zero means Surface.")
                     else:
+                        st.caption("Enter the approved TOC. Select Surface only for planned surface placement; unknown tops remain unreported.")
+                    top_options = ["Not entered", "Depth (m MD)"]
+                    if volume_driven or slurry != "Tail":
+                        top_options.append("Surface")
+                    top_mode = p.get("top_mode")
+                    if not volume_driven and slurry == "Tail" and top_mode == "Surface":
+                        top_mode = "Not entered"
+                    if top_mode not in top_options:
+                        top_mode = "Depth (m MD)" if p.get("top_depth") not in (None, "", 0) else "Not entered"
+                    if p.get("top_job_type") not in (None, job_type):
+                        top_mode = "Not entered"
                         p.pop("draft_top_depth", None)
-                else:
-                    p["top_depth"] = 0.0 if p["top_mode"] == "Surface" else None
-                p["top_job_type"] = job_type
+                    if p.get("draft_top_job_type") not in (None, job_type):
+                        p.pop("draft_top_depth", None)
+                    if top_mode == "Depth (m MD)" and p.get("top_depth") is not None:
+                        if repair_invalid_inputs(
+                            [(p, "top_depth", f"Top depth - {slurry}", 0.0, None, False)],
+                            f"phase5_{load_sig}",
+                        ):
+                            return
+                    mode_key = f"_top_mode_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
+                    p["top_mode"] = st.selectbox("Top of cement", top_options,
+                                                 index=top_options.index(top_mode), key=mode_key,
+                                                 on_change=_commit_cement_param,
+                                                 args=(slurry, "top_mode", mode_key))
+                    if p["top_mode"] == "Depth (m MD)":
+                        initial_depth = p.get("top_depth") or p.get("draft_top_depth") or (None if volume_driven else 0.0)
+                        if volume_driven:
+                            initial_depth = None
+                            for value in (p.get("top_depth"), p.get("draft_top_depth")):
+                                _, depth = top_label({"top_mode": "Depth (m MD)", "top_depth": value})
+                                if depth is not None:
+                                    initial_depth = depth
+                                    break
+                        if not volume_driven and slurry == "Tail":
+                            initial_depth = None
+                            for value in (p.get("top_depth"), p.get("draft_top_depth")):
+                                _, depth = top_label({"top_mode": "Depth (m MD)", "top_depth": value})
+                                if depth is not None:
+                                    initial_depth = depth
+                                    break
+                            else:
+                                target = target_depth(st.session_state.get("hardware_table"), job_type,
+                                                      st.session_state.get("placement_config", {}))
+                                if target is not None and target > 150.0:
+                                    initial_depth = target - 150.0
+                        topd_key = f"_top_depth_{get_slurry_key(slurry, 'slurry')}_{fingerprint(job_type)[:10]}_{load_sig}"
+                        p["top_depth"] = st.number_input(
+                            "Top of cement depth (m MD)",
+                            min_value=0.0, step=1.0, value=float(initial_depth) if initial_depth is not None else None,
+                            key=topd_key,
+                            on_change=_commit_cement_param,
+                            args=(slurry, "top_depth", topd_key),
+                            help="0 means the depth has not yet been entered."
+                        )
+                        if p["top_depth"] is not None and p["top_depth"] > 0.0:
+                            p["draft_top_depth"] = p["top_depth"]
+                            p["draft_top_job_type"] = job_type
+                        else:
+                            p.pop("draft_top_depth", None)
+                    else:
+                        p["top_depth"] = 0.0 if p["top_mode"] == "Surface" else None
+                    p["top_job_type"] = job_type
 
             st.markdown("---")
-            st.markdown("#### Materials & additives")
-            st.markdown("Salt: % BWOW, always in mix water. Listed brands reset material type and physical state to catalog values.")
-            with st.expander("Materials & additives guidance", expanded=False):
-                st.markdown("**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.")
-                st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
-                st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
-                st.markdown("For an unlisted material, select **'Other (Custom)'** in Name, then enter the custom name and material type below the table.")
+            with ui_sections.section_panel(get_slurry_key(slurry, "materials_panel"), "Materials & additives"):
+                st.markdown("Salt: % BWOW, always in mix water. Listed brands reset material type and physical state to catalog values.")
+                with st.expander("Materials & additives guidance", expanded=False):
+                    st.markdown("**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.")
+                    st.markdown("**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.")
+                    st.markdown("**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.")
+                    st.markdown("For an unlisted material, select **'Other (Custom)'** in Name, then enter the custom name and material type below the table.")
             
-            # Initialize only when the key is absent: old projects can contain
-            # a full table without the newer initialized-slurries marker.
-            # A deliberately emptied table still has a key and stays empty.
-            if slurry not in st.session_state["cement_additives_dfs"]:
-                st.session_state["cement_additives_dfs"][slurry] = pd.DataFrame(columns=REQUIRED_ADDITIVE_COLUMNS)
-            if slurry not in st.session_state["cement_initialized_slurries"]:
-                st.session_state["cement_initialized_slurries"].append(slurry)
+                # Initialize only when the key is absent: old projects can contain
+                # a full table without the newer initialized-slurries marker.
+                # A deliberately emptied table still has a key and stays empty.
+                if slurry not in st.session_state["cement_additives_dfs"]:
+                    st.session_state["cement_additives_dfs"][slurry] = pd.DataFrame(columns=REQUIRED_ADDITIVE_COLUMNS)
+                if slurry not in st.session_state["cement_initialized_slurries"]:
+                    st.session_state["cement_initialized_slurries"].append(slurry)
 
-            current_df = st.session_state["cement_additives_dfs"].get(slurry, pd.DataFrame(columns=REQUIRED_ADDITIVE_COLUMNS))
-            current_df = _normalize_additive_rows(current_df)
-            st.session_state["cement_additives_dfs"][slurry] = current_df
-            revision_key = f"_editor_additives_{get_slurry_key(slurry, 'slurry')}_revision"
-            editor_key = f"_editor_{get_slurry_key(slurry, 'additives')}_{load_sig}_{st.session_state.get(revision_key, 0)}"
-            # Keep options stable with the mounted editor's source frame.
-            option_df = (st.session_state.get(f"_editor_source_{editor_key}", current_df)
-                         if editor_key in st.session_state else current_df)
+                current_df = st.session_state["cement_additives_dfs"].get(slurry, pd.DataFrame(columns=REQUIRED_ADDITIVE_COLUMNS))
+                current_df = _normalize_additive_rows(current_df)
+                st.session_state["cement_additives_dfs"][slurry] = current_df
+                revision_key = f"_editor_additives_{get_slurry_key(slurry, 'slurry')}_revision"
+                editor_key = f"_editor_{get_slurry_key(slurry, 'additives')}_{load_sig}_{st.session_state.get(revision_key, 0)}"
+                # Keep options stable with the mounted editor's source frame.
+                option_df = (st.session_state.get(f"_editor_source_{editor_key}", current_df)
+                             if editor_key in st.session_state else current_df)
             
-            edited_df = persistent_data_editor(
-                current_df,
-                persist_to=("cement_additives_dfs", slurry),
-                normalize=_normalize_additive_rows,
-                column_order=REQUIRED_ADDITIVE_COLUMNS + ["Density"],
-                column_config={
-                    "Material Type": st.column_config.SelectboxColumn(
-                        "Material type",
-                        options=list(dict.fromkeys(all_mats + option_df["Material Type"].dropna().tolist())),
-                        default="Other (Custom)",
-                        help="Auto-set from Name for recognized brands. Only meaningful on its own for 'Other (Custom)' rows.",
-                        required=True
-                    ),
-                    "Name": st.column_config.SelectboxColumn(
-                        "Name / commercial brand",
-                        options=list(dict.fromkeys(all_names + option_df["Name"].dropna().tolist())),
-                        default="Other (Custom)",
-                        help="Pick a listed brand to auto-lock Material Type & Physical State, or 'Other (Custom)' for a material not on the master list.",
-                        required=True
-                    ),
-                    "Physical State": st.column_config.SelectboxColumn(
-                        "Physical state",
-                        options=["Powder", "Liquid"],
-                        default="Powder",
-                        required=True
-                    ),
-                    "Mix Method": st.column_config.SelectboxColumn(
-                        "Mix method",
-                        options=["In Mix Water", "Dry Blend"],
-                        default="In Mix Water",
-                        help="'Dry Blend' = Bulk powders. 'In Mix Water' = Tank chemicals. Some brands force Dry Blend regardless of this choice.",
-                        required=True
-                    ),
-                    "User Input": st.column_config.NumberColumn(
-                        "Concentration (% or gal/sk)",
-                        help="Concentration (% BWOC for powders, gal/sk for liquids, % BWOW for salt). Cannot be negative.",
-                        default=0.000,
-                        min_value=0.0,
-                        format="%.3f",
-                        step=0.001,
-                        required=True,
-                        alignment="center"
-                    ),
-                    "Density": st.column_config.NumberColumn(
-                        "Measured density (g/cm³)",
-                        help="Catalog density fills automatically. Edit to use a measured override; required for every custom material. This is the material SG input.",
-                        min_value=0.0, format="%.2f",
-                        alignment="center"
-                    ),
-                },
-                num_rows="dynamic",
-                key=editor_key,
-                width='stretch'
-            )
+                edited_df = persistent_data_editor(
+                    current_df,
+                    persist_to=("cement_additives_dfs", slurry),
+                    normalize=_normalize_additive_rows,
+                    column_order=REQUIRED_ADDITIVE_COLUMNS + ["Density"],
+                    column_config={
+                        "Material Type": st.column_config.SelectboxColumn(
+                            "Material type",
+                            options=list(dict.fromkeys(all_mats + option_df["Material Type"].dropna().tolist())),
+                            default="Other (Custom)",
+                            help="Auto-set from Name for recognized brands. Only meaningful on its own for 'Other (Custom)' rows.",
+                            required=True
+                        ),
+                        "Name": st.column_config.SelectboxColumn(
+                            "Name / commercial brand",
+                            options=list(dict.fromkeys(all_names + option_df["Name"].dropna().tolist())),
+                            default="Other (Custom)",
+                            help="Pick a listed brand to auto-lock Material Type & Physical State, or 'Other (Custom)' for a material not on the master list.",
+                            required=True
+                        ),
+                        "Physical State": st.column_config.SelectboxColumn(
+                            "Physical state",
+                            options=["Powder", "Liquid"],
+                            default="Powder",
+                            required=True
+                        ),
+                        "Mix Method": st.column_config.SelectboxColumn(
+                            "Mix method",
+                            options=["In Mix Water", "Dry Blend"],
+                            default="In Mix Water",
+                            help="'Dry Blend' = Bulk powders. 'In Mix Water' = Tank chemicals. Some brands force Dry Blend regardless of this choice.",
+                            required=True
+                        ),
+                        "User Input": st.column_config.NumberColumn(
+                            "Concentration (% or gal/sk)",
+                            help="Concentration (% BWOC for powders, gal/sk for liquids, % BWOW for salt). Cannot be negative.",
+                            default=0.000,
+                            min_value=0.0,
+                            format="%.3f",
+                            step=0.001,
+                            required=True,
+                            alignment="center"
+                        ),
+                        "Density": st.column_config.NumberColumn(
+                            "Measured density (g/cm³)",
+                            help="Catalog density fills automatically. Edit to use a measured override; required for every custom material. This is the material SG input.",
+                            min_value=0.0, format="%.2f",
+                            alignment="center"
+                        ),
+                    },
+                    num_rows="dynamic",
+                    key=editor_key,
+                    width='stretch'
+                )
             
-            normalized = st.session_state["cement_additives_dfs"][slurry]
-            name_changed = any(
-                "Name" in changes
-                and str(changes["Name"]).strip().casefold() != str(option_df.iloc[int(position)]["Name"]).strip().casefold()
-                for position, changes in st.session_state.get(editor_key, {}).get("edited_rows", {}).items()
-                if 0 <= int(position) < len(option_df)
-            )
-            if name_changed or not normalized.equals(edited_df):
-                # Retire the old Name source even when catalog defaults match.
-                st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
-                st.rerun()
-            edited_df = normalized
-            for idx, row in edited_df.iterrows():
-                for field in ("Material Type", "Name"):
-                    raw_value = row.get(field)
-                    value = "" if pd.isna(raw_value) else str(raw_value).strip()
-                    if not value or value == "Other (Custom)":
-                        key = f"_custom_{get_slurry_key(slurry, 'additives')}_{field}_{idx}_{load_sig}_{st.session_state.get(revision_key, 0)}_{fingerprint(value)}"
-                        if key not in st.session_state:
-                            st.session_state[key] = "" if value == "Other (Custom)" else value
-                        st.text_input(f"Custom {field} — row {idx + 1}", key=key,
-                                      on_change=_commit_custom_identity,
-                                      args=(slurry, idx, field, key, revision_key,
-                                            (job_type, load_sig, st.session_state.get(revision_key, 0),
-                                             fingerprint(row.to_dict()))))
+                normalized = st.session_state["cement_additives_dfs"][slurry]
+                name_changed = any(
+                    "Name" in changes
+                    and str(changes["Name"]).strip().casefold() != str(option_df.iloc[int(position)]["Name"]).strip().casefold()
+                    for position, changes in st.session_state.get(editor_key, {}).get("edited_rows", {}).items()
+                    if 0 <= int(position) < len(option_df)
+                )
+                if name_changed or not normalized.equals(edited_df):
+                    # Retire the old Name source even when catalog defaults match.
+                    st.session_state[revision_key] = st.session_state.get(revision_key, 0) + 1
+                    st.rerun()
+                edited_df = normalized
+                for idx, row in edited_df.iterrows():
+                    for field in ("Material Type", "Name"):
+                        raw_value = row.get(field)
+                        value = "" if pd.isna(raw_value) else str(raw_value).strip()
+                        if not value or value == "Other (Custom)":
+                            key = f"_custom_{get_slurry_key(slurry, 'additives')}_{field}_{idx}_{load_sig}_{st.session_state.get(revision_key, 0)}_{fingerprint(value)}"
+                            if key not in st.session_state:
+                                st.session_state[key] = "" if value == "Other (Custom)" else value
+                            st.text_input(f"Custom {field} — row {idx + 1}", key=key,
+                                          on_change=_commit_custom_identity,
+                                          args=(slurry, idx, field, key, revision_key,
+                                                (job_type, load_sig, st.session_state.get(revision_key, 0),
+                                                 fingerprint(row.to_dict()))))
 
-            # FIX (requested, Level 2 #6): normalize_additive_mix() (used
-            # both here and by the mass-balance engine right below) silently
-            # reclassifies a row's Mix Method whenever the operator's own
-            # selection is physically impossible for that material — a
-            # Liquid can't be "Dry Blend"; certain brands (base cements,
-            # Silica Flour, Micro Silica, Hidense, Light Weight, Cenosphere)
-            # are always forced dry-blend regardless of what's picked. That
-            # correction is the right engineering call, but it used to be
-            # invisible: every downstream number already used the corrected
-            # classification while the table on screen kept showing the
-            # operator's original selection, with nothing anywhere
-            # explaining a mismatch if one went looking for why a number
-            # didn't match what they'd picked. This makes every such
-            # correction explicit instead of silent, without changing which
-            # classification actually gets used (still normalize_additive_mix,
-            # same as before — this block only reports its result).
-            _override_rows = []
-            for _, _row in edited_df.iterrows():
-                _mat_type = str(_row.get("Material Type") or "").strip()
-                _name = str(_row.get("Name") or "").strip()
-                _display_name = _name if _name and _name != "Other (Custom)" else _mat_type
-                if not _display_name or _display_name in ["None", "nan", "Other (Custom)"]:
+                # FIX (requested, Level 2 #6): normalize_additive_mix() (used
+                # both here and by the mass-balance engine right below) silently
+                # reclassifies a row's Mix Method whenever the operator's own
+                # selection is physically impossible for that material — a
+                # Liquid can't be "Dry Blend"; certain brands (base cements,
+                # Silica Flour, Micro Silica, Hidense, Light Weight, Cenosphere)
+                # are always forced dry-blend regardless of what's picked. That
+                # correction is the right engineering call, but it used to be
+                # invisible: every downstream number already used the corrected
+                # classification while the table on screen kept showing the
+                # operator's original selection, with nothing anywhere
+                # explaining a mismatch if one went looking for why a number
+                # didn't match what they'd picked. This makes every such
+                # correction explicit instead of silent, without changing which
+                # classification actually gets used (still normalize_additive_mix,
+                # same as before — this block only reports its result).
+                _override_rows = []
+                for _, _row in edited_df.iterrows():
+                    _mat_type = str(_row.get("Material Type") or "").strip()
+                    _name = str(_row.get("Name") or "").strip()
+                    _display_name = _name if _name and _name != "Other (Custom)" else _mat_type
+                    if not _display_name or _display_name in ["None", "nan", "Other (Custom)"]:
+                        continue
+                    _state = resolve_physical_state(_mat_type, _row.get("Physical State"))
+                    _user_mm = str(_row.get("Mix Method") or "").strip()
+                    _eff_mm, _ = normalize_additive_mix(_state, _user_mm, _display_name, _mat_type)
+                    if _user_mm and _user_mm != _eff_mm:
+                        _override_rows.append({
+                            "Material": _display_name,
+                            "You selected": _user_mm,
+                            "System uses": _eff_mm,
+                            "Why": ("NaCl uses % BWOW and is dissolved in mix water"
+                                    if is_salt_additive(_mat_type, _display_name)
+                                    else "Liquid additives are always mixed in water" if _state == "Liquid"
+                                    else "Forced dry-blend per material database")
+                        })
+                if _override_rows:
+                    with st.expander(f"ℹ️ {len(_override_rows)} row(s) auto-corrected by the material database", expanded=True):
+                        with st.container(key=get_slurry_key(slurry, "b8_static_cement_auto"), border=False, gap=None):
+                            st.table(pd.DataFrame(_override_rows))
+
+                # -------------------------------------------------------------
+                # MASS BALANCE ENGINE (FROM CMT CALCULATOR 03-3.XLS)
+                # -------------------------------------------------------------
+                if p["dead_vol"] is None:
+                    st.info(f"Enter Dead Volume (bbl) for {slurry} to calculate the cement program; enter 0 if none.")
                     continue
-                _state = resolve_physical_state(_mat_type, _row.get("Physical State"))
-                _user_mm = str(_row.get("Mix Method") or "").strip()
-                _eff_mm, _ = normalize_additive_mix(_state, _user_mm, _display_name, _mat_type)
-                if _user_mm and _user_mm != _eff_mm:
-                    _override_rows.append({
-                        "Material": _display_name,
-                        "You selected": _user_mm,
-                        "System uses": _eff_mm,
-                        "Why": ("NaCl uses % BWOW and is dissolved in mix water"
-                                if is_salt_additive(_mat_type, _display_name)
-                                else "Liquid additives are always mixed in water" if _state == "Liquid"
-                                else "Forced dry-blend per material database")
-                    })
-            if _override_rows:
-                with st.expander(f"ℹ️ {len(_override_rows)} row(s) auto-corrected by the material database", expanded=True):
-                    with st.container(key=get_slurry_key(slurry, "b8_static_cement_auto"), border=False, gap=None):
-                        st.table(pd.DataFrame(_override_rows))
+                if edited_df["User Input"].isna().any():
+                    st.info(f"Complete the concentration for each new {slurry} additive row to calculate the slurry.")
+                    continue
+                if fluid_issue is not None:
+                    continue
+                try:
+                    powders_for_calc, liquids_for_calc, salt_pct_for_calc = build_components(edited_df)
+                except ValueError as exc:
+                    st.error(f"Cannot calculate {slurry}: {exc}")
+                    continue
 
-            # -------------------------------------------------------------
-            # MASS BALANCE ENGINE (FROM CMT CALCULATOR 03-3.XLS)
-            # -------------------------------------------------------------
-            if p["dead_vol"] is None:
-                st.info(f"Enter Dead Volume (bbl) for {slurry} to calculate the cement program; enter 0 if none.")
-                continue
-            if edited_df["User Input"].isna().any():
-                st.info(f"Complete the concentration for each new {slurry} additive row to calculate the slurry.")
-                continue
-            if fluid_issue is not None:
-                continue
-            try:
-                powders_for_calc, liquids_for_calc, salt_pct_for_calc = build_components(edited_df)
-            except ValueError as exc:
-                st.error(f"Cannot calculate {slurry}: {exc}")
-                continue
+                # Plausibility guardrails (warn only, never block — a real design
+                # may occasionally need an unusual value, and Streamlit's
+                # min_value=0.0 on the table column already blocks fresh negative
+                # entry; these catch the other error class found by testing: a
+                # digit/decimal-point typo that lands on a number which is still
+                # numerically valid and produces a normal-looking-but-wrong
+                # result with no other warning anywhere (e.g. "350" typed instead
+                # of "35" for % BWOC). Thresholds are deliberately generous
+                # (no legitimate single powder additive is known to exceed 100%
+                # BWOC and no legitimate liquid additive exceeds ~10 gal/sk),
+                # so this only fires
+                # on values that are implausible for ANY additive category, not
+                # just unusual for one.
+                for pw in powders_for_calc:
+                    if pw["percent"] < 0:
+                        st.warning(f"⚠ **Data Check:** {pw['name']} has a negative concentration ({pw['percent']:.3f}% BWOC) — likely from a loaded project file bypassing normal entry limits.")
+                    elif pw["percent"] > 100.0:
+                        st.warning(f"⚠ **Plausibility Check:** {pw['name']} is set to {pw['percent']:.1f}% BWOC — this is unusually high for any single additive. Please verify this isn't a typo (e.g. an extra digit).")
+                for lq in liquids_for_calc:
+                    if lq["gal_per_sk"] < 0:
+                        st.warning(f"⚠ **Data Check:** {lq['name']} has a negative dosage ({lq['gal_per_sk']:.3f} gal/sk) — likely from a loaded project file bypassing normal entry limits.")
+                    elif lq["gal_per_sk"] > 10.0:
+                        st.warning(f"⚠ **Plausibility Check:** {lq['name']} is set to {lq['gal_per_sk']:.2f} gal/sk — this is unusually high for a liquid additive. Please verify this isn't a typo.")
 
-            # Plausibility guardrails (warn only, never block — a real design
-            # may occasionally need an unusual value, and Streamlit's
-            # min_value=0.0 on the table column already blocks fresh negative
-            # entry; these catch the other error class found by testing: a
-            # digit/decimal-point typo that lands on a number which is still
-            # numerically valid and produces a normal-looking-but-wrong
-            # result with no other warning anywhere (e.g. "350" typed instead
-            # of "35" for % BWOC). Thresholds are deliberately generous
-            # (no legitimate single powder additive is known to exceed 100%
-            # BWOC and no legitimate liquid additive exceeds ~10 gal/sk),
-            # so this only fires
-            # on values that are implausible for ANY additive category, not
-            # just unusual for one.
-            for pw in powders_for_calc:
-                if pw["percent"] < 0:
-                    st.warning(f"⚠ **Data Check:** {pw['name']} has a negative concentration ({pw['percent']:.3f}% BWOC) — likely from a loaded project file bypassing normal entry limits.")
-                elif pw["percent"] > 100.0:
-                    st.warning(f"⚠ **Plausibility Check:** {pw['name']} is set to {pw['percent']:.1f}% BWOC — this is unusually high for any single additive. Please verify this isn't a typo (e.g. an extra digit).")
-            for lq in liquids_for_calc:
-                if lq["gal_per_sk"] < 0:
-                    st.warning(f"⚠ **Data Check:** {lq['name']} has a negative dosage ({lq['gal_per_sk']:.3f} gal/sk) — likely from a loaded project file bypassing normal entry limits.")
-                elif lq["gal_per_sk"] > 10.0:
-                    st.warning(f"⚠ **Plausibility Check:** {lq['name']} is set to {lq['gal_per_sk']:.2f} gal/sk — this is unusually high for a liquid additive. Please verify this isn't a typo.")
-
-            try:
-                calc_res = calculate_base_results(p, vol, effective_density, powders_for_calc, liquids_for_calc, salt_pct_for_calc)
-            except (ValueError, OverflowError, ZeroDivisionError) as exc:
-                st.error(f"Cannot calculate {slurry}: {exc}. Review the Phase IV density and Phase V formulation.")
-                continue
+                try:
+                    calc_res = calculate_base_results(p, vol, effective_density, powders_for_calc, liquids_for_calc, salt_pct_for_calc)
+                except (ValueError, OverflowError, ZeroDivisionError) as exc:
+                    st.error(f"Cannot calculate {slurry}: {exc}. Review the Phase IV density and Phase V formulation.")
+                    continue
 
             # Auto-calculation vs Manual Override option
             st.markdown("---")
-            col_m1, col_m2 = st.columns([2.5, 1.5])
-            with col_m1:
-                st.markdown("#### Slurry yield & hydraulic results")
-            with col_m2:
-                override_key = f"_{get_slurry_key(slurry, 'override')}_{load_sig}"
-                st.checkbox(
-                    "Manual Override (Custom Yield/Water)",
-                    value=not p.get("auto_calc", True),
-                    key=override_key,
-                    on_change=_commit_calculation_mode,
-                    args=(slurry, override_key),
-                    help="Check to manually type custom Yield and Fresh Water (bbl) instead of the CMT Calculator engine."
-                )
-                _commit_calculation_mode(slurry, override_key)
+            with ui_sections.section_panel(get_slurry_key(slurry, "yield_panel"), "Slurry yield & hydraulic results"):
+                col_m1, col_m2 = st.columns([2.5, 1.5])
+                with col_m2:
+                    override_key = f"_{get_slurry_key(slurry, 'override')}_{load_sig}"
+                    st.checkbox(
+                        "Manual Override (Custom Yield/Water)",
+                        value=not p.get("auto_calc", True),
+                        key=override_key,
+                        on_change=_commit_calculation_mode,
+                        args=(slurry, override_key),
+                        help="Check to manually type custom Yield and Fresh Water (bbl) instead of the CMT Calculator engine."
+                    )
+                    _commit_calculation_mode(slurry, override_key)
 
-            # The engineer can switch to manual immediately after an auto
-            # calculation produced a negative Yield/Water. Guard this same
-            # run before Streamlit sees an out-of-range number_input value.
-            if not p["auto_calc"]:
-                manual_fields = [(p, "yield", f"Manual yield - {slurry}", 0.001, None, False),
-                                 (p, "mix_water", f"Manual mix water - {slurry}", 0.0, None, False)]
-                if repair_invalid_inputs(manual_fields, f"phase5_{load_sig}"):
-                    return
+                # The engineer can switch to manual immediately after an auto
+                # calculation produced a negative Yield/Water. Guard this same
+                # run before Streamlit sees an out-of-range number_input value.
+                if not p["auto_calc"]:
+                    manual_fields = [(p, "yield", f"Manual yield - {slurry}", 0.001, None, False),
+                                     (p, "mix_water", f"Manual mix water - {slurry}", 0.0, None, False)]
+                    if repair_invalid_inputs(manual_fields, f"phase5_{load_sig}"):
+                        return
 
-            if p["auto_calc"]:
-                # Synchronize automatically calculated results
-                p["yield"] = calc_res["yield_ft3_per_sk"]
-                p["mix_water"] = calc_res["field_water_bbl"]
-                p["total_sacks"] = calc_res["field_sacks"]
+                if p["auto_calc"]:
+                    # Synchronize automatically calculated results
+                    p["yield"] = calc_res["yield_ft3_per_sk"]
+                    p["mix_water"] = calc_res["field_water_bbl"]
+                    p["total_sacks"] = calc_res["field_sacks"]
                 
-                # Display Live Metrics Cards
-                c_met1, c_met2, c_met3, c_met4, c_met5 = st.columns(5)
-                c_met1.metric("Calculated yield", f"{p['yield']:.3f} cuft/sk", help="Calculated cement slurry yield in cubic feet per sack.")
-                c_met2.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
-                c_met3.metric("Fresh water", f"{p['mix_water']:.2f} bbl", help="Pure Fresh Water required for the field slurry, bbl; excludes Dead Volume")
-                c_met4.metric("Total solution", f"{calc_res['field_solution_bbl']:.1f} bbl", help="Total fluid volume including dissolved chemicals.")
-                c_met5.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
-                c_base, c_water, c_fluid = st.columns(3)
-                c_base.metric("Base fluid", f"{p['base_fluid_gal_sk']:.3f} gal/sk", help="Pure Fresh Water per sack")
-                c_water.metric("Mix water", f"{p['mix_water_gal_sk']:.3f} gal/sk", help="Base Fluid plus dissolved NaCl absolute volume per sack")
-                c_fluid.metric("Mix fluid", f"{p['mix_fluid_gal_sk']:.3f} gal/sk", help="Mix Water plus In-Mix-Water powder absolute volume and liquid additives per sack; excludes Dead Volume")
-            else:
-                # Manual entry fields if user overrides
-                col_ov1, col_ov2, col_ov3, col_ov4 = st.columns(4)
-                with col_ov1:
-                    yd_ov_key = f"_{get_slurry_key(slurry, 'yd_ov')}_{load_sig}"
-                    p["yield"] = st.number_input(
-                        f"Custom Yield (cuft/sk)",
-                        min_value=0.001,
-                        step=0.001,
-                        value=float(p.get("yield", 1.18)),
-                        format="%.3f",
-                        key=yd_ov_key,
-                        on_change=_commit_manual_override,
-                        args=(slurry, "yield", yd_ov_key)
-                    )
-                with col_ov2:
-                    mw_ov_key = f"_{get_slurry_key(slurry, 'mw_ov')}_{load_sig}"
-                    p["mix_water"] = st.number_input(
-                        f"Custom Fresh Water (bbl)",
-                        min_value=0.0,
-                        step=1.0,
-                        value=float(p.get("mix_water", 119.0)),
-                        help="Operational Fresh Water override in bbl; excludes Dead Volume and preserves the entered value",
-                        key=mw_ov_key,
-                        on_change=_commit_manual_override,
-                        args=(slurry, "mix_water", mw_ov_key)
-                    )
-                with col_ov3:
-                    total_sacks_manual = (vol * BBL_TO_CUFT) / p["yield"] if p["yield"] > 0 else 0.0
-                    p["total_sacks"] = total_sacks_manual
-                    st.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
-                col_ov4.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
-                p["manual_yield"] = p["yield"]
-                p["manual_mix_water"] = p["mix_water"]
-                p["manual_job_type"] = job_type
+                    # Display Live Metrics Cards
+                    c_met1, c_met2, c_met3, c_met4, c_met5 = st.columns(5)
+                    c_met1.metric("Calculated yield", f"{p['yield']:.3f} cuft/sk", help="Calculated cement slurry yield in cubic feet per sack.")
+                    c_met2.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
+                    c_met3.metric("Fresh water", f"{p['mix_water']:.2f} bbl", help="Pure Fresh Water required for the field slurry, bbl; excludes Dead Volume")
+                    c_met4.metric("Total solution", f"{calc_res['field_solution_bbl']:.1f} bbl", help="Total fluid volume including dissolved chemicals.")
+                    c_met5.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
+                    c_base, c_water, c_fluid = st.columns(3)
+                    c_base.metric("Base fluid", f"{p['base_fluid_gal_sk']:.3f} gal/sk", help="Pure Fresh Water per sack")
+                    c_water.metric("Mix water", f"{p['mix_water_gal_sk']:.3f} gal/sk", help="Base Fluid plus dissolved NaCl absolute volume per sack")
+                    c_fluid.metric("Mix fluid", f"{p['mix_fluid_gal_sk']:.3f} gal/sk", help="Mix Water plus In-Mix-Water powder absolute volume and liquid additives per sack; excludes Dead Volume")
+                else:
+                    # Manual entry fields if user overrides
+                    col_ov1, col_ov2, col_ov3, col_ov4 = st.columns(4)
+                    with col_ov1:
+                        yd_ov_key = f"_{get_slurry_key(slurry, 'yd_ov')}_{load_sig}"
+                        p["yield"] = st.number_input(
+                            f"Custom Yield (cuft/sk)",
+                            min_value=0.001,
+                            step=0.001,
+                            value=float(p.get("yield", 1.18)),
+                            format="%.3f",
+                            key=yd_ov_key,
+                            on_change=_commit_manual_override,
+                            args=(slurry, "yield", yd_ov_key)
+                        )
+                    with col_ov2:
+                        mw_ov_key = f"_{get_slurry_key(slurry, 'mw_ov')}_{load_sig}"
+                        p["mix_water"] = st.number_input(
+                            f"Custom Fresh Water (bbl)",
+                            min_value=0.0,
+                            step=1.0,
+                            value=float(p.get("mix_water", 119.0)),
+                            help="Operational Fresh Water override in bbl; excludes Dead Volume and preserves the entered value",
+                            key=mw_ov_key,
+                            on_change=_commit_manual_override,
+                            args=(slurry, "mix_water", mw_ov_key)
+                        )
+                    with col_ov3:
+                        total_sacks_manual = (vol * BBL_TO_CUFT) / p["yield"] if p["yield"] > 0 else 0.0
+                        p["total_sacks"] = total_sacks_manual
+                        st.metric("Total sacks", f"{p['total_sacks']:.1f} sks", f"~{p['total_sacks']*0.05:.1f} MT", delta_color="off")
+                    col_ov4.metric("Equivalent slurry volume", _equivalent_slurry_volume(vol, p["mix_water"], p["dead_vol"]), help=_EQUIVALENT_SLURRY_HELP)
+                    p["manual_yield"] = p["yield"]
+                    p["manual_mix_water"] = p["mix_water"]
+                    p["manual_job_type"] = job_type
 
-            # -------------------------------------------------------------
-            # SEPARATE TABLES: BLEND DATA vs ADDITIVES DATA
-            # -------------------------------------------------------------
-            blend_df, adds_df, note_text = build_cement_tables(p, edited_df, calc_res)
+                # -------------------------------------------------------------
+                # SEPARATE TABLES: BLEND DATA vs ADDITIVES DATA
+                # -------------------------------------------------------------
+                blend_df, adds_df, note_text = build_cement_tables(p, edited_df, calc_res)
 
-            # Persistent session sync for Phase VII and Phase X
-            st.session_state[f"cement_blend_{slurry}"] = blend_df
-            st.session_state[f"cement_calc_{slurry}"] = adds_df
+                # Persistent session sync for Phase VII and Phase X
+                st.session_state[f"cement_blend_{slurry}"] = blend_df
+                st.session_state[f"cement_calc_{slurry}"] = adds_df
 
-            # UI Display
-            st.markdown("#### Blend data (bulk & dry powders)")
-            with st.container(key=get_slurry_key(slurry, "b8_static_cement_blend"), border=False, gap=None):
-                st.table(blend_df)
+                # UI Display
+                ui_sections.subsection_heading("Blend data (bulk & dry powders)")
+                with st.container(key=get_slurry_key(slurry, "b8_static_cement_blend"), border=False, gap=None):
+                    st.table(blend_df)
             
-            st.markdown("#### Additives data (mix water solution)")
-            if not adds_df.empty:
-                with st.container(key=get_slurry_key(slurry, "b8_static_cement_additives"), border=False, gap=None):
-                    st.table(adds_df)
-            else:
-                st.info("No chemical additives configured in mix water.")
+                ui_sections.subsection_heading("Additives data (mix water solution)")
+                if not adds_df.empty:
+                    with st.container(key=get_slurry_key(slurry, "b8_static_cement_additives"), border=False, gap=None):
+                        st.table(adds_df)
+                else:
+                    st.info("No chemical additives configured in mix water.")
 
-            try:
-                note_text = _ct_main_note(st.session_state, slurry, note_text)
-                st.session_state[f"cement_note_{slurry}"] = note_text
-                st.info(f"**Generated Note:** {note_text}")
-            except ValueError as exc:
-                st.error(str(exc))
+                try:
+                    note_text = _ct_main_note(st.session_state, slurry, note_text)
+                    st.session_state[f"cement_note_{slurry}"] = note_text
+                    st.info(f"**Generated Note:** {note_text}")
+                except ValueError as exc:
+                    st.error(str(exc))

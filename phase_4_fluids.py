@@ -155,8 +155,10 @@ def render_preflush_material_name() -> None:
         st.warning(str(exc))
 
 
+import ui_sections
+
 def render():
-    st.header("Phase IV: Fluids Sequence")
+    ui_sections.phase_heading("Phase IV: Fluids Sequence")
     st.markdown("**Displacement density: Phase II & III.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
@@ -213,43 +215,43 @@ def render():
         return
 
     # 3. Fluid Selection Checklist with SSOT Reconcile
-    st.subheader("Fluid selection")
-    cols = st.columns(5)
-    selected_fluids = []
-    active_set = set(cfg.get("active", []))
+    with ui_sections.section_panel("phase4_fluid_selection", "Fluid selection"):
+        cols = st.columns(5)
+        selected_fluids = []
+        active_set = set(cfg.get("active", []))
     
-    for i, fluid in enumerate(available_fluid_types(st.session_state)):
-        col = cols[i % 5]
-        chk_key = f"chk_fluid_{fluid}"
+        for i, fluid in enumerate(available_fluid_types(st.session_state)):
+            col = cols[i % 5]
+            chk_key = f"chk_fluid_{fluid}"
         
-        # Automatically initialized from SSOT (cfg['active']) upon first load or clean-slate restore
-        if chk_key not in st.session_state:
-            st.session_state[chk_key] = fluid in active_set
+            # Automatically initialized from SSOT (cfg['active']) upon first load or clean-slate restore
+            if chk_key not in st.session_state:
+                st.session_state[chk_key] = fluid in active_set
             
-        checked = col.checkbox(fluid, key=chk_key, on_change=_commit_fluid_selection, args=(fluid, chk_key))
-        if checked:
-            selected_fluids.append(fluid)
+            checked = col.checkbox(fluid, key=chk_key, on_change=_commit_fluid_selection, args=(fluid, chk_key))
+            if checked:
+                selected_fluids.append(fluid)
             
-    # Strict Hydraulic Sort: Order selected fluids according to well physics
-    active_fluids_list = sorted(
-        selected_fluids,
-        key=lambda x: HYDRAULIC_EXECUTION_ORDER.index(x) if x in HYDRAULIC_EXECUTION_ORDER else 999
-    )
+        # Strict Hydraulic Sort: Order selected fluids according to well physics
+        active_fluids_list = sorted(
+            selected_fluids,
+            key=lambda x: HYDRAULIC_EXECUTION_ORDER.index(x) if x in HYDRAULIC_EXECUTION_ORDER else 999
+        )
     
-    cfg["active"] = active_fluids_list
-    if _DISPLACEMENT not in active_fluids_list:
-        st.session_state.pop("_phase4_displacement_owner", None)
-    purge_inactive_slurries(st.session_state, active_fluids_list)
-    st.session_state["active_fluids"] = {f: (f in active_fluids_list) for f in materials_db.FLUID_TYPES}
-    inactive_drafts = st.session_state.get("inactive_slurry_drafts", {})
-    if inactive_drafts:
-        names = ", ".join(sorted(inactive_drafts))
-        st.info(f"Saved inactive slurry drafts: {names}. Re-select to restore; review Phase VII lab results before Word export.")
+        cfg["active"] = active_fluids_list
+        if _DISPLACEMENT not in active_fluids_list:
+            st.session_state.pop("_phase4_displacement_owner", None)
+        purge_inactive_slurries(st.session_state, active_fluids_list)
+        st.session_state["active_fluids"] = {f: (f in active_fluids_list) for f in materials_db.FLUID_TYPES}
+        inactive_drafts = st.session_state.get("inactive_slurry_drafts", {})
+        if inactive_drafts:
+            names = ", ".join(sorted(inactive_drafts))
+            st.info(f"Saved inactive slurry drafts: {names}. Re-select to restore; review Phase VII lab results before Word export.")
 
     st.markdown("---")
     
     # 4. Operational Parameters
-    st.subheader("Pumping parameters")
+    ui_sections.section_heading("Pumping parameters")
     
     if not active_fluids_list:
         st.warning("⚠ Select at least one fluid to continue.")
@@ -289,7 +291,7 @@ def render():
 
     # Iterates strictly in sorted hydraulic execution order
     for fluid in active_fluids_list:
-        st.markdown(f"**{fluid}**")
+        ui_sections.subsection_heading(fluid)
         
         if fluid == "Displacement Fluid":
             p = cfg["params"].setdefault(fluid, {"volume": 0.0, "pump_rate": ""})

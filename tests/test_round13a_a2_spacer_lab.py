@@ -49,8 +49,8 @@ def test_spacer_tab_and_only_applicable_sections():
     assert [tab.label for tab in app.tabs] == ["Spacer"]
     text = "\n".join(item.value for item in app.markdown)
     assert "Spacer lab data" in [item.value for item in app.subheader]
-    assert "Blend & additives — 600 mL cup" in text
-    assert "#### Rheology test" in text
+    assert "Blend &amp; additives — 600 mL cup" in text  # shared heading (html.escape)
+    assert "Rheology test</h3>" in text  # shared attached panel heading
     forbidden = ("Well references", "Thickening time test", "Compressive strength test",
                  "Fluid loss and free water test")
     assert not any(word in text for word in forbidden)

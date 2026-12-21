@@ -11,6 +11,7 @@ import centralizer_adapter as adapter
 import materials_db
 import rheology
 from project_state import fingerprint, invalidate_document
+import ui_sections
 
 
 AUX_FLUIDS = ("Pre Flush", "Spacer", "Spacer Ahead", "Spacer Behind")
@@ -721,7 +722,7 @@ def _render_diagnostic(state):
 
 
 def render():
-    st.header("Phase IX: Centralizer")
+    ui_sections.phase_heading("Phase IX: Centralizer")
     job = st.session_state.get("job_type")
     if job in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB):
         st.info("Not applicable: Centralizer calculation is not required for Plug or Squeeze.")
@@ -740,27 +741,29 @@ def render():
     except (ValueError, OSError) as exc:
         st.error(str(exc))
         return
-    key = "_centralizer_placement"
-    st.session_state[key] = config["placement_mode"]
-    st.radio("Placement", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
-             key=key, horizontal=True,
-             help="Direct Check evaluates entered zones and densities. Optimize designs placement from the selected products and targets.",
-             on_change=_commit, args=("placement_mode", key))
-    _render_custom_manager(config)
-    geometry_ready = False
-    try:
-        top, shoe, pipe_size, _ = adapter.geometry_for_zones(st.session_state)
-        st.markdown(f"Active centralizer string: {top:g}–{shoe:g} m MD")
-        candidates = product_candidates(products, config["custom_products"], pipe_size)
-        geometry_ready = True
-    except (ValueError, TypeError, KeyError, OverflowError) as exc:
-        candidates = []
-        st.warning(f"Complete current geometry in Phase II/III: {exc}")
-    if config["placement_mode"] == "direct":
-        _render_zones(config, candidates, geometry_ready)
-        pressed = st.button("Execute centralizer", type="primary", key="_centralizer_execute")
-    else:
-        pressed = _render_optimize(config, candidates)
+    with ui_sections.section_panel("phase9_placement_products", "Placement & products"):
+        key = "_centralizer_placement"
+        st.session_state[key] = config["placement_mode"]
+        st.radio("Placement", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
+                 key=key, horizontal=True,
+                 help="Direct Check evaluates entered zones and densities. Optimize designs placement from the selected products and targets.",
+                 on_change=_commit, args=("placement_mode", key))
+        _render_custom_manager(config)
+        geometry_ready = False
+        try:
+            top, shoe, pipe_size, _ = adapter.geometry_for_zones(st.session_state)
+            st.markdown(f"Active centralizer string: {top:g}–{shoe:g} m MD")
+            candidates = product_candidates(products, config["custom_products"], pipe_size)
+            geometry_ready = True
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            candidates = []
+            st.warning(f"Complete current geometry in Phase II/III: {exc}")
+    with ui_sections.section_panel("phase9_zones", "Centralizer zones"):
+        if config["placement_mode"] == "direct":
+            _render_zones(config, candidates, geometry_ready)
+            pressed = st.button("Execute centralizer", type="primary", key="_centralizer_execute")
+        else:
+            pressed = _render_optimize(config, candidates)
     if pressed:
         commit_pending_zone_numbers()
         try:
@@ -791,48 +794,49 @@ def render():
         except (KeyError, TypeError, ValueError, OverflowError):
             st.error("Installation MD is unavailable because the result could not be verified. Execute Centralizer again.")
             return
-        count = len(profile_mds)
-        st.success(f"Current Centralizer calculation complete. Total centralizers: {count}.")
-        if result["mode"] == "optimize":
-            st.caption("Standoff is evaluated at sampled depths. Installation-path clearance and field approval require separate verification.")
-            st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
-                                        "Min Standoff (%)": row["min"] * 100, "Critical MD (m)": row["critical_md"],
-                                        "Centralizers": result["region_counts"][i]}
-                                       for i, row in enumerate(result["region_rows"])
-                                       for a, b in [row["region"]]]), hide_index=True)
-            st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
-                                       for product, count in result["product_counts"].items()]), hide_index=True)
-            from centralizer_report import prepare_report, render_chart_png
-            with st.expander("Pipe Standoff"):
-                prepared = prepare_report(st.session_state)
-                if prepared["analysis"] is not None:
-                    st.image(render_chart_png(prepared))
-        rows = []
-        for index, zone in enumerate(zones, 1):
-            measured = zone["achieved_min_stdf"]
-            assessed = zone["meets_target"]
-            if measured is None or assessed is None:
-                status = "Not assessed"
-            else:
-                status = "Pass" if assessed else "Target missed"
-            rows.append({"Zone #": index, **({"Top MD (m)": zone["top_md"], "Bottom MD (m)": zone["bottom_md"],
-                                             "Product": zone["product_name"], "Kind": zone["product_kind"]}
-                                            if result["mode"] == "optimize" else {}), "Computed Density": zone["density_computed"],
-                         "Count": zone["count"], "Spacing (m)": zone["spacing_m"],
-                         "Min Standoff (%)": None if measured is None else measured * 100, "Status": status})
-        st.dataframe(pd.DataFrame(rows), hide_index=True,
-                     column_config={**{column: st.column_config.Column(alignment="center")
-                                       for column in ("Zone #", "Computed Density", "Count", "Spacing (m)", "Min Standoff (%)")},
-                                    "Status": st.column_config.TextColumn(alignment="center", help=(
-                         "Optimize assesses the target during the engine's placement search. "
-                         "Minimum standoff comes from the final whole-string profile."))})
-        if any(row["Status"] == "Target missed" for row in rows):
-            st.warning("Required target standoff was not achieved in one or more zones. The calculation is valid.")
-        with st.expander("Installation MD", expanded=False):
-            table = pd.DataFrame(installations, columns=["Zone #", "Centralizer #", "Installation MD (m)"])
-            with st.container(key="b8_static_installation_md", border=False, gap=None):
-                st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
-                         height=300 if len(installations) > 8 else "content")
+        with ui_sections.section_panel("phase9_results", "Centralizer results"):
+            count = len(profile_mds)
+            st.success(f"Current Centralizer calculation complete. Total centralizers: {count}.")
+            if result["mode"] == "optimize":
+                st.caption("Standoff is evaluated at sampled depths. Installation-path clearance and field approval require separate verification.")
+                st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
+                                            "Min Standoff (%)": row["min"] * 100, "Critical MD (m)": row["critical_md"],
+                                            "Centralizers": result["region_counts"][i]}
+                                           for i, row in enumerate(result["region_rows"])
+                                           for a, b in [row["region"]]]), hide_index=True)
+                st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
+                                           for product, count in result["product_counts"].items()]), hide_index=True)
+                from centralizer_report import prepare_report, render_chart_png
+                with st.expander("Pipe Standoff"):
+                    prepared = prepare_report(st.session_state)
+                    if prepared["analysis"] is not None:
+                        st.image(render_chart_png(prepared))
+            rows = []
+            for index, zone in enumerate(zones, 1):
+                measured = zone["achieved_min_stdf"]
+                assessed = zone["meets_target"]
+                if measured is None or assessed is None:
+                    status = "Not assessed"
+                else:
+                    status = "Pass" if assessed else "Target missed"
+                rows.append({"Zone #": index, **({"Top MD (m)": zone["top_md"], "Bottom MD (m)": zone["bottom_md"],
+                                                 "Product": zone["product_name"], "Kind": zone["product_kind"]}
+                                                if result["mode"] == "optimize" else {}), "Computed Density": zone["density_computed"],
+                             "Count": zone["count"], "Spacing (m)": zone["spacing_m"],
+                             "Min Standoff (%)": None if measured is None else measured * 100, "Status": status})
+            st.dataframe(pd.DataFrame(rows), hide_index=True,
+                         column_config={**{column: st.column_config.Column(alignment="center")
+                                           for column in ("Zone #", "Computed Density", "Count", "Spacing (m)", "Min Standoff (%)")},
+                                        "Status": st.column_config.TextColumn(alignment="center", help=(
+                             "Optimize assesses the target during the engine's placement search. "
+                             "Minimum standoff comes from the final whole-string profile."))})
+            if any(row["Status"] == "Target missed" for row in rows):
+                st.warning("Required target standoff was not achieved in one or more zones. The calculation is valid.")
+            with st.expander("Installation MD", expanded=False):
+                table = pd.DataFrame(installations, columns=["Zone #", "Centralizer #", "Installation MD (m)"])
+                with st.container(key="b8_static_installation_md", border=False, gap=None):
+                    st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
+                             height=300 if len(installations) > 8 else "content")
     elif _render_diagnostic(st.session_state):
         pass
     else:

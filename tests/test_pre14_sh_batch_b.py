@@ -281,7 +281,7 @@ def test_pr59_incomplete_preflush_keeps_ratio_and_later_spacer_controls():
     ps.refresh_fluids(state)
     app = CASE.app(state); CASE.phase(app, 'phase6')
     assert any('Wash' in w.label for w in app.number_input)
-    assert any(w.value == 'Spacer formulation' for w in app.subheader)
+    assert any(w.value == '<h3 class="gux-section-heading" data-gux-density="normal">Spacer formulation</h3>' for w in app.markdown)
     assert any(t.label == 'Spacer' for t in app.tabs)
     assert app.session_state['preflush_calc'] is None
     assert any('Dead Volume' in str(w.value) for w in app.warning)
