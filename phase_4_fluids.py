@@ -134,7 +134,7 @@ def _commit_preflush_name(widget_key: str, selector: bool = False) -> None:
     params["material_name"] = name
 
 
-def render_preflush_material_name() -> None:
+def render_preflush_material_name(*, title_case=False) -> None:
     """Both phases edit the same canonical name; selector mode is transient."""
     params = st.session_state["fluids_config"].setdefault("params", {}).setdefault("Pre Flush", {})
     name = params.setdefault("material_name", materials_db.DEFAULT_MATERIAL_NAMES["Pre Flush"])
@@ -143,11 +143,11 @@ def render_preflush_material_name() -> None:
     choice_key, text_key = "_w_preflush_name_choice", "_w_preflush_name_custom"
     # Callbacks commit before rerouting; seed from canonical state before mount.
     st.session_state[choice_key] = mode
-    st.selectbox("Material name", options, key=choice_key,
+    st.selectbox("Material Name" if title_case else "Material name", options, key=choice_key,
                  on_change=_commit_preflush_name, args=(choice_key, True))
     if mode == "Custom":
         st.session_state[text_key] = name if isinstance(name, str) and name != "Custom" else ""
-        st.text_input("Custom material name", key=text_key,
+        st.text_input("Custom Material Name" if title_case else "Custom material name", key=text_key,
                       on_change=_commit_preflush_name, args=(text_key,))
     try:
         require_preflush_material_name(name)
@@ -159,7 +159,6 @@ import ui_sections
 
 def render():
     ui_sections.phase_heading("Phase IV: Fluids Sequence")
-    st.markdown("**Displacement density: Phase II & III.**")
 
     # 1. Dynamic Reference to Phase II Drilling Fluid Data (Live Sync)
     # BUG-31 (residual): an unset Phase II mud density used to DISPLAY here
@@ -215,7 +214,7 @@ def render():
         return
 
     # 3. Fluid Selection Checklist with SSOT Reconcile
-    with ui_sections.section_panel("phase4_fluid_selection", "Fluid selection"):
+    with ui_sections.section_panel("phase4_fluid_selection", "Fluid Selection"):
         cols = st.columns(5)
         selected_fluids = []
         active_set = set(cfg.get("active", []))
@@ -228,7 +227,7 @@ def render():
             if chk_key not in st.session_state:
                 st.session_state[chk_key] = fluid in active_set
             
-            checked = col.checkbox(fluid, key=chk_key, on_change=_commit_fluid_selection, args=(fluid, chk_key))
+            checked = col.checkbox("Pre-flush" if fluid == "Pre Flush" else fluid, key=chk_key, on_change=_commit_fluid_selection, args=(fluid, chk_key))
             if checked:
                 selected_fluids.append(fluid)
             
@@ -248,13 +247,11 @@ def render():
             names = ", ".join(sorted(inactive_drafts))
             st.info(f"Saved inactive slurry drafts: {names}. Re-select to restore; review Phase VII lab results before Word export.")
 
-    st.markdown("---")
-    
     # 4. Operational Parameters
-    ui_sections.section_heading("Pumping parameters")
+    ui_sections.section_heading("Pumping Parameters")
     
     if not active_fluids_list:
-        st.warning("⚠ Select at least one fluid to continue.")
+        st.warning("Select at least one fluid to continue.")
         st.session_state["total_pump_time_min"] = 0.0
         st.session_state["total_pump_time_hhmm"] = "00:00"
         st.session_state["fluid_data"] = {}
@@ -282,7 +279,8 @@ def render():
         # every exported document. Resetting it here the moment "Pre Flush"
         # leaves active_fluids_list closes that gap regardless of navigation.
         st.session_state["preflush_calc"] = None
-        render_static_security(st.session_state)
+        with ui_sections.section_panel("phase4_static_security", "Static Well Security"):
+            render_static_security(st.session_state, compact=True)
         return
 
     cumulative_time_min = 0.0
@@ -290,8 +288,11 @@ def render():
     fluid_data_payload = {}
 
     # Iterates strictly in sorted hydraulic execution order
-    for fluid in active_fluids_list:
-        ui_sections.subsection_heading(fluid)
+    for stage_number, fluid in enumerate(active_fluids_list, start=1):
+        stage_label = "Pre-flush" if fluid == "Pre Flush" else fluid
+        if fluid == "Spacer" and spacer_system(st.session_state) == "Mud System":
+            stage_label += " — Mud System"
+        ui_sections.subsection_heading(f"{stage_number}. {stage_label}")
         
         if fluid == "Displacement Fluid":
             p = cfg["params"].setdefault(fluid, {"volume": 0.0, "pump_rate": ""})
@@ -325,13 +326,13 @@ def render():
         elif fluid == "Diesel":
             p["material_name"] = materials_db.DEFAULT_MATERIAL_NAMES[fluid]
         elif fluid == "Pre Flush":
-            render_preflush_material_name()
+            render_preflush_material_name(title_case=True)
         else:
             material_name = p.get("material_name", materials_db.DEFAULT_MATERIAL_NAMES.get(fluid, ""))
             widget_key = f"matname_{fluid}"
             st.session_state[widget_key] = "" if material_name is None else str(material_name)
             entered_name = st.text_input(
-                "Material name",
+                "Material Name",
                 help="Descriptive fluid name shown in the 'Name' column (e.g. 'Cement Slurry', 'Salt Saturated Water', 'Mud').",
                 key=f"matname_{fluid}",
                 on_change=_commit_fluid_widget,
@@ -373,6 +374,9 @@ def render():
                           else "Dynamic reference to Phase II & III — set Mud Weight there first."),
                     key="den_disp_live"
                 )
+                st.caption("Density source: Phase II & III.")
+                if _mud_density_set and any(c in disp_density_text for c in "-/"):
+                    st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf** (range mean)")
             else:
                 p["density"] = st.text_input(
                     "Density (pcf)",
@@ -396,7 +400,8 @@ def render():
                     # Phase II's range fields — shows the single number this
                     # text actually resolves to for every downstream calculation,
                     # without changing the free-text range-input behavior itself.
-                    st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf**" + (" (range mean)" if any(c in p["density"] for c in "-/") else ""))
+                    if any(c in p["density"] for c in "-/"):
+                        st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf** (range mean)")
 
                 # FIX (found by testing): the Mass Balance formula (Phase V)
                 # has a denominator that approaches zero as slurry weight
@@ -422,7 +427,7 @@ def render():
         # Pump Rate Input
         with col3:
             p["pump_rate"] = st.text_input(
-                "Pump rate (bpm)",
+                "Pump Rate (bpm)",
                 value=str(p.get("pump_rate", "")),
                 help="Single value (e.g. 4.0) or range (e.g. 3-5). Calculations use minimum value.",
                 key=f"rate_{fluid}",
@@ -449,14 +454,17 @@ def render():
 
         with col4:
             if duration_str == "INVALID RATE":
-                st.error("Duration:\n\n**INVALID RATE**")
+                st.error("Duration (hr:mm):\n\n**INVALID RATE**")
             else:
-                st.info(f"Duration:\n\n**{duration_str}** (hr:mm)")
+                st.info(f"Duration (hr:mm):\n\n**{duration_str}**")
         with col5:
             if not cumulative_time_valid:
-                st.error("Cumulative time:\n\n**INVALID RATE**")
+                if duration_str == "INVALID RATE":
+                    st.error("Cumulative Time (hr:mm):\n\n**INVALID RATE**")
+                else:
+                    st.error("Cumulative Time (hr:mm):\n\n**UNAVAILABLE**\n\nAn earlier stage has an invalid pump rate.")
             else:
-                st.info(f"Cumulative time:\n\n**{cumul_str}** (hr:mm)")
+                st.info(f"Cumulative Time (hr:mm):\n\n**{cumul_str}**")
 
         fluid_data_payload[fluid] = build_fluid_record(
             name=fluid,
@@ -497,4 +505,5 @@ def render():
     if "Pre Flush" not in active_fluids_list:
         st.session_state["preflush_calc"] = None
 
-    render_static_security(st.session_state)
+    with ui_sections.section_panel("phase4_static_security", "Static Well Security"):
+        render_static_security(st.session_state, compact=True)

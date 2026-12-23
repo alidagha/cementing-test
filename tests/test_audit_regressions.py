@@ -1360,12 +1360,14 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
                'Base Cement': ('selectbox', ('_cemb_',), 'Base cement'),
                'Material Name': ('selectbox', ('_w_preflush_name_choice',), 'Material name'),
                'Custom Material Name': ('text_input', ('_w_preflush_name_custom',), 'Custom material name'),
-               'Rate (bpm)': ('text_input', ('rate_',), 'Pump rate (bpm)'),
+               'Rate (bpm)': ('text_input', ('rate_',), 'Pump Rate (bpm)'),
                'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive summary text (official NIDC format):'),
                'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Execution instructions (official company format):')}
     if label in aliases:
         expected_kind, owners, label = aliases[label]
         assert kind == expected_kind and key.startswith(owners)
+        if app.radio(key="_app_mode_key").value == "phase4" and key in ("_w_preflush_name_choice", "_w_preflush_name_custom"):
+            label = "Material Name" if key == "_w_preflush_name_choice" else "Custom Material Name"
     assert matches[0].label == label
     return matches[0]
 

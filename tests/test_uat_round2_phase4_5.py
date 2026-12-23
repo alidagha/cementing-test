@@ -292,17 +292,42 @@ def test_b6_rate_results_neutral_valid_error_invalid_and_recovery():
         'Tail':{'volume':12.,'density':'125','pump_rate':'5'},
         'Displacement Fluid':{'volume':20.,'pump_rate':'5'}}}})
     case.phase(app,'phase4')
-    def counts(duration_errors,cumulative_errors,valid_durations,valid_cumulative):
-        assert sum(x.value=='Duration:\n\n**INVALID RATE**' for x in app.error)==duration_errors
-        assert sum(x.value=='Cumulative time:\n\n**INVALID RATE**' for x in app.error)==cumulative_errors
-        assert sum(x.value.startswith('Duration:') for x in app.info)==valid_durations
-        assert sum(x.value.startswith('Cumulative time:') for x in app.info)==valid_cumulative
-        assert not any(x.value.startswith(('Duration:','Cumulative time:')) for x in app.success)
-    counts(1,3,2,0)
+    def counts(duration_errors,cumulative_errors,unavailable,valid_durations,valid_cumulative):
+        assert sum(x.value=='Duration (hr:mm):\n\n**INVALID RATE**' for x in app.error)==duration_errors
+        assert sum(x.value=='Cumulative Time (hr:mm):\n\n**INVALID RATE**' for x in app.error)==cumulative_errors
+        assert sum(x.value=='Cumulative Time (hr:mm):\n\n**UNAVAILABLE**\n\nAn earlier stage has an invalid pump rate.' for x in app.error)==unavailable
+        assert sum(x.value.startswith('Duration (hr:mm):') for x in app.info)==valid_durations
+        assert sum(x.value.startswith('Cumulative Time (hr:mm):') for x in app.info)==valid_cumulative
+        assert not any(x.value.startswith(('Duration (hr:mm):','Cumulative Time (hr:mm):')) for x in app.success)
+    counts(1,1,2,2,0)
     assert app.session_state['fluid_data']['Main']['duration_str']=='INVALID RATE'
+    assert app.session_state['fluid_data']['Tail']['duration_str']=='00:02'
+    assert app.session_state['fluid_data']['Tail']['cumul_time_str']=='INVALID RATE'
+    assert app.session_state['total_pump_time_hhmm']=='INVALID RATE'
     app.text_input(key='rate_Main').set_value('5').run()
-    counts(0,0,3,3)
+    counts(0,0,0,3,3)
     app.text_input(key='rate_Displacement Fluid').set_value('0').run()
-    counts(1,1,2,2)
+    counts(1,1,0,2,2)
     app.text_input(key='rate_Displacement Fluid').set_value('5').run()
-    counts(0,0,3,3)
+    counts(0,0,0,3,3)
+
+
+def test_uat28_b_fixed_phase4_inverse_preserves_historical_mutation_boundaries():
+    from pathlib import Path
+    from subprocess import check_output
+    import pytest
+    from tests.hpna03c_compatibility import before_uat28_b, UAT28_B_PARENT, before_gux_r4, GUX_R4_BASE
+    filename = "phase_4_fluids.py"
+    live = Path(filename).read_bytes()
+    parent = check_output(["git", "show", f"{UAT28_B_PARENT}:{filename}"])
+    assert before_uat28_b(live, filename) == parent
+    assert before_gux_r4(parent, filename) == check_output(["git", "show", f"{GUX_R4_BASE}:{filename}"])
+    for bad in (parent, live[:-1], live + b"# unauthorized\n", bytes([live[0] ^ 1]) + live[1:], live + live):
+        with pytest.raises(AssertionError):
+            before_uat28_b(bad, filename)
+    # Mutations reach the original GUX boundary after genuine parent normalization.
+    for bad in (parent[:-1], parent + b"# unauthorized\n", bytes([parent[0] ^ 1]) + parent[1:]):
+        with pytest.raises(AssertionError):
+            before_gux_r4(bad, filename)
+    unrelated = Path("phase_6_spacer.py").read_bytes()
+    assert before_uat28_b(unrelated, "phase_6_spacer.py") == unrelated

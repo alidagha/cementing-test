@@ -159,8 +159,8 @@ def test_survey_edit_retains_sources_and_rebuilds_readonly_tvd():
 @pytest.mark.parametrize('phase',['phase2_3','phase4'])
 def test_live_safe_unsafe_and_neutral_states_consume_current_core(phase):
     case,app=application(phase=phase)
-    expected_safe=SAFE.removeprefix('Static Well Security: ') if phase=='phase2_3' else SAFE
-    unavailable='Not available yet.' if phase=='phase2_3' else 'Static Well Security is not available yet.'
+    expected_safe=SAFE.removeprefix('Static Well Security: ')
+    unavailable='Not available yet.'
     assert any(s.value==expected_safe for s in app.success)
     if phase=='phase2_3':
         number(app,'Fracture Gradient (pcf EMW)').set_value(81.).run()
@@ -244,7 +244,7 @@ def test_special_jobs_show_na_without_formation_controls(job,phase):
     state=balanced_state();state['job_type']=job;state['placement_config']['job_type']=job
     _,app=application(state,phase)
     assert not any(w.label=='Formation Pressure Mode' for w in app.selectbox)
-    expected='Not applicable for Plug/Squeeze.' if phase=='phase2_3' else 'Static Well Security: Not applicable for Plug/Squeeze.'
+    expected='Not applicable for Plug/Squeeze.'
     assert any(expected==i.value for i in app.info)
 
 
@@ -297,7 +297,7 @@ def test_tieback_advanced_is_unavailable_and_draft_is_not_erased(phase):
     case,app=application(state,phase)
     assert app.session_state['formation_pressure_config']==draft
     assert not any(w.label.startswith('Pore Pressure (psig)') for w in app.number_input)
-    expected_safe=SAFE.removeprefix('Static Well Security: ') if phase=='phase2_3' else SAFE
+    expected_safe=SAFE.removeprefix('Static Well Security: ')
     assert not any(s.value==expected_safe for s in app.success)
     assert any(i.value=='Advanced Formation Profile is not applicable because no current open-hole interval is exposed for this job.' for i in app.info)
     if phase=='phase2_3':
@@ -370,7 +370,7 @@ def test_underbalance_risk_and_maximum_are_shown_from_prepared_records():
 def test_empty_phase4_and_unsafe_phase_status_remain_controlled():
     state=balanced_state();state['fluids_config']['active']=[]
     _,app=application(state,'phase4')
-    assert any('Static Well Security is not available yet.' in i.value for i in app.info)
+    assert any(i.value == 'Not available yet. Complete Formation Pressure and final fluid inputs.' for i in app.info)
     from engineering_tools import compute_phase_status
     state=balanced_state();state['frac_gradient_emw_pcf']=81.
     _,app=application(state)
