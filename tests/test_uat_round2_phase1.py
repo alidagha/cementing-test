@@ -23,7 +23,7 @@ pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 
 DATES = ("request_date", "prepared_date", "checked_date", "approved_date", "revision_date")
 TEXT_LABELS = {"request_description": "Request Description",
-               "revision_description": "Revision Description", "revision_no": "Revision no."}
+               "revision_description": "Revision Description", "revision_no": "Revision No."}
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 # Word regenerated these identifiers in the approved alignment revision.
@@ -204,9 +204,9 @@ class Round2Phase1UAT(unittest.TestCase):
     def test_return_frame_can_restore_editors_after_the_browser_discarded_their_state(self):
         app = self.app()
         values = {'Request Description': 'Operator request', 'Revision Description': 'Operator revision',
-                  'Hole Size (in)': 'Operator hole size', 'Prepared by': 'Operator'}
+                  'Hole Size (in)': 'Operator hole size', 'Prepared By': 'Operator'}
         for label, value in values.items():
-            (audit.presentation_widget(app, 'text_input', '_w_prepared_by', label) if label == 'Prepared by' else next(w for w in app.text_input if w.label == label)).set_value(value)
+            (audit.presentation_widget(app, 'text_input', '_w_prepared_by', label) if label == 'Prepared By' else next(w for w in app.text_input if w.label == label)).set_value(value)
         app.run()
         return_frame = app._tree.get_widget_states()
         self.phase(app, 'phase2_3')
@@ -215,7 +215,7 @@ class Round2Phase1UAT(unittest.TestCase):
         app._run(return_frame)
         for label, value in values.items():
             with self.subTest(label=label):
-                proto = (audit.presentation_widget(app, 'text_input', '_w_prepared_by', label) if label == 'Prepared by' else next(w for w in app.text_input if w.label == label)).proto
+                proto = (audit.presentation_widget(app, 'text_input', '_w_prepared_by', label) if label == 'Prepared By' else next(w for w in app.text_input if w.label == label)).proto
                 self.assertEqual(proto.value if proto.set_value else proto.default, value)
         picker = app.selectbox(key='_w_job_type')
         proto = picker.proto

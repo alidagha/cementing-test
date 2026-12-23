@@ -102,7 +102,7 @@ def test_endpoint_lock_readonly_tvd_add_edit_delete_and_invalid_station_retained
     case,app=application();selection(app).set_value('advanced').run()
     assert not any(w.label.startswith(('MD (m) — Top','MD (m) — Bottom','TVD (m)')) for w in app.number_input)
     assert not any(w.label.startswith(('Remove Top','Remove Bottom')) for w in app.button)
-    next(b for b in app.button if b.label=='Add station below Top endpoint').click().run()
+    next(b for b in app.button if b.label=='Add Station Below Top Endpoint').click().run()
     number(app,'MD (m) — Station 2').set_value(500.).run()
     assert app.session_state['formation_pressure_config']['profile'][1]['md_m']==500.
     assert any('strictly increasing' in w.value for w in app.warning)
@@ -159,7 +159,9 @@ def test_survey_edit_retains_sources_and_rebuilds_readonly_tvd():
 @pytest.mark.parametrize('phase',['phase2_3','phase4'])
 def test_live_safe_unsafe_and_neutral_states_consume_current_core(phase):
     case,app=application(phase=phase)
-    assert any(s.value==SAFE for s in app.success)
+    expected_safe=SAFE.removeprefix('Static Well Security: ') if phase=='phase2_3' else SAFE
+    unavailable='Not available yet.' if phase=='phase2_3' else 'Static Well Security is not available yet.'
+    assert any(s.value==expected_safe for s in app.success)
     if phase=='phase2_3':
         number(app,'Fracture Gradient (pcf EMW)').set_value(81.).run()
     else:
@@ -169,8 +171,8 @@ def test_live_safe_unsafe_and_neutral_states_consume_current_core(phase):
     assert any('Risk of formation breakdown / lost circulation' in w.value for w in app.warning)
     state=balanced_state();state['fluids_config']['active']=['Displacement Fluid']
     _,empty=application(state,phase)
-    assert any('Static Well Security is not available yet.' in i.value for i in empty.info)
-    assert not any(s.value==SAFE for s in empty.success)
+    assert any(unavailable in i.value for i in empty.info)
+    assert not any(s.value==expected_safe for s in empty.success)
 
 
 def test_phase4_density_volume_change_live_without_navigation_rate_is_irrelevant():
@@ -242,14 +244,15 @@ def test_special_jobs_show_na_without_formation_controls(job,phase):
     state=balanced_state();state['job_type']=job;state['placement_config']['job_type']=job
     _,app=application(state,phase)
     assert not any(w.label=='Formation Pressure Mode' for w in app.selectbox)
-    assert any('Static Well Security: Not applicable' in i.value for i in app.info)
+    expected='Not applicable for Plug/Squeeze.' if phase=='phase2_3' else 'Static Well Security: Not applicable for Plug/Squeeze.'
+    assert any(expected==i.value for i in app.info)
 
 
 def test_pending_browser_edits_survive_mode_and_structural_callbacks():
     state=balanced_state();state['formation_pressure_config']=configured_profile()
     case,app=application(state)
     number(app,'Pore Pressure (psig) — Station 2').set_value(559.)
-    next(b for b in app.button if b.label=='Add station below Top endpoint').click().run()
+    next(b for b in app.button if b.label=='Add Station Below Top Endpoint').click().run()
     assert app.session_state['formation_pressure_config']['profile'][2]['pore_psi']==559.
     next(b for b in app.button if b.label=='Remove Station 2').click().run()
     number(app,'Fracture Pressure (psig) — Station 2').set_value(2399.)
@@ -294,7 +297,8 @@ def test_tieback_advanced_is_unavailable_and_draft_is_not_erased(phase):
     case,app=application(state,phase)
     assert app.session_state['formation_pressure_config']==draft
     assert not any(w.label.startswith('Pore Pressure (psig)') for w in app.number_input)
-    assert not any(s.value==SAFE for s in app.success)
+    expected_safe=SAFE.removeprefix('Static Well Security: ') if phase=='phase2_3' else SAFE
+    assert not any(s.value==expected_safe for s in app.success)
     assert any(i.value=='Advanced Formation Profile is not applicable because no current open-hole interval is exposed for this job.' for i in app.info)
     if phase=='phase2_3':
         selection(app).set_value('basic').run()

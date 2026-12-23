@@ -296,12 +296,12 @@ class AuditRegressions(unittest.TestCase):
         for key, value in valid_export_chart_fixture(job).items():
             app.session_state[key] = value
         self.phase(app, "phase2_3")
-        target = next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source")
+        target = next(w for w in app.selectbox if w.label == "Target Depth Source")
         target.set_value(app.session_state['placement_config']['target_row']).run()
         if job in ('CMT PLUG', 'CMT SQUEEZE'):
-            next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(3000.0).run()
+            next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(3000.0).run()
         if "TIE BACK" in job:
-            host = next(w for w in app.selectbox if w.label.startswith("Tie Back host"))
+            host = next(w for w in app.selectbox if w.label.startswith("Tie Back Host"))
             host.select_index(1).run()
         self.phase(app, "phase4")
         selected = ["Main"]
@@ -652,7 +652,7 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(app.session_state["job_type"], job)
                 self.assertEqual(app.session_state["doc_control"]["job_type"], job)
                 self.assertEqual(app.session_state["doc_control"]["date"], "2026-09-20")
-                next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source").set_value("__manual__")
+                next(w for w in app.selectbox if w.label == "Target Depth Source").set_value("__manual__")
                 app.radio(key="_app_mode_key").set_value("phase4").run()
                 self.assertEqual(app.session_state["placement_config"]["target_row"], "__manual__")
                 self.phase(app, "phase2_3")
@@ -660,11 +660,11 @@ class AuditRegressions(unittest.TestCase):
                 app.text_input(key="_w_plastic_viscosity").set_value("46-48")
                 app.text_input(key="_w_yield_point").set_value("16-18")
                 app.text_input(key="_w_bhsp").set_value("7300+1000")
-                next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(2850.0)
-                next(w for w in app.number_input if w.label == "Excess CSG-OH %").set_value(25.0)
-                next(w for w in app.number_input if w.label == "Excess CSG-CSG %").set_value(10.5)
+                next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(2850.0)
+                next(w for w in app.number_input if w.label == "Excess CSG-OH (%)").set_value(25.0)
+                next(w for w in app.number_input if w.label == "Excess CSG-CSG (%)").set_value(10.5)
                 if "TIE BACK" in job:
-                    next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1)
+                    next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1)
                 app.radio(key="_app_mode_key").set_value("phase4").run()
                 self.healthy(app)
                 well = app.session_state["well_data"]
@@ -688,7 +688,7 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(app.selectbox(key="_w_job_type").value, job)
                 self.phase(app, "phase2_3")
                 self.assertEqual(app.text_input(key="_w_mud_density").value, "84-86")
-                self.assertEqual(next(w for w in app.number_input if w.label == "Measured target depth (m MD)").value, 2850.0)
+                self.assertEqual(next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").value, 2850.0)
                 if job not in ('CMT PLUG', 'CMT SQUEEZE'):
                     table = app.session_state['hardware_table']
                     index = table.index[table['Description'].isin(target_descriptions(job))][0]
@@ -703,7 +703,7 @@ class AuditRegressions(unittest.TestCase):
                         edits[str(receiver)] = {'MD (m)': '2850.0-' + shoe}
                     self.hardware_event(app, {'edited_rows': edits})
                     token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                    next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                    next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                 for phase in ("phase4", "phase5", "phase6", "phase7"):
                     self.phase(app, phase)
                 next(b for b in app.button if b.label == "Keep reviewed lab entries").click().run()
@@ -773,10 +773,10 @@ class AuditRegressions(unittest.TestCase):
                     self.assertFalse(hardware_draft_pending(app.session_state))
                     if "TIE BACK" in job:
                         # A changed/deleted host must be selected again after review.
-                        next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1).run()
+                        next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1).run()
                     if 'deleted_rows' in action and job not in ('CMT PLUG', 'CMT SQUEEZE'):
                         token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                     self.assertEqual(compute_phase_status(app.session_state)["phase2_3"]["level"], "ok")
                     # Explicit Round-11 drawing facts; engineering Hardware/target stay unchanged.
                     if job == 'CMT PLUG' and 'edited_rows' in action:
@@ -1008,11 +1008,11 @@ class AuditRegressions(unittest.TestCase):
                     self.review_measured_lab(app, 'Displacement Fluid')
                 self.phase(app, "phase2_3")
                 token = current['placement_config']['target_row']
-                next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source").set_value(token).run()
+                next(w for w in app.selectbox if w.label == "Target Depth Source").set_value(token).run()
                 if next_job in ('CMT PLUG', 'CMT SQUEEZE'):
-                    next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(3000.0).run()
+                    next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(3000.0).run()
                 if "TIE BACK" in next_job:
-                    next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1).run()
+                    next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1).run()
                 self.assertEqual(compute_phase_status(app.session_state)["phase2_3"]["level"], "ok")
                 volume_driven = next_job not in ("CMT PLUG", "CMT SQUEEZE")
                 self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok" if volume_driven else "warning")

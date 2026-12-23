@@ -247,7 +247,6 @@ def _seed(widget_key, shadow_key):
 
 def render():
     ui_sections.phase_heading("Phase I: Document Control")
-    st.caption("NIDC program metadata.")
     
     # 1. Initialize Flat Canonical State (shadow keys — survive navigation)
     doc = st.session_state.get("doc_control", {})
@@ -269,121 +268,153 @@ def render():
                 st.session_state["job_type"], "12 1/4\"")
         )
 
-    with ui_sections.section_panel("phase1_job_document", "Job & document details"):
-        col1, col2 = st.columns(2)
-    
-        with col1:
-            # Job Type with instant callback
-            _seed("_w_job_type", "job_type")
-            job_choices = [job for job in materials_db.JOB_TYPES
-                           if job != 'CSG 7"' or job == st.session_state["job_type"]]
-            st.selectbox(
-                "Job Type", 
-                job_choices,
-                key="_w_job_type",
-                on_change=on_job_type_change
-            )
-            st.session_state["job_type"] = st.session_state["_w_job_type"]
-        
-            # Project replacement clears this private owner even when loading identical bytes.
-            if "_hole_size_widget_owner" not in st.session_state:
-                st.session_state["_hole_size_widget_owner"] = uuid4().hex
-            # Hole Size (Fully unconstrained free-text with helper guidance)
-            hole_widget_key = _doc_widget_key("hole_size")
-            _seed(hole_widget_key, "hole_size")
-            if st.session_state[hole_widget_key] != st.session_state["hole_size"]:
-                _mark_hole_size_customized(hole_widget_key)
-            st.text_input(
-                "Hole Size (in)", 
-                key=hole_widget_key,
-                on_change=_mark_hole_size_customized,
-                args=(hole_widget_key,),
-                help="Enter hole diameter (e.g. 26\", 12 1/4\", 8 1/2\") or injection string context for plugs (e.g. Inside 9 5/8\" CSG)."
-            )
-            st.session_state["hole_size"] = st.session_state[hole_widget_key]
-            st.markdown(f"↳ Default: {materials_db.DEFAULT_HOLE_SIZES.get(st.session_state['job_type'], '—')} (your edit is retained).")
-        
-            # Well Location & Names
-            for label, shadow_key in [("Field", "field"), ("Well Location", "well_location"),
-                                       ("Well Name", "well_name"), ("Rig Name", "rig_name")]:
-                widget_key = f"_w_{shadow_key}"
-                _seed(widget_key, shadow_key)
-                st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
-                st.session_state[shadow_key] = st.session_state[widget_key]
-        
-        with col2:
-            for label, shadow_key in [("Client", "client"), ("Contract Number", "contract_number"),
-                                       ("Proposal Number", "proposal_number")]:
-                widget_key = f"_w_{shadow_key}"
-                _seed(widget_key, shadow_key)
-                st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
-                st.session_state[shadow_key] = st.session_state[widget_key]
-
-            if "_w_report_date" not in st.session_state or st.session_state.get("_doc_control_remount"):
-                value = st.session_state["report_date"]
-                st.session_state["_w_report_date"] = date.fromisoformat(value) if isinstance(value, str) else value
-            st.date_input("Date", key="_w_report_date", on_change=_commit_doc_widget, args=("report_date",))
-        
-            methods = ["Primary Cementing", "Remedial Cementing"]
-            method_widget_key = _doc_widget_key("cementing_method")
-            _seed(method_widget_key, "cementing_method")
-            if st.session_state[method_widget_key] not in methods:
-                st.session_state[method_widget_key] = (
-                    None if st.session_state["cementing_method"] == "Plug Cementing" else methods[0]
-                )
-            st.selectbox("Cementing Method", methods, key=method_widget_key, on_change=_commit_doc_widget, args=("cementing_method", method_widget_key))
-            if st.session_state[method_widget_key] is not None:
-                st.session_state["cementing_method"] = st.session_state[method_widget_key]
-            else:
-                st.warning('Saved Cementing Method "Plug Cementing" is retained. Select a supported method to replace it.')
-        
-            for label, shadow_key in [("District Phone", "district_phone"), ("Made By", "made_by")]:
-                widget_key = f"_w_{shadow_key}"
-                _seed(widget_key, shadow_key)
-                st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
-                st.session_state[shadow_key] = st.session_state[widget_key]
-
-    # FIX (requested): approval chain + revision marker for a citable formal
-    # document, distinct from "Made By" (which names the department/preparer
-    # generically, not a specific reviewer chain with accountability).
-    st.markdown("---")
-    with ui_sections.section_panel("phase1_approval", "Approval & revision"):
+    with ui_sections.section_panel("phase1_job_document", "Job Details"):
+        job_left, job_right = st.columns(2)
+        with job_left:
+            job_slot = st.container()
+            hole_slot = st.container()
+        with job_right:
+            method_slot = st.container()
+            date_slot = st.container()
+    with ui_sections.section_panel("phase1_identification", "Well Identification"):
+        well_left, well_right = st.columns(2)
+        with well_left:
+            field_slot = st.container()
+            location_slot = st.container()
+        with well_right:
+            well_slot = st.container()
+            rig_slot = st.container()
+    with ui_sections.section_panel("phase1_commercial", "Client & Commercial Details"):
+        commercial_left, commercial_right = st.columns(2)
+        with commercial_left:
+            client_slot = st.container()
+            proposal_slot = st.container()
+        with commercial_right:
+            contract_slot = st.container()
+            phone_slot = st.container()
+    with ui_sections.section_panel("phase1_approval", "Approval & Revision"):
+        made_slot = st.container()
         col_a1, col_a2, col_a3, col_a4 = st.columns(4)
-        with col_a1:
-            _seed("_w_prepared_by", "prepared_by")
-            st.text_input("Prepared by", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
-            st.session_state["prepared_by"] = st.session_state["_w_prepared_by"]
-        with col_a2:
-            _seed("_w_checked_by", "checked_by")
-            st.text_input("Checked by", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
-            st.session_state["checked_by"] = st.session_state["_w_checked_by"]
-        with col_a3:
-            _seed("_w_approved_by", "approved_by")
-            st.text_input("Approved by", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
-            st.session_state["approved_by"] = st.session_state["_w_approved_by"]
-        with col_a4:
-            _seed("_w_revision_no", "revision_no")
-            st.text_input("Revision no.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
-            st.session_state["revision_no"] = st.session_state["_w_revision_no"]
+        approval_panel = st.container()
+    well_slots = {"field": field_slot, "well_location": location_slot,
+                  "well_name": well_slot, "rig_name": rig_slot}
+    commercial_slots = {"client": client_slot, "contract_number": contract_slot,
+                        "proposal_number": proposal_slot}
+    with job_slot:
+        # Job Type with instant callback
+        _seed("_w_job_type", "job_type")
+        job_choices = [job for job in materials_db.JOB_TYPES
+                       if job != 'CSG 7"' or job == st.session_state["job_type"]]
+        st.selectbox(
+            "Job Type", 
+            job_choices,
+            key="_w_job_type",
+            on_change=on_job_type_change
+        )
+        st.session_state["job_type"] = st.session_state["_w_job_type"]
+    with hole_slot:
+        # Project replacement clears this private owner even when loading identical bytes.
+        if "_hole_size_widget_owner" not in st.session_state:
+            st.session_state["_hole_size_widget_owner"] = uuid4().hex
+        # Hole Size (Fully unconstrained free-text with helper guidance)
+        hole_widget_key = _doc_widget_key("hole_size")
+        _seed(hole_widget_key, "hole_size")
+        if st.session_state[hole_widget_key] != st.session_state["hole_size"]:
+            _mark_hole_size_customized(hole_widget_key)
+        st.text_input(
+            "Hole Size (in)", 
+            key=hole_widget_key,
+            on_change=_mark_hole_size_customized,
+            args=(hole_widget_key,),
+            help="Enter hole diameter (e.g. 26\", 12 1/4\", 8 1/2\") or injection string context for plugs (e.g. Inside 9 5/8\" CSG)."
+        )
+        st.session_state["hole_size"] = st.session_state[hole_widget_key]
+        suggested_hole = materials_db.DEFAULT_HOLE_SIZES.get(st.session_state['job_type'])
+        if suggested_hole is not None and st.session_state["hole_size"] != suggested_hole:
+            st.markdown(f"Suggested hole size: {suggested_hole}. Your entry is retained.")
+    # Well Location & Names
+    for label, shadow_key in [("Field", "field"), ("Well Location", "well_location"),
+                               ("Well Name", "well_name"), ("Rig Name", "rig_name")]:
+        with well_slots[shadow_key]:
+            widget_key = f"_w_{shadow_key}"
+            _seed(widget_key, shadow_key)
+            st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
+            st.session_state[shadow_key] = st.session_state[widget_key]
 
-        with st.expander("Request and approval details (optional)"):
-            st.markdown("Leave unknown details blank. Select dates using the calendar.")
-            detail_columns = st.columns(2)
+    for label, shadow_key in [("Client", "client"), ("Contract Number", "contract_number"),
+                               ("Proposal Number", "proposal_number")]:
+        with commercial_slots[shadow_key]:
+            widget_key = f"_w_{shadow_key}"
+            _seed(widget_key, shadow_key)
+            st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
+            st.session_state[shadow_key] = st.session_state[widget_key]
+
+    with date_slot:
+        if "_w_report_date" not in st.session_state or st.session_state.get("_doc_control_remount"):
+            value = st.session_state["report_date"]
+            st.session_state["_w_report_date"] = date.fromisoformat(value) if isinstance(value, str) else value
+        st.date_input("Report Date", key="_w_report_date", on_change=_commit_doc_widget, args=("report_date",))
+    with method_slot:
+        methods = ["Primary Cementing", "Remedial Cementing"]
+        method_widget_key = _doc_widget_key("cementing_method")
+        _seed(method_widget_key, "cementing_method")
+        if st.session_state[method_widget_key] not in methods:
+            st.session_state[method_widget_key] = (
+                None if st.session_state["cementing_method"] == "Plug Cementing" else methods[0]
+            )
+        st.selectbox("Cementing Method", methods, key=method_widget_key, on_change=_commit_doc_widget, args=("cementing_method", method_widget_key))
+        if st.session_state[method_widget_key] is not None:
+            st.session_state["cementing_method"] = st.session_state[method_widget_key]
+        else:
+            st.warning('Saved Cementing Method "Plug Cementing" is retained. Select a supported method to replace it.')
+    for label, shadow_key in [("District Phone", "district_phone"), ("Made By", "made_by")]:
+        with phone_slot if shadow_key == "district_phone" else made_slot:
+            widget_key = f"_w_{shadow_key}"
+            _seed(widget_key, shadow_key)
+            st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
+            st.session_state[shadow_key] = st.session_state[widget_key]
+
+    with col_a1:
+        _seed("_w_prepared_by", "prepared_by")
+        st.text_input("Prepared By", key="_w_prepared_by", on_change=_commit_doc_widget, args=("prepared_by",))
+        st.session_state["prepared_by"] = st.session_state["_w_prepared_by"]
+    with col_a2:
+        _seed("_w_checked_by", "checked_by")
+        st.text_input("Checked By", key="_w_checked_by", on_change=_commit_doc_widget, args=("checked_by",))
+        st.session_state["checked_by"] = st.session_state["_w_checked_by"]
+    with col_a3:
+        _seed("_w_approved_by", "approved_by")
+        st.text_input("Approved By", key="_w_approved_by", on_change=_commit_doc_widget, args=("approved_by",))
+        st.session_state["approved_by"] = st.session_state["_w_approved_by"]
+    with col_a4:
+        _seed("_w_revision_no", "revision_no")
+        st.text_input("Revision No.", key="_w_revision_no", on_change=_commit_doc_widget, args=("revision_no",), help="e.g. '0' for the first issue, '1', '2', ... for later revisions, or 'A'/'B' if your convention uses letters.")
+        st.session_state["revision_no"] = st.session_state["_w_revision_no"]
+
+    with approval_panel:
+        with st.expander("Request and Approval Details (Optional)"):
+            st.markdown("Leave unknown details blank.")
+            detail_groups = {}
+            for group in ("Request Details", "Approval Details", "Revision Details"):
+                ui_sections.subsection_heading(group)
+                detail_groups[group] = st.columns(2)
             for index, (label, shadow_key) in enumerate(DOCUMENT_DETAIL_FIELDS):
-                with detail_columns[index % 2]:
+                group = ("Request Details" if shadow_key.startswith("request_") else
+                         "Revision Details" if shadow_key.startswith("revision_") else "Approval Details")
+                with detail_groups[group][index % 2]:
                     if shadow_key in _DESCRIPTION_FIELDS:
-                        _render_description(label, shadow_key)
+                        _render_description(label.title(), shadow_key)
                         continue
                     widget_key = _doc_widget_key(shadow_key)
                     _seed(widget_key, shadow_key)
                     if shadow_key in DOCUMENT_DATE_FIELDS:
-                        st.date_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
+                        st.date_input(label.title(), key=widget_key, on_change=_commit_doc_widget, args=(shadow_key,))
                         if st.session_state[widget_key] is not None:
                             st.session_state[shadow_key] = st.session_state[widget_key].isoformat()
                         elif st.session_state[shadow_key]:
                             st.markdown(f"Saved {label}: {st.session_state[shadow_key]}. Select a calendar date to replace this legacy text.")
                     else:
-                        st.text_input(label, key=widget_key, on_change=_commit_doc_widget, args=(shadow_key, widget_key))
+                        st.text_input(label.title(), key=widget_key, on_change=_commit_doc_widget, args=(shadow_key, widget_key))
                         st.session_state[shadow_key] = st.session_state[widget_key]
 
     # 2. Harmonize backwards-compatible dictionary for export modules
@@ -411,9 +442,4 @@ def render():
         {key: st.session_state[key] for _, key in DOCUMENT_DETAIL_FIELDS}
     )
 
-    st.markdown("---")
-    st.info(
-        f"**Summary:** Hole: {st.session_state['hole_size']} | Rig: {st.session_state['rig_name']} | "
-        f"Method: **{st.session_state['cementing_method']}**"
-    )
     st.session_state.pop("_doc_control_remount", None)

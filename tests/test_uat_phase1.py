@@ -109,3 +109,36 @@ class Phase1UAT(unittest.TestCase):
                 self.phase(app, "phase1")
                 for field in APPROVAL_DEFAULTS:
                     self.assertEqual(app.text_input(key="_w_" + field).value, value)
+
+
+def test_uat28_a_fixed_parent_reconstruction_and_mutation_negatives():
+    from pathlib import Path
+    import hashlib
+    import subprocess
+    import pytest
+    from tests.hpna03c_compatibility import before_uat28_a, UAT28_A_PARENT, UAT28_A_SOURCE_PINS
+    for filename, (parent_pin, candidate_pin) in UAT28_A_SOURCE_PINS.items():
+        source = Path(filename).read_bytes()
+        parent = subprocess.check_output(["git", "show", f"{UAT28_A_PARENT}:{filename}"])
+        assert hashlib.sha256(parent).hexdigest() == parent_pin
+        assert hashlib.sha256(source).hexdigest() == candidate_pin
+        assert before_uat28_a(source, filename) == parent
+        for bad in (parent, source[:-1], source+b"\n# unauthorized\n", source+source,
+                    bytes([source[0]^1])+source[1:]):
+            with pytest.raises(AssertionError, match=filename.replace(".", r"\.")):
+                before_uat28_a(bad, filename)
+    raw=Path("well_report.py").read_bytes()
+    assert before_uat28_a(raw,"well_report.py")==raw
+
+
+def test_uat28_a_panels_and_optional_details_preserve_sources():
+    case=audit.AuditRegressions()
+    app=case.app()
+    text="\n".join(w.value for w in app.markdown)
+    for heading in ("Job Details", "Well Identification", "Client &amp; Commercial Details", "Approval &amp; Revision"):
+        assert heading in text
+    assert "NIDC program metadata." not in text and "**Summary:**" not in text
+    assert "Select dates using the calendar." not in text
+    assert app.date_input(key="_w_report_date").label=="Report Date"
+    assert "Leave unknown details blank." in text
+    assert all(heading in text for heading in ("Request Details", "Approval Details", "Revision Details"))

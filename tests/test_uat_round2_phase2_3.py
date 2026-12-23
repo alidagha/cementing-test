@@ -19,7 +19,7 @@ from test_audit_regressions import legacy_word_fixture
 pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 
 FIELDS = ('excess_csg_oh_pct', 'excess_csg_csg_pct')
-LABELS = ('Excess CSG-OH %', 'Excess CSG-CSG %')
+LABELS = ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)')
 
 
 class Round2Phase23UAT(unittest.TestCase):
@@ -178,9 +178,9 @@ class Round2Phase23UAT(unittest.TestCase):
                     self.phase(app, 'phase2_3')
                     if not manual:
                         token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                     else:
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value('__manual__').run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value('__manual__').run()
                     old = deepcopy(app.session_state['placement_config'])
                     depth = target_depth(app.session_state['hardware_table'], job, old)
                     host = host_label(app.session_state['hardware_table'], job, old)

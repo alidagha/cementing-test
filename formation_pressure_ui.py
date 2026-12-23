@@ -70,9 +70,10 @@ def _change_rows(index, action, epoch):
     invalidate_document(state)
 
 
-def render_formation_inputs(state, commit_basic):
+def render_formation_inputs(state, commit_basic, *, compact=False):
     """Native row widgets enforce endpoint/TVD locking before any edit occurs."""
-    st.subheader('Formation pressure')
+    if not compact:
+        st.subheader('Formation pressure')
     config = state.get('formation_pressure_config', {'mode': 'basic', 'profile': []})
     load = str(state.get('last_loaded_hash', 'new'))
     mode_key = f'_formation_mode_{load}'
@@ -118,7 +119,8 @@ def render_formation_inputs(state, commit_basic):
                 state[key] = row[field]
                 state['_formation_widgets'].append((index, field, key, epoch))
                 st.number_input(f'{title} — {role}', value=None, min_value=0.0, step=1.0, key=key,
-                                on_change=_commit_station, args=(index, field, key, epoch))
+                                on_change=_commit_station, args=(index, field, key, epoch),
+                                label_visibility="collapsed" if compact else "visible")
         with columns[1]:
             try:
                 tvd = tvd_at_md(state['well_geometry'], [row['md_m']])[0] if row['md_m'] is not None else None
@@ -127,18 +129,19 @@ def render_formation_inputs(state, commit_basic):
             st.text('—' if tvd is None else f'{tvd:.1f}')
         with columns[4]:
             if index < len(rows)-1:
-                st.button(f'Add station below {role}', key=f'_formation_add_{epoch}_{index}_{load}',
+                st.button(f'Add Station Below {role.title()}' if compact else f'Add station below {role}', key=f'_formation_add_{epoch}_{index}_{load}',
                           on_click=_change_rows, args=(index, 'add', epoch))
             if 0 < index < len(rows)-1:
-                st.button(f'Remove {role}', key=f'_formation_remove_{epoch}_{index}_{load}',
+                st.button(f'Remove {role.title()}' if compact else f'Remove {role}', key=f'_formation_remove_{epoch}_{index}_{load}',
                           on_click=_change_rows, args=(index, 'remove', epoch))
 
 
-def render_static_security(state):
+def render_static_security(state, *, compact=False):
     """Both phases use one current B-1 preparation and format its records only."""
-    st.subheader('Static well security')
+    if not compact:
+        st.subheader('Static well security')
     if state.get('job_type') in ('CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT'):
-        st.info('Static Well Security: Not applicable for Plug/Squeeze.')
+        st.info('Not applicable for Plug/Squeeze.' if compact else 'Static Well Security: Not applicable for Plug/Squeeze.')
         return
     domain_resolved = False
     try:
@@ -158,13 +161,13 @@ def render_static_security(state):
         return
     security = chart['model']['static_security'] if chart['model'] is not None else None
     if chart['issues'] or security is None:
-        st.info('Static Well Security is not available yet. Complete Formation Pressure and final fluid inputs.')
+        st.info('Not available yet. Complete Formation Pressure and final fluid inputs.' if compact else 'Static Well Security is not available yet. Complete Formation Pressure and final fluid inputs.')
         return
     if security['domain'] is None:
-        st.info('Static Well Security: no current open-hole interval is exposed for this job.')
+        st.info('No current open-hole interval is exposed for this job.' if compact else 'Static Well Security: no current open-hole interval is exposed for this job.')
         return
     if security['status'] == 'safe':
-        st.success(SAFE)
+        st.success(SAFE.removeprefix("Static Well Security: ") if compact else SAFE)
     for key, label, maximum, risk in (
             ('frac_violations', 'Fracture limit exceeded', 'exceedance', 'formation breakdown / lost circulation'),
             ('pore_violations', 'Underbalance detected', 'underbalance', 'formation influx / well flow')):
@@ -173,7 +176,7 @@ def render_static_security(state):
                        f"Maximum {maximum}: {row['max_delta_psi']:.0f} psi at MD {row['max_at_md_m']:.1f} m / "
                        f"TVD {row['max_at_tvd_m']:.1f} m. Risk of {risk}.")
     if security['crossings']:
-        st.caption('Crossings / boundary contacts')
+        st.caption('Crossings / Boundary Contacts' if compact else 'Crossings / boundary contacts')
         st.dataframe(pd.DataFrame([{'Boundary': row['boundary'], 'MD (m)': f"{row['md_m']:.1f}",
             'TVD (m)': f"{row['tvd_m']:.1f}", 'Pressure (psi)': f"{row['pressure_psi']:.0f}"}
             for row in security['crossings']]), hide_index=True,

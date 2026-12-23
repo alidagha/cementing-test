@@ -2157,6 +2157,22 @@ def before_gux_r4(source, filename):
     return parent
 
 
+UAT28_A_PARENT = "f9991393c995bc6bf9a5bde660f8bb06a55a8266"
+UAT28_A_SOURCE_PINS = {'phase_1_doc_control.py': ('a328db3bbc89d9e7d49b2f42d6dc1b6b340095362ad7a232edf6d7d05b2d8a45', 'ed486dfc4a11c049103694268d205a8d1c860c2fbcff1333c3651e50e7edd6dc'), 'phase_2_3_well_data.py': ('2753c13c587c5154fe6b3c0772d51ce23d9abd892399b00f6cdaafd0d4fe8fcc', '4b9a94d8b8fd74856fdcde9425b4316cf56342614eceaca05817861ef642efd3'), 'formation_pressure_ui.py': ('dd19bee4958f4bf1bf9398d11caf984d700140d29cd54a5bc6e9ea8998dfa802', '84d383786a9120440e481f0470747300074833483382035f649d517d9a680683')}
+
+
+def before_uat28_a(source, filename):
+    """Strict UI-only inverse; retain original GUX and older authorities."""
+    if filename not in UAT28_A_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_A_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_A_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2164,7 +2180,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(Path(filename).read_bytes(), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(Path(filename).read_bytes(), filename), filename), filename),
         filename)
 
 

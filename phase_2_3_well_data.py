@@ -192,7 +192,7 @@ def _render_schematic_inputs(load_sig):
         return
     if not inputs:
         return
-    ui_sections.subsection_heading("Well schematic — additional drawing data")
+    ui_sections.section_heading("Well Schematic")
     st.caption("Drawing only; Hardware remains authoritative for calculations.")
     if st.session_state.get("_schematic_input_error"):
         st.warning(st.session_state["_schematic_input_error"])
@@ -285,58 +285,63 @@ def _commit_hardware_grade_only(edited, previous):
     return edited
 
 
-def _render_well_profile():
+def _render_well_profile(geometry_slot=None):
     geometry = st.session_state["well_geometry"]
     geothermal = st.session_state["geothermal_config"]
-    st.session_state["_w_geometry_type"] = geometry.get("type")
-    st.selectbox("Well geometry", ["Vertical", "Directional"], index=None,
-                 key="_w_geometry_type", on_change=_commit_profile_widget,
-                 args=("well_geometry", "type", "_w_geometry_type"))
-    if geometry.get("type") == "Vertical":
-        suggestion = _vertical_td_suggestion()
-        if suggestion is not None:
-            st.session_state["_w_vertical_td"] = suggestion
-            _commit_profile_widget("well_geometry", "td_m", "_w_vertical_td")
-        _profile_number("TD / MD (m)", "well_geometry", "td_m", "_w_vertical_td",
-                        min_value=0.0, step=10.0, format="%.1f")
-    elif geometry.get("type") == "Directional":
-        st.caption("Start at MD 0; MD must increase in station order.")
-        key = f"_survey_editor_{st.session_state.get('last_loaded_hash', 'new')}"
-        persistent_data_editor(geometry["survey"], key=key, persist_to=("well_geometry", "survey"),
-                               num_rows="dynamic", hide_index=True,
-                               column_config={c: st.column_config.NumberColumn(
-                                   "MD (m)" if c == "MD" else c + " (°)",
-                                   format="%.2f", alignment="center") for c in SURVEY_COLUMNS})
-    refresh_well_derived(st.session_state)
-    cols = st.columns(2)
-    for col, field, label in zip(cols, ("geo_md", "geo_tvd"), ("MD (m)", "TVD (m)")):
-        value = st.session_state[field]
-        col.metric(label, "—" if value is None else f"{value:.2f}")
-    if geometry.get("type") == "Directional" and not st.session_state["_survey_result"].empty:
-        raw = st.session_state["_survey_result"]
-        display = raw.assign(**{"DLS (deg/100 m)": raw["DLS (deg/100 m)"] * 0.3048})
-        st.dataframe(display, hide_index=True,
-                     column_config={column: st.column_config.NumberColumn(
-                         "DLS (deg/100 ft)" if column == "DLS (deg/100 m)" else column + " (m)",
-                         format="%.3f" if column == "DLS (deg/100 m)" else "%.2f", alignment="center")
-                         for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})
-    _profile_number("Surface Temperature (degF)", "geothermal_config", "surface_temp",
+    with geometry_slot if geometry_slot is not None else st.container():
+        with ui_sections.section_panel("phase2_geometry", "Well Geometry & Trajectory"):
+            st.session_state["_w_geometry_type"] = geometry.get("type")
+            ui_sections.subsection_heading("Well Geometry")
+            st.selectbox("Well Geometry", ["Vertical", "Directional"], index=None,
+                         key="_w_geometry_type", on_change=_commit_profile_widget,
+                         args=("well_geometry", "type", "_w_geometry_type"))
+            if geometry.get("type") == "Vertical":
+                suggestion = _vertical_td_suggestion()
+                if suggestion is not None:
+                    st.session_state["_w_vertical_td"] = suggestion
+                    _commit_profile_widget("well_geometry", "td_m", "_w_vertical_td")
+                _profile_number("TD / MD (m)", "well_geometry", "td_m", "_w_vertical_td",
+                                min_value=0.0, step=10.0, format="%.1f")
+            elif geometry.get("type") == "Directional":
+                ui_sections.subsection_heading("Directional Survey")
+                st.caption("Start at MD 0; MD must increase in station order.")
+                key = f"_survey_editor_{st.session_state.get('last_loaded_hash', 'new')}"
+                persistent_data_editor(geometry["survey"], key=key, persist_to=("well_geometry", "survey"),
+                                       num_rows="dynamic", hide_index=True,
+                                       column_config={c: st.column_config.NumberColumn(
+                                           "MD (m)" if c == "MD" else c + " (°)",
+                                           format="%.2f", alignment="center") for c in SURVEY_COLUMNS})
+            refresh_well_derived(st.session_state)
+            ui_sections.subsection_heading("Trajectory Results")
+            cols = st.columns(2)
+            for col, field, label in zip(cols, ("geo_md", "geo_tvd"), ("MD (m)", "TVD (m)")):
+                value = st.session_state[field]
+                col.metric(label, "—" if value is None else f"{value:.2f}")
+            if geometry.get("type") == "Directional" and not st.session_state["_survey_result"].empty:
+                raw = st.session_state["_survey_result"]
+                display = raw.assign(**{"DLS (deg/100 m)": raw["DLS (deg/100 m)"] * 0.3048})
+                st.dataframe(display, hide_index=True,
+                             column_config={column: st.column_config.NumberColumn(
+                                 "DLS (deg/100 ft)" if column == "DLS (deg/100 m)" else column + " (m)",
+                                 format="%.3f" if column == "DLS (deg/100 m)" else "%.2f", alignment="center")
+                                 for column in ("MD", "TVD", "DLS (deg/100 m)", "North", "East", "Horizontal Departure")})
+    _profile_number("Surface Temperature (°F)", "geothermal_config", "surface_temp",
                     "_w_surface_temp", step=1.0, format="%.2f")
     st.session_state["_w_temperature_source"] = geothermal.get("source")
-    st.selectbox("Temperature source", ["BHST", "Temperature Gradient"], index=None,
+    st.selectbox("Temperature Source", ["BHST", "Temperature Gradient"], index=None,
                  key="_w_temperature_source", on_change=_commit_profile_widget,
                  args=("geothermal_config", "source", "_w_temperature_source"))
     source = geothermal.get("source")
     if source == "BHST":
-        _profile_number("BHST (degF)", "geothermal_config", "value", "_w_geothermal_bhst",
+        _profile_number("BHST (°F)", "geothermal_config", "value", "_w_geothermal_bhst",
                         step=1.0, format="%.2f")
-        field, label = "geo_gradient", "Gradient (degF/100ft)"
+        field, label = "geo_gradient", "Gradient (°F/100ft)"
     elif source == "Temperature Gradient":
-        _profile_number("Gradient (degF/100ft)", "geothermal_config", "value", "_w_geothermal_gradient",
+        _profile_number("Gradient (°F/100ft)", "geothermal_config", "value", "_w_geothermal_gradient",
                         step=0.01, format="%.3f")
-        field, label = "bhst", "BHST (degF)"
+        field, label = "bhst", "BHST (°F)"
     else:
-        field, label = "bhst", "BHST (degF)"
+        field, label = "bhst", "BHST (°F)"
     refresh_well_derived(st.session_state)
     value = st.session_state[field]
     st.metric(label, "—" if value is None else f"{value:.3f}")
@@ -394,7 +399,7 @@ def render():
     placement = st.session_state.get("placement_config", {})
     if (placement.get("job_type") == st.session_state.get("job_type")
             and placement.get("target_row") == "__manual__"):
-        bounded.append((placement, "manual_depth_m", "Measured target depth (m MD)", 0.0, None, False))
+        bounded.append((placement, "manual_depth_m", "Measured Target Depth (m MD)", 0.0, None, False))
     if placement.get("job_type") == st.session_state.get("job_type"):
         bounded.extend((placement, field, label, 0.0, None, False)
                        for field, label, _ in EXCESS_FIELDS if placement.get(field) is not None)
@@ -440,9 +445,10 @@ def render():
                     for raw, desc in zip(table[field], table["Description"])
                 ], index=table.index, dtype=object)
 
+    section_slots = [st.container() for _ in range(8)]
     # --- SECTION 1: TUBULAR AND CASING HARDWARE ---
-    with ui_sections.section_panel("phase2_hardware", "Tubular and casing hardware"):
-        st.markdown("Double-click to edit. For **Open Hole Size**, Weight is automatically zero; ID is Bit Size.")
+    with section_slots[0], ui_sections.section_panel("phase2_hardware", "Tubular & Casing Hardware"):
+        st.markdown("Double-click a cell to edit. For Open Hole Size, Weight is set to zero and ID equals Bit Size.")
     
         # Hold unfinished grid rows separately: an MD entered before Description
         # is a real operator edit, but must not become a hardware/export row yet.
@@ -631,9 +637,9 @@ def render():
             st.rerun()
 
         for warn in dimension_warnings:
-            st.warning(f"⚠ **Tubular Geometry Alert:** {warn}")
+            st.warning(f"**Tubular Geometry:** {warn}")
 
-    with ui_sections.section_panel("phase2_placement", "Cement placement reference"):
+    with section_slots[2], ui_sections.section_panel("phase2_placement", "Cement Placement"):
         job_type = st.session_state.get("job_type", "")
         placement = st.session_state.setdefault("placement_config", {})
         if placement.get("job_type") != job_type:
@@ -662,7 +668,7 @@ def render():
             selected = placement.get("target_row", "")
             selected = selected if selected in options else ""
             placement["target_row"] = st.selectbox(
-                "Target shoe / treatment depth source",
+                "Target Depth Source",
                 options,
                 index=options.index(selected),
                 format_func=lambda token: ("Select a hardware row or enter a measured depth" if not token
@@ -675,7 +681,7 @@ def render():
             if placement["target_row"] == "__manual__":
                 manual_key = _placement_widget_key("manual_depth_m")
                 placement["manual_depth_m"] = st.number_input(
-                    "Measured target depth (m MD)", min_value=0.0, step=1.0,
+                    "Measured Target Depth (m MD)", min_value=0.0, step=1.0,
                     value=float(placement.get("manual_depth_m") or 0.0),
                     key=manual_key, on_change=_commit_placement, args=("manual_depth_m", manual_key),
                     help="0 means not entered; only a measured job-specific depth is printed."
@@ -687,7 +693,7 @@ def render():
             host = host if host in host_options else ""
             host_key = _placement_widget_key("host_row")
             placement["host_row"] = st.selectbox(
-                "Tie Back host (the existing casing / liner)", host_options,
+                "Tie Back Host", host_options,
                 index=host_options.index(host),
                 format_func=lambda token: hosts[token]["label"] if token else "Select the actual host",
                 key=host_key, on_change=_commit_placement, args=("host_row", host_key)
@@ -700,34 +706,37 @@ def render():
         else:
             if coverage:
                 st.warning(f"Pumping Simulation — Phase II & III: {coverage}")
-        if job_type == materials_db.CT_JOB:
-            from well_schematic_adapter import prepare_schematic, source_signature
-            try:
-                presentation = prepare_schematic(st.session_state)
-                signature = source_signature(st.session_state)
-                if st.session_state.get("_well_schematic_source") != signature:
+        with section_slots[3]:
+            if job_type == materials_db.CT_JOB:
+                ui_sections.section_heading("Well Schematic")
+                from well_schematic_adapter import prepare_schematic, source_signature
+                try:
+                    presentation = prepare_schematic(st.session_state)
+                    signature = source_signature(st.session_state)
+                    if st.session_state.get("_well_schematic_source") != signature:
+                        invalidate_document(st.session_state)
+                    st.session_state["_well_schematic_source"] = signature
+                    if not presentation["available"]:
+                        st.info(presentation["message"])
+                        st.caption("; ".join(presentation["missing_geometry"]))
+                    elif st.button("Preview Well Schematic", key="_ct_schematic_preview"):
+                        from well_report import render_schematic_png
+                        st.image(render_schematic_png(presentation))
+                except ValueError as exc:
+                    st.session_state.pop("_well_schematic_source", None)
                     invalidate_document(st.session_state)
-                st.session_state["_well_schematic_source"] = signature
-                if not presentation["available"]:
-                    st.info(presentation["message"])
-                    st.caption("; ".join(presentation["missing_geometry"]))
-                elif st.button("Preview Well Schematic", key="_ct_schematic_preview"):
-                    from well_report import render_schematic_png
-                    st.image(render_schematic_png(presentation))
-            except ValueError as exc:
-                st.session_state.pop("_well_schematic_source", None)
-                invalidate_document(st.session_state)
-                st.warning(str(exc))
-        else:
-            _render_schematic_inputs(load_sig)
-        for field, label, _ in EXCESS_FIELDS:
-            widget_key = _placement_widget_key(field)
-            st.session_state[widget_key] = placement.get(field)
-            placement[field] = st.number_input(
-                label, min_value=0.0, step=0.1, value=None,
-                key=widget_key, on_change=_commit_placement, args=(field, widget_key),
-                help="Enter percentage points (25 means 25%). Leave blank if not supplied."
-            )
+                    st.warning(str(exc))
+            else:
+                _render_schematic_inputs(load_sig)
+        for (field, label, _), column in zip(EXCESS_FIELDS, st.columns(2)):
+            with column:
+                widget_key = _placement_widget_key(field)
+                st.session_state[widget_key] = placement.get(field)
+                placement[field] = st.number_input(
+                    label.replace(" %", " (%)"), min_value=0.0, step=0.1, value=None,
+                    key=widget_key, on_change=_commit_placement, args=(field, widget_key),
+                    help="Enter percentage points (25 means 25%). Leave blank if not supplied."
+                )
         if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
             widget_key = _placement_widget_key("chart_excess_mode")
             st.session_state[widget_key] = placement.get("chart_excess_mode")
@@ -738,57 +747,56 @@ def render():
         if job_type != materials_db.CT_JOB and placement["target_row"] == "__manual__" and measured_depth(placement.get("manual_depth_m")) is None:
             st.warning("Enter the actual target depth before citing it in the executive summary.")
 
-    st.markdown("---")
     
     # --- SECTION 2: DRILLING FLUID DATA ---
-    with ui_sections.section_panel("phase2_drilling_fluid", "Drilling fluid data"):
+    with section_slots[4], ui_sections.section_panel("phase2_drilling_fluid", "Drilling Fluid"):
     
         col_m1, col_m2, col_m3, col_m4 = st.columns(4)
         with col_m1:
             _seed("_w_mud_type", "mud_type")
             if st.session_state["_w_mud_type"] not in MUD_TYPES:
                 st.session_state["_w_mud_type"] = MUD_TYPES[0]
-            st.selectbox("Mud type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
+            st.selectbox("Mud Type", MUD_TYPES, key="_w_mud_type", on_change=_commit_well_widget, args=("mud_type",))
             st.session_state["mud_type"] = st.session_state["_w_mud_type"]
         
         with col_m2:
             st.text_input(
-                "Mud weight (pcf)", 
+                "Mud Weight (pcf)", 
                 value=st.session_state["mud_density"], key="_w_mud_density", on_change=_commit_well_widget, args=("mud_density",),
                 help="Single density (e.g. 82.0) or range (e.g. 80-82)"
             )
             # General density keeps its mean; only automatic BHSP uses the upper end.
             _eff_md = parse_effective_numeric(st.session_state["mud_density"], default=None)
-            if _eff_md is not None:
+            if _eff_md is not None and any(c in st.session_state["mud_density"] for c in "-/"):
                 is_range = any(c in st.session_state["mud_density"] for c in "-/")
-                density_caption = f"↳ Effective density: **{_eff_md:.1f} pcf**" + (" (range mean)" if is_range else "")
+                density_caption = f"↳ Effective Mud Weight: **{_eff_md:.1f} pcf**" + (" (range mean)" if is_range else "")
                 if is_range:
                     try:
                         bhsp_density = require_bhsp_density(st.session_state["mud_density"])
                     except ValueError:
                         pass  # Invalid ranges have no valid BHSP basis to display.
                     else:
-                        density_caption += f"; BHSP density basis: **{bhsp_density:.1f} pcf** (upper end)"
+                        density_caption += f"; BHSP Density Basis: **{bhsp_density:.1f} pcf** (upper end)"
                 st.markdown(density_caption)
         
         with col_m3:
             st.text_input(
-                "Plastic viscosity (cP)", 
+                "Plastic Viscosity (cP)", 
                 value=st.session_state["plastic_viscosity"], key="_w_plastic_viscosity", on_change=_commit_well_widget, args=("plastic_viscosity",),
                 help="e.g. 45 or 45-50"
             )
             _eff_pv = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
-            if _eff_pv is not None:
+            if _eff_pv is not None and any(c in st.session_state["plastic_viscosity"] for c in "-/"):
                 st.markdown(f"↳ Effective: **{_eff_pv:.1f} cP**" + (" (range mean)" if any(c in st.session_state["plastic_viscosity"] for c in "-/") else ""))
         
         with col_m4:
             st.text_input(
-                "Yield point (lb/100ft²)", 
+                "Yield Point (lb/100ft²)", 
                 value=st.session_state["yield_point"], key="_w_yield_point", on_change=_commit_well_widget, args=("yield_point",),
                 help="e.g. 15 or 10-20"
             )
             _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
-            if _eff_yp is not None:
+            if _eff_yp is not None and any(c in st.session_state["yield_point"] for c in "-/"):
                 st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
         # Clean bridge for mathematical models downstream
@@ -796,17 +804,17 @@ def render():
         st.session_state["effective_pv"] = parse_effective_numeric(st.session_state["plastic_viscosity"], default=None)
         st.session_state["effective_yp"] = parse_effective_numeric(st.session_state["yield_point"], default=None)
 
-        if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
-            from formation_pressure_ui import render_formation_inputs
-            render_formation_inputs(st.session_state, _commit_well_widget)
+        with section_slots[6], ui_sections.section_panel("phase2_formation", "Formation Pressure & BHSP"):
+            if job_type in materials_db.JOB_TYPES and chart_job_kind(job_type) is not None:
+                from formation_pressure_ui import render_formation_inputs
+                render_formation_inputs(st.session_state, _commit_well_widget, compact=True)
+            formation_panel = st.container()
 
-    st.markdown("---")
     
     # --- SECTION 3: GEOTHERMAL TEMPERATURE PROFILE ---
-    with ui_sections.section_panel("phase2_geothermal", "Geothermal temperature profile"):
-        _render_well_profile()
-        cols = st.columns(2)
-        with cols[0]:
+    with section_slots[5], ui_sections.section_panel("phase2_geothermal", "Geothermal Profile"):
+        _render_well_profile(section_slots[1])
+        with st.container():
             _seed("_w_bhct", "bhct")
             st.number_input("BHCT (°F)", value=None, min_value=60.0, max_value=400.0,
                             step=5.0, key="_w_bhct", on_change=_commit_well_widget, args=("bhct",),
@@ -823,7 +831,7 @@ def render():
             if (st.session_state["bhct"] is not None and st.session_state["bhst"] is not None
                     and st.session_state["bhct"] > st.session_state["bhst"]):
                 st.error("BHCT cannot exceed BHST; correct the well temperature before Lab review.")
-        with cols[1]:
+        with formation_panel:
             _seed("_w_bhsp", "bhsp")
             precise_pressure = hardware_number(st.session_state["bhsp"])
             if auto_fields["bhsp"] and st.session_state["bhsp"] not in (None, "") and precise_pressure is not None:
@@ -836,4 +844,5 @@ def render():
         st.session_state["well_data"] = get_well_data()
 
         from formation_pressure_ui import render_static_security
-        render_static_security(st.session_state)
+        with section_slots[7], ui_sections.section_panel("phase2_security", "Static Well Security"):
+            render_static_security(st.session_state, compact=True)
