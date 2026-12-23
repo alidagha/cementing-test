@@ -1368,6 +1368,11 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
         assert kind == expected_kind and key.startswith(owners)
         if app.radio(key="_app_mode_key").value == "phase4" and key in ("_w_preflush_name_choice", "_w_preflush_name_custom"):
             label = "Material Name" if key == "_w_preflush_name_choice" else "Custom Material Name"
+    if app.radio(key="_app_mode_key").value == "phase5":
+        label = {"Dead volume (bbl)":"Dead Volume (bbl)", "Mixing tank":"Mixing Tank",
+                 "Base cement":"Base Cement", "Top of cement":"Top of Cement",
+                 "Top of cement depth (m MD)":"Top of Cement Depth (m MD)",
+                 "Word Bottom override (m MD)":"Word Bottom Override (m MD)"}.get(label, label)
     assert matches[0].label == label
     return matches[0]
 

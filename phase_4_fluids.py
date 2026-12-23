@@ -376,7 +376,12 @@ def render():
                 )
                 st.caption("Density source: Phase II & III.")
                 if _mud_density_set and any(c in disp_density_text for c in "-/"):
-                    st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf** (range mean)")
+                    try:
+                        require_fluid_density(fluid, disp_density_text)
+                    except ValueError:
+                        pass  # Invalid source stays visible; no range-mean claim.
+                    else:
+                        st.markdown(f"↳ Effective: **{disp_effective_density:.1f} pcf** (range mean)")
             else:
                 p["density"] = st.text_input(
                     "Density (pcf)",

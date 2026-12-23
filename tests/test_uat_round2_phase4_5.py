@@ -316,9 +316,9 @@ def test_uat28_b_fixed_phase4_inverse_preserves_historical_mutation_boundaries()
     from pathlib import Path
     from subprocess import check_output
     import pytest
-    from tests.hpna03c_compatibility import before_uat28_b, UAT28_B_PARENT, before_gux_r4, GUX_R4_BASE
+    from tests.hpna03c_compatibility import before_uat28_b, UAT28_B_PARENT, before_gux_r4, GUX_R4_BASE, before_uat28_c
     filename = "phase_4_fluids.py"
-    live = Path(filename).read_bytes()
+    live = before_uat28_c(Path(filename).read_bytes(), filename)
     parent = check_output(["git", "show", f"{UAT28_B_PARENT}:{filename}"])
     assert before_uat28_b(live, filename) == parent
     assert before_gux_r4(parent, filename) == check_output(["git", "show", f"{GUX_R4_BASE}:{filename}"])
@@ -331,3 +331,38 @@ def test_uat28_b_fixed_phase4_inverse_preserves_historical_mutation_boundaries()
             before_gux_r4(bad, filename)
     unrelated = Path("phase_6_spacer.py").read_bytes()
     assert before_uat28_b(unrelated, "phase_6_spacer.py") == unrelated
+
+
+def test_uat28_c_fixed_parent_inverse_and_mutation_boundaries():
+    from pathlib import Path
+    from subprocess import check_output
+    from tests.hpna03c_compatibility import before_uat28_c, UAT28_C_PARENT, UAT28_C_SOURCE_PINS
+    import pytest
+    for filename in UAT28_C_SOURCE_PINS:
+        live = Path(filename).read_bytes()
+        parent = check_output(["git", "show", f"{UAT28_C_PARENT}:{filename}"])
+        assert before_uat28_c(live, filename) == parent
+        for bad in (parent, live[:-1], live + b"# unauthorized\n", bytes([live[0] ^ 1]) + live[1:], live + live):
+            with pytest.raises(AssertionError):
+                before_uat28_c(bad, filename)
+    unrelated = Path("phase_6_spacer.py").read_bytes()
+    assert before_uat28_c(unrelated, "phase_6_spacer.py") == unrelated
+
+
+def test_uat28_c_displacement_mean_requires_genuine_positive_range():
+    case = audit.AuditRegressions()
+    for raw, show in (("80-82", True), ("80/82", True), ("81", False), ("", False),
+                      ("80-", False), ("bad-value", False), ("-118", False), ("-80/-82", False)):
+        app = case.app({"mud_density":raw, "fluids_config":{"active":["Displacement Fluid"],
+                        "params":{"Displacement Fluid":{"volume":10.,"pump_rate":"2"}}}})
+        case.phase(app, "phase4")
+        means = [m.value for m in app.markdown if "(range mean)" in m.value]
+        assert bool(means) == show, (raw, means)
+        if show:
+            assert means == ["↳ Effective: **81.0 pcf** (range mean)"]
+        assert app.text_input(key="den_disp_live").disabled
+        assert app.session_state['mud_density'] == raw
+    case.phase(app, "phase2_3")
+    app.text_input(key="_w_mud_density").set_value("80-82").run()
+    case.phase(app, "phase4")
+    assert any("**81.0 pcf** (range mean)" in m.value for m in app.markdown)

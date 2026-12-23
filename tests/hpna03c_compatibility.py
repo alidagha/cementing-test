@@ -2189,6 +2189,22 @@ def before_uat28_b(source, filename):
     return parent
 
 
+UAT28_C_PARENT = "0bbbbf53cce76ab31e767754488bcdc22efa339b"
+UAT28_C_SOURCE_PINS = {'phase_4_fluids.py': ('893e33ac5c72b21c97ed9280117be19c94402a4080f9103e0a89620d43b25934', '9b6642165a0ecadbf123243b8a77bded7cae5e3ca0f4e6c765538632c42e72fd'), 'phase_5_cement.py': ('c06f4fecbee4e36f30b0309ae18d0c57d30923ef6e994d0d9dcc778ef10ad10a', '3f1d8fa38b99f8d9748ec2a00af435b68f7d427308a85f03ed05af8da9e5e493')}
+
+
+def before_uat28_c(source, filename):
+    """Strict approved Phase-V/caption inverse; earlier pins remain immutable."""
+    if filename not in UAT28_C_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_C_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_C_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2196,7 +2212,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(Path(filename).read_bytes(), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(Path(filename).read_bytes(), filename), filename), filename), filename), filename),
         filename)
 
 

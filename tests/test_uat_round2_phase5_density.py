@@ -177,7 +177,7 @@ class Round2DensityUAT(unittest.TestCase):
         proto = self.editor(app).proto
         self.assertEqual(list(proto.column_order), REQUIRED_ADDITIVE_COLUMNS + ['Density'])
         config = json.loads(proto.columns)['Density']
-        self.assertEqual(config['label'], 'Measured density (g/cm³)')
+        self.assertEqual(config['label'], 'Additive Density (g/cm³)')
         self.assertEqual(config['type_config']['format'], '%.2f')
         self.assertFalse(config.get('disabled', False))
 
@@ -283,17 +283,18 @@ def test_u23_metric_auto_manual_and_caption_authority():
     from phase_5_cement import _equivalent_slurry_volume
     p=app.session_state['cement_params']['Main']; vol=app.session_state['fluid_data']['Main']['volume']
     before=deepcopy(p)
-    actual=next(m for m in app.metric if m.label=='Equivalent slurry volume')
+    actual=next(m for m in app.metric if m.label=='Equivalent Slurry Volume')
     assert actual.value==_equivalent_slurry_volume(vol,p['mix_water'],p['dead_vol'])
     assert p==before
     labels=[m.label for m in app.metric]
-    assert labels[:5]==['Calculated yield','Total sacks','Fresh water','Total solution','Equivalent slurry volume']
-    next(c for c in app.checkbox if c.label=='Manual Override (Custom Yield/Water)').check().run()
+    assert labels[:2]==['Programmed Volume (bbl)','Target Density (pcf)']
+    assert labels[2:7]==['Calculated Yield','Total Sacks','Fresh Water','Total Solution','Equivalent Slurry Volume']
+    next(c for c in app.checkbox if c.label=='Manual Override (Yield & Fresh Water)').check().run()
     case.healthy(app)
     water=next(w for w in app.number_input if w.label=='Custom Fresh Water (bbl)')
     water.set_value(60.).run();p=app.session_state['cement_params']['Main']
-    assert next(m.value for m in app.metric if m.label=='Equivalent slurry volume')==_equivalent_slurry_volume(vol,60,p['dead_vol'])
-    assert 'Total solution' not in [m.label for m in app.metric]
+    assert next(m.value for m in app.metric if m.label=='Equivalent Slurry Volume')==_equivalent_slurry_volume(vol,60,p['dead_vol'])
+    assert 'Total Solution' not in [m.label for m in app.metric]
     app.session_state['rig_name']='Rig **45**';case.phase(app,'phase2_3')
     caption=next(c.value for c in app.caption if c.value.startswith('📍'))
     assert 'Rig \\*\\*45\\*\\*' in caption
