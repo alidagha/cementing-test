@@ -64,35 +64,38 @@ def _commit_lab_qc(slurry: str, field: str, widget_key: str) -> None:
 
 
 def _render_thickening_test(slurry, qc, load_sig):
-    with ui_sections.section_panel(get_slurry_key(slurry, "thickening_panel"), "Thickening time test"):
-        columns = st.columns(3)
+    with ui_sections.section_panel(get_slurry_key(slurry, "thickening_panel"), "Thickening Time & Surface Sample"):
+        columns = st.columns(2)
+        milestones = st.columns(3)
+        hardening = st.container()
         for i, (field, label, kind) in enumerate(THICKENING_TEST_FIELDS):
             if field == "thickening_enter_time":
                 hours_key = f"_qc_surface_hours_{get_slurry_key(slurry, 'in')}_{load_sig}"
                 if hours_key not in st.session_state:
                     value = qc.get("surface_hardened_hours")
                     st.session_state[hours_key] = float(value) if value is not None else None
-                qc["surface_hardened_hours"] = columns[i % 3].number_input(
+                qc["surface_hardened_hours"] = hardening.number_input(
                     "Surface Sample Hardening Time (h)",
                     min_value=0.0, step=0.25, value=None, key=hours_key,
                     on_change=_commit_lab_qc, args=(slurry, "surface_hardened_hours", hours_key),
                     help="Hours until the surface sample's hardened condition was observed; independent of Thickening Time."
                 )
                 continue
+            column = columns[0 if field == "thickening_test_start" else 1] if i < 3 else milestones[i - 3]
             key = f"_qc_{field}_{get_slurry_key(slurry, 'in')}_{load_sig}"
             if key not in st.session_state:
                 value = qc.get(field)
                 st.session_state[key] = (float(value) if value is not None else None) if kind == "number" else ("" if value is None else str(value))
             args = (slurry, field, key)
             if kind == "number":
-                columns[i % 3].number_input(label, value=None, key=key,
+                column.number_input(label, value=None, key=key,
                                            on_change=_commit_lab_qc, args=args,
                                            help="Finite numeric cell value; no integer-only or range restriction.")
             else:
                 help_text = ("Wall-clock start, 00:00–23:59 or exactly 24:00." if kind == "clock" else
                              "Elapsed test time, 00:00–24:00." if kind == "elapsed" else
                              "Elapsed milestone time, greater than 00:00 and at most 24:00.")
-                columns[i % 3].text_input(f"{label} (HH:MM)", key=key,
+                column.text_input(f"{'Time to ' if kind == 'duration' else ''}{label} (HH:MM)", key=key,
                                          on_change=_commit_lab_qc, args=args, help=help_text)
         try:
             validate_thickening_test(qc)
@@ -116,7 +119,7 @@ def _commit_compressive(slurry, test, field, key):
 
 
 def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
-    with ui_sections.section_panel(get_slurry_key(slurry, "compressive_panel"), "Compressive strength test"):
+    with ui_sections.section_panel(get_slurry_key(slurry, "compressive_panel"), "Compressive Strength Test"):
         data = compressive_inputs(qc)
         for test, title in (("uca", "UCA"), ("crush", "Crush Test")):
             row = data[test]
@@ -128,21 +131,21 @@ def _render_compressive(slurry, qc, load_sig, bhst, bhsp):
                         args=(slurry, test, "selected", key))
             if not row["selected"]:
                 continue
-            st.markdown(f"{title}: Temperature = {bhst} °F (BHST); Pressure = {_bhsp_display(bhsp)} psi (BHSP)")
             columns = st.columns(len(COMPRESSIVE_TEST_FIELDS[test]))
             for column, (field, label) in zip(columns, COMPRESSIVE_TEST_FIELDS[test]):
                 key = prefix + field + "_" + load_sig
                 if key not in st.session_state:
                     value = row[field]
                     st.session_state[key] = None if value in (None, "") else float(value)
-                column.number_input(label, value=None, key=key, format="%.17g",
+                display_label = f"CS at {int(field[3:])} h (psi)" if test == "uca" else label
+                column.number_input(display_label, value=None, key=key, format="%.17g",
                                     on_change=_commit_compressive, args=(slurry, test, field, key),
                                     help="Measured finite nonnegative value; blank is an unfinished draft.")
         try:
             payload = validate_compressive_test(qc)
             for test, title in (("uca", "UCA"), ("crush", "Crush Test")):
-                if payload[test]["selected"]:
-                    st.info(f"{title} result: {payload[test]['result']} psi")
+                if test == "crush" and payload[test]["selected"]:
+                    st.info(f"Crush Strength (psi): {payload[test]['result']}")
             return payload, True
         except ValueError as exc:
             st.caption(f"{slurry}: {exc}. Unfinished values remain saved.")
@@ -302,7 +305,8 @@ def _render_rheology(slurry, qc, load_sig, *, mud_owner=None):
     token = get_slurry_key(slurry, "").strip("_") if mud_owner is None else "spacer_mud_system"
     if mud_owner is not None:
         load_sig = "_".join(mud_owner)
-    with ui_sections.section_panel(f"rheology_{token}_panel", "Rheology test"):
+    with ui_sections.section_panel(f"rheology_{token}_panel", "Rheology Test"):
+        result_slots = {}
         for dataset, label in RHEOLOGY_DATASETS:
             initial = new_rheology_dataset()
             row = data.setdefault(dataset, initial)
@@ -318,19 +322,18 @@ def _render_rheology(slurry, qc, load_sig, *, mud_owner=None):
                             args=(slurry, dataset, "selected", key, None, mud_owner))
             if not row.get("selected", False):
                 continue
-            condition = "Surface" if dataset == "surface_down" else f"{st.session_state.get('well_data', {}).get('bhct', st.session_state.get('bhct'))} °F (BHCT)"
-            st.markdown(f"{label}: {condition}")
             readings = row.setdefault("readings", {})
-            for rpm in RPM_ORDER:
-                key = prefix + str(rpm) + "_" + load_sig
-                if key not in st.session_state:
-                    value = readings.get(str(rpm), "")
-                    st.session_state[key] = "" if value is None else str(value)
-                st.text_input(f"{rpm} RPM", key=key,
-                                  on_change=_commit_rheology,
-                                  args=(slurry, dataset, "readings", key, rpm, mud_owner))
+            for speeds in (RPM_ORDER[:4], RPM_ORDER[4:]):
+                for column, rpm in zip(st.columns(len(speeds)), speeds):
+                    key = prefix + str(rpm) + "_" + load_sig
+                    if key not in st.session_state:
+                        value = readings.get(str(rpm), "")
+                        st.session_state[key] = "" if value is None else str(value)
+                    column.text_input(f"{rpm} RPM", key=key,
+                                      on_change=_commit_rheology,
+                                      args=(slurry, dataset, "readings", key, rpm, mud_owner))
             columns = st.columns(2)
-            for column, field, gel_label in zip(columns, ("gel_10_sec", "gel_10_min"), ("10 Sec Gel", "10 Min Gel")):
+            for column, field, gel_label in zip(columns, ("gel_10_sec", "gel_10_min"), ("10 s Gel", "10 min Gel")):
                 key = prefix + field + "_" + load_sig
                 if key not in st.session_state:
                     value = row.get(field, "")
@@ -339,6 +342,7 @@ def _render_rheology(slurry, qc, load_sig, *, mud_owner=None):
                                   on_change=_commit_rheology,
                                   args=(slurry, dataset, field, key),
                                   help="Enter a finite measured number. Both Gel fields are required for a selected dataset.")
+            result_slots[dataset] = st.container()
         try:
             result, issues = build_lab_rheology(qc, slurry)
         except ValueError as exc:
@@ -347,9 +351,8 @@ def _render_rheology(slurry, qc, load_sig, *, mud_owner=None):
         for dataset, label in RHEOLOGY_DATASETS:
             row = result[dataset]
             if row["selected"] and row["pv_cp"] is not None:
-                st.caption(label)
-                columns = st.columns(2)
-                for column, title, field, decimals in zip(columns, ("PV (cP)", "Ty (lbf/100ft²)"),
+                columns = result_slots[dataset].columns(2)
+                for column, title, field, decimals in zip(columns, ("PV (cP)", "Ty (lbf/100 ft²)"),
                                                            ("pv_cp", "ty_lbf_100ft2"), (3, 2)):
                     column.metric(title, f"{row[field]:.{decimals}f}")
         for issue in issues:
@@ -361,62 +364,66 @@ def _render_mud_lab(load_sig):
     """Measured source and ordinary Bingham display only; never HB or Word admission."""
     name = materials_db.MUD_LAB_FLUID
     # An unselected empty form is not an operator-created measured record.
-    qc = st.session_state["lab_qc_params"].get(name, {})
-    data = qc.get("rheology", {})
-    row = data.get("bhct_down", new_rheology_dataset())
-    if not isinstance(row, dict) or not isinstance(row.get("readings"), dict):
-        st.warning("Mud requires a canonical BHCT Ramp-Down measurement record; reload/correct the invalid draft.")
-        return
-    prefix = f"_rheo_displacement_fluid_bhct_down_"
-    selected_key = prefix + "selected_" + load_sig
-    if selected_key not in st.session_state:
-        st.session_state[selected_key] = row.get("selected", False)
-    st.checkbox("BHCT — Ramp-Down", key=selected_key,
-                on_change=_commit_rheology, args=(name, "bhct_down", "selected", selected_key))
-    if row.get("selected") is True:
-        for rpm in RPM_ORDER:
-            key = prefix + str(rpm) + "_" + load_sig
-            if key not in st.session_state:
-                value = row["readings"].get(str(rpm), "")
-                st.session_state[key] = "" if value is None else str(value)
-            st.text_input(f"{rpm} RPM", key=key)
-        for column, field, label in zip(st.columns(2), ("gel_10_sec", "gel_10_min"), ("10 Sec Gel", "10 Min Gel")):
-            key = prefix + field + "_" + load_sig
-            if key not in st.session_state:
-                value = row.get(field, "")
-                st.session_state[key] = "" if value is None or value == "-" else str(value)
-            column.text_input(label, key=key,
-                              on_change=_commit_rheology, args=(name, "bhct_down", field, key),
-                              help="Measured lbf/100 ft². Both numeric Gel values are required for confirmation; ordinary Bingham display is unchanged.")
-    try:
-        mud_lab_readings(st.session_state)
-        current = mud_lab_source_signature(st.session_state)
-        values = calculate_cemcade_bingham((rpm, row["readings"].get(str(rpm))) for rpm in RPM_ORDER)
-        if not values["is_valid_bingham"]:
-            raise ValueError(values["validation_message"])
-    except (ValueError, TypeError, OverflowError) as exc:
-        st.warning(str(exc))
-        return
-    columns = st.columns(2)
-    columns[0].metric("PV (cP)", f"{values['pv_cp']:.3f}")
-    columns[1].metric("Ty (lbf/100ft²)", f"{values['ty_lbf_100ft2']:.2f}")
-    try:
-        _, gel_issues = build_lab_rheology(qc, name)
-    except ValueError as exc:
-        gel_issues = [str(exc)]
-    if gel_issues:
-        st.warning("Enter both numeric measured Gel values before confirming Mud lab results.")
-    signatures = st.session_state.setdefault("lab_source_signatures", {})
-    if (not gel_issues and qc.get("reviewed") is True and signatures.get(name) == current
-            and qc.get("review_signature") == lab_review_signature(qc, None)):
-        st.success("Measured Mud BHCT Ramp-Down readings reviewed for the current Mud context.")
-    elif st.button("Confirm measured Mud lab results", key="_confirm_mud_lab_" + load_sig,
-                   help="Confirm these seven actual measured dials and both numeric Gel values; physical instrument provenance remains unverified.",
-                   disabled=bool(gel_issues)):
-        signatures[name] = current
-        qc["reviewed"] = True
-        qc["review_signature"] = lab_review_signature(qc, None)
-        st.rerun()
+    with ui_sections.section_panel("mud_rheology_panel", "Rheology Test"):
+        qc = st.session_state["lab_qc_params"].get(name, {})
+        data = qc.get("rheology", {})
+        row = data.get("bhct_down", new_rheology_dataset())
+        if not isinstance(row, dict) or not isinstance(row.get("readings"), dict):
+            st.warning("Mud requires a canonical BHCT Ramp-Down measurement record; reload/correct the invalid draft.")
+            return
+        prefix = f"_rheo_displacement_fluid_bhct_down_"
+        selected_key = prefix + "selected_" + load_sig
+        if selected_key not in st.session_state:
+            st.session_state[selected_key] = row.get("selected", False)
+        st.checkbox("BHCT — Ramp-Down", key=selected_key,
+                    on_change=_commit_rheology, args=(name, "bhct_down", "selected", selected_key))
+        if row.get("selected") is True:
+            for speeds in (RPM_ORDER[:4], RPM_ORDER[4:]):
+                for column, rpm in zip(st.columns(len(speeds)), speeds):
+                    key = prefix + str(rpm) + "_" + load_sig
+                    if key not in st.session_state:
+                        value = row["readings"].get(str(rpm), "")
+                        st.session_state[key] = "" if value is None else str(value)
+                    column.text_input(f"{rpm} RPM", key=key)
+            for column, field, label in zip(st.columns(2), ("gel_10_sec", "gel_10_min"), ("10 s Gel", "10 min Gel")):
+                key = prefix + field + "_" + load_sig
+                if key not in st.session_state:
+                    value = row.get(field, "")
+                    st.session_state[key] = "" if value is None or value == "-" else str(value)
+                column.text_input(label, key=key,
+                                  on_change=_commit_rheology, args=(name, "bhct_down", field, key),
+                                  help="Measured lbf/100 ft². Both numeric Gel values are required for confirmation; ordinary Bingham display is unchanged.")
+        try:
+            mud_lab_readings(st.session_state)
+            current = mud_lab_source_signature(st.session_state)
+            values = calculate_cemcade_bingham((rpm, row["readings"].get(str(rpm))) for rpm in RPM_ORDER)
+            if not values["is_valid_bingham"]:
+                raise ValueError(values["validation_message"])
+        except (ValueError, TypeError, OverflowError) as exc:
+            st.warning(str(exc))
+            return
+        columns = st.columns(2)
+        columns[0].metric("PV (cP)", f"{values['pv_cp']:.3f}")
+        columns[1].metric("Ty (lbf/100 ft²)", f"{values['ty_lbf_100ft2']:.2f}")
+        try:
+            _, gel_issues = build_lab_rheology(qc, name)
+        except ValueError as exc:
+            gel_issues = [str(exc)]
+        if gel_issues:
+            st.warning("Enter both numeric measured Gel values before confirming Mud lab results.")
+    with ui_sections.section_panel("mud_review_panel", "Lab Review"):
+        signatures = st.session_state.setdefault("lab_source_signatures", {})
+        if (not gel_issues and qc.get("reviewed") is True and signatures.get(name) == current
+                and qc.get("review_signature") == lab_review_signature(qc, None)):
+            st.success("Lab Results Reviewed")
+            st.caption("Measured Mud BHCT Ramp-Down readings reviewed for the current Mud context; physical instrument provenance remains unverified.")
+        elif st.button("Confirm Measured Lab Results", key="_confirm_mud_lab_" + load_sig,
+                       help="Confirm these seven actual measured dials and both numeric Gel values; physical instrument provenance remains unverified.",
+                       disabled=bool(gel_issues)):
+            signatures[name] = current
+            qc["reviewed"] = True
+            qc["review_signature"] = lab_review_signature(qc, None)
+            st.rerun()
 
 
 def get_slurry_key(slurry_name: str, prefix: str) -> str:
@@ -638,7 +645,7 @@ def _canonical_cement_lab_grid(edited, previous):
 
 
 def _spacer_lab_display(grid):
-    """A view only: Cement lab precision, with the original Spacer units."""
+    """UI aliases only; canonical ingredient names, units and precision stay raw."""
     view = grid.copy(deep=True)
     for index, row in grid.iterrows():
         concentration, mass = float(row["Concentration"]), float(row["Mass"])
@@ -646,6 +653,10 @@ def _spacer_lab_display(grid):
                                             else f"{concentration:.2f}")
         view.at[index, "Mass"] = (f"{mass:.1f}" if row["Material"] == "Fresh Water" or mass >= 10
                                  else f"{mass:.2f}")
+    view.loc[view["Material"].eq("O-Spacer"), "Material"] = "Spacer"
+    view["Unit"] = view["Unit"].replace({"lb/bbl freshwater": "lb/bbl Fresh Water",
+                                         "gal/bbl freshwater": "gal/bbl Fresh Water",
+                                         "mL/600 mL finished Spacer": "mL/600 mL Finished Spacer"})
     return view
 
 
@@ -655,7 +666,15 @@ def _commit_spacer_lots(edited, previous):
     # Only manual Lots may cross the display/source boundary. Never publish
     # the rounded, disabled numeric cells returned by the editor.
     saved = grid.copy(deep=True)
-    lots = dict(zip(edited["Material"], edited["Lot No"]))
+    # Fixed rows retain their canonical ingredient identity. A disabled cell
+    # cannot redirect a lot to another ingredient or publish a display alias.
+    lots = {}
+    for index, material in enumerate(grid["Material"]):
+        label = "Spacer" if material == "O-Spacer" else material
+        if (index < len(edited) and index < len(previous)
+                and previous.iloc[index]["Material"] == label
+                and edited.iloc[index]["Material"] == label):
+            lots[material] = edited.iloc[index]["Lot No"]
     saved["Lot No"] = [lots.get(material, value) for material, value in zip(saved["Material"], saved["Lot No"])]
     if not saved.equals(grid):
         st.session_state["lab_qc_params"]["Spacer"]["reviewed"] = False
@@ -671,7 +690,7 @@ def _render_spacer_lab(load_sig, bhct, bhst):
         st.error(f"Spacer: {exc}. Complete the current formulation in Phase VI.")
         return
     qc = st.session_state["lab_qc_params"]["Spacer"]
-    with ui_sections.section_panel("spacer_blend_panel", "Blend & additives — 600 mL cup"):
+    with ui_sections.section_panel("spacer_blend_panel", "Blend & Additives (600 mL Cup)"):
         st.markdown("Calculated sample; all masses in g, including liquids. Only Lot No. is editable.")
         key = f"_editor_lab_tbl_spacer_{load_sig}_{st.session_state.get('_lab_grid_revision_Spacer', 0)}"
         persistent_data_editor(
@@ -679,30 +698,31 @@ def _render_spacer_lab(load_sig, bhct, bhst):
             key=key, num_rows="fixed", width="stretch", hide_index=True,
             disabled=["Material", "Concentration", "Unit", "Mass"],
             column_config={column: st.column_config.TextColumn("Mass (g)" if column == "Mass" else
-                                                             "Lot no." if column == "Lot No" else column,
+                                                             "Lot No." if column == "Lot No" else "Unit / Basis" if column == "Unit" else column,
                                                              alignment={"Material": "center", "Concentration": "center", "Unit": "center", "Mass": "center", "Lot No": "center"}[column])
                            for column in LAB_GRID_COLUMNS})
         edited = st.session_state["lab_grid_dfs"]["Spacer"]
         from standalone_spacer import formulation_from_state, lab_sample
         sample = lab_sample(formulation_from_state(st.session_state))
-        st.markdown(f"Total mass: {sample['mass_g']:.1f} g / 600 mL")
+        st.markdown(f"Total Sample Mass (g): **{sample['mass_g']:.1f}**")
     _, issues = _render_rheology("Spacer", qc, load_sig)
-    temperature_valid = lab_temperature_valid(bhct, bhst)
-    try:
-        payload = spacer_lab_payload(st.session_state)
-    except ValueError:
-        st.session_state.pop("lab_payload_Spacer", None)
-        if st.button("Confirm measured lab results", key=f"_confirm_lab_btn_spacer_{load_sig}",
-                     disabled=bool(issues) or not temperature_valid):
-            qc["reviewed"] = True
-            qc["review_signature"] = lab_review_signature(qc, edited)
-            st.rerun()
-        st.warning("Confirm measured Spacer rheology for the current formulation; computed cup masses are not lab measurements.")
-        if not temperature_valid:
-            st.caption("Correct BHCT/BHST in Phase II & III before confirming.")
-    else:
-        st.session_state["lab_payload_Spacer"] = payload
-        st.success("Lab readings and formulation reviewed for Spacer.")
+    with ui_sections.section_panel("spacer_review_panel", "Lab Review"):
+        temperature_valid = lab_temperature_valid(bhct, bhst)
+        try:
+            payload = spacer_lab_payload(st.session_state)
+        except ValueError:
+            st.session_state.pop("lab_payload_Spacer", None)
+            if st.button("Confirm Measured Lab Results", key=f"_confirm_lab_btn_spacer_{load_sig}",
+                         disabled=bool(issues) or not temperature_valid):
+                qc["reviewed"] = True
+                qc["review_signature"] = lab_review_signature(qc, edited)
+                st.rerun()
+            st.warning("Confirm measured Spacer rheology for the current formulation; computed cup masses are not lab measurements.")
+            if not temperature_valid:
+                st.caption("Correct BHCT/BHST in Phase II & III before confirming.")
+        else:
+            st.session_state["lab_payload_Spacer"] = payload
+            st.success("Lab Results Reviewed")
 
 
 def render():
@@ -713,13 +733,8 @@ def render():
     
     # 1. Strict SSOT Tab Derivation from Phase IV sequence
     active_slurries = phase7_lab_fluids(st.session_state, include_mud=True)
-    st.markdown("Enter measured rheology (Fann 35)."
-                if active_slurries and all(f in (*materials_db.RHEOLOGY_ONLY_FLUIDS, materials_db.MUD_LAB_FLUID)
-                    or f == "Spacer" and mud_system_spacer_active(st.session_state) for f in active_slurries)
-                else "Enter measured Lab QC; review calculated API quantities (600 mL cup).")
-    
     if not active_slurries:
-        st.warning("⚠ No cement slurries were selected in Phase IV.")
+        st.warning("No applicable Lab fluids were selected in Phase IV.")
         return
         
     bhst = st.session_state.get("well_data", {}).get("bhst", st.session_state.get("bhst"))
@@ -750,14 +765,21 @@ def render():
                 bounded.append((qc, field, f"{label} - {slurry}", low, high, integer))
     if repair_invalid_inputs(bounded, f"phase7_{load_sig}"):
         return
-    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else s for s in active_slurries],
+    with ui_sections.section_panel("phase7_well_references", "Well References"):
+        st.markdown(f"BHCT (°F): {bhct} | BHST (°F): {bhst}")
+        if any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries):
+            st.markdown(f"BHSP (psi): {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))}")
+        st.caption("Source: Phase II & III")
+    tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else
+                    "Pre-flush" if s == "Pre Flush" else
+                    "Spacer — Mud System" if s == "Spacer" and mud_system_spacer_active(st.session_state) else s
+                    for s in active_slurries],
                    key="_phase7_fluid_tabs")
     
     for i, slurry in enumerate(active_slurries):
         with tabs[i]:
             mud_spacer = slurry == "Spacer" and mud_system_spacer_active(st.session_state)
             operational = mud_spacer or slurry in materials_db.RHEOLOGY_ONLY_FLUIDS
-            st.subheader(f"{slurry} rheology" if operational else f"{slurry} lab data")
             
             if slurry == materials_db.MUD_LAB_FLUID:
                 st.session_state["_mud_rpm_owner"] = _mud_rpm_context(st.session_state)
@@ -791,28 +813,29 @@ def render():
                     if owner is None or owner[0] != load_sig:
                         owner = st.session_state["_spacer_system_lab_owner"] = (load_sig, uuid4().hex)
                 _render_rheology(slurry, qc, load_sig, mud_owner=owner)
-                try:
-                    require_measured_lab_review(st.session_state, slurry)
-                except ValueError:
+                with ui_sections.section_panel(get_slurry_key(slurry, "review_panel"), "Lab Review"):
                     try:
-                        operational_lab_review_digest(st.session_state, slurry)
-                    except ValueError as exc:
-                        problem = str(exc)
+                        require_measured_lab_review(st.session_state, slurry)
+                    except ValueError:
+                        try:
+                            operational_lab_review_digest(st.session_state, slurry)
+                        except ValueError as exc:
+                            problem = str(exc)
+                        else:
+                            problem = ""
+                        if st.button("Confirm Measured Lab Results",
+                                     key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}"
+                                         + ("" if owner is None else "_mud_system_" + owner[1]),
+                                     help="Confirm the values above are measured and checked for the current well and formulation.",
+                                     disabled=bool(problem)):
+                            confirm_operational_lab_review(st.session_state, slurry)
+                            st.rerun()
+                        if problem:
+                            st.markdown(problem)
+                        else:
+                            st.warning("Lab QC has not been confirmed for this fluid; defaults are not measured results.")
                     else:
-                        problem = ""
-                    if st.button("Confirm measured lab results",
-                                 key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}"
-                                     + ("" if owner is None else "_mud_system_" + owner[1]),
-                                 help="Confirm the values above are measured and checked for the current well and formulation.",
-                                 disabled=bool(problem)):
-                        confirm_operational_lab_review(st.session_state, slurry)
-                        st.rerun()
-                    if problem:
-                        st.markdown(problem)
-                    else:
-                        st.warning("Lab QC has not been confirmed for this fluid; defaults are not measured results.")
-                else:
-                    st.success(f"Lab readings and formulation reviewed for {slurry}.")
+                        st.success("Lab Results Reviewed")
                 continue
             if full_lab:
                 qc.setdefault("api_fl", 0.0)
@@ -872,20 +895,20 @@ def render():
             drifted = (last_synced_sig != current_p5_sig) or legacy_salt_basis
             
             # 1. Additives Section with Reactive Drift Warning
-            with ui_sections.section_panel(get_slurry_key(slurry, "blend_panel"), "Blend & additives (API lab basis — 600 mL cup)"):
+            with ui_sections.section_panel(get_slurry_key(slurry, "blend_panel"), "Blend & Additives (600 mL Cup)"):
                 col_h1, col_h2 = st.columns([3, 1])
                 with col_h1:
                     if legacy_salt_basis:
-                        st.warning("⚠ Salt lab rows use the old concentration basis. Click 'Sync with Phase V' to recalculate on % BWOW; Lot No. is preserved.")
+                        st.warning("Salt lab rows use the old concentration basis. Use Sync With Phase V to recalculate on % BWOW; Lot No. is preserved.")
                     elif drifted:
-                        st.warning("⚠ **Formulation Drift:** Lab data is unverified for the current formulation or BHST/BHCT/BHSP. Sync quantities, or review and keep your existing lab entries.")
+                        st.warning("Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.")
                 with col_h2:
                     sync_key = f"_sync_{get_slurry_key(slurry, 'btn')}_{load_sig}"
                     # FIX (requested, Level 1 #3): when the values on screen are
                     # known-stale (drifted), Sync is the one action that matters
                     # on this tab — primary styling reflects that instead of
                     # looking identical to every other secondary button here.
-                    if st.button("Sync with Phase V", key=sync_key, type="primary" if drifted else "secondary", help="Re-calculates lab gram quantities using CMT Calculator engine while preserving Lot No."):
+                    if st.button("Sync With Phase V", key=sync_key, type="primary" if drifted else "secondary", help="Re-calculates lab gram quantities using CMT Calculator engine while preserving Lot No."):
                         current_df = st.session_state["lab_grid_dfs"].get(slurry, pd.DataFrame())
                         try:
                             st.session_state["lab_grid_dfs"][slurry] = build_lab_df_from_phase5(
@@ -904,8 +927,8 @@ def render():
                         st.rerun()
 
                 if drifted and not legacy_salt_basis:
-                    if st.button("Keep reviewed lab entries", key=f"_keep_lab_{slurry}_{load_sig}",
-                                 help="Confirm that the existing quantities and QC results apply to the current formulation; keep all manual entries."):
+                    if st.button("Keep Existing Lab Entries", key=f"_keep_lab_{slurry}_{load_sig}",
+                                 help="Keep manual entries for review; measured results still require explicit confirmation."):
                         signatures[slurry] = current_p5_sig
                         qc["reviewed"] = False
                         st.rerun()
@@ -914,27 +937,26 @@ def render():
                 editor_key = f"_editor_lab_{get_slurry_key(slurry, 'tbl')}_{load_sig}_{st.session_state.get(f'_lab_grid_revision_{slurry}', 0)}"
             
                 edited_lab_df = persistent_data_editor(
-                    _cement_lab_display(current_lab_df) if full_lab else current_lab_df,
+                    _cement_lab_display(current_lab_df),
                     persist_to=("lab_grid_dfs", slurry),
-                    normalize=_canonical_cement_lab_grid if full_lab else None,
+                    normalize=_canonical_cement_lab_grid,
                     column_config={
                         "_cement_base_water": None,
                         # Allow an unfinished row to reach session state as soon as
                         # its first cell is edited. Completeness is checked by the
                         # phase status and export guard when the user is done.
                         "Material": st.column_config.TextColumn("Material", alignment="center"),
-                        "Concentration": st.column_config.TextColumn("Concentration (% or gal/sk)", alignment="center"),
-                        "Unit": st.column_config.SelectboxColumn("Unit", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),
+                        "Concentration": st.column_config.TextColumn("Concentration", alignment="center"),
+                        "Unit": st.column_config.SelectboxColumn("Unit / Basis", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),
                         "Mass": st.column_config.TextColumn("Mass (g)", default="", alignment="center"),
-                        "Lot No": st.column_config.TextColumn("Lot no.", default="", alignment="center")
+                        "Lot No": st.column_config.TextColumn("Lot No.", default="", alignment="center")
                     },
                     num_rows="dynamic",
                     key=editor_key,
                     width='stretch'
                 )
             
-                if full_lab:
-                    edited_lab_df = st.session_state["lab_grid_dfs"][slurry]
+                edited_lab_df = st.session_state["lab_grid_dfs"][slurry]
 
                 # Defensive validation against deleted rows
                 if edited_lab_df is None:
@@ -946,54 +968,48 @@ def render():
                         
                 st.session_state["lab_grid_dfs"][slurry] = edited_lab_df
             
-            st.markdown("---")
-            
-            with ui_sections.section_panel(get_slurry_key(slurry, "well_refs_panel"), "Well references"):
-                st.markdown(f"BHST: {bhst} °F | BHCT: {bhct} °F | BHSP: {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))} psi")
-            if full_lab:
-                ui_sections.subsection_heading("QC & core lab results")
             rheology, rheology_issues = _render_rheology(slurry, qc, load_sig)
             if full_lab:
-                with ui_sections.section_panel(get_slurry_key(slurry, "flfw_panel"), "Fluid loss and free water test"):
-                    col2, col3 = st.columns(2)
+                with ui_sections.section_panel(get_slurry_key(slurry, "flfw_panel"), "Fluid Loss & Free Water"):
+                    ui_sections.subsection_heading("Fluid Loss")
+                    col2 = st.container()
+                    ui_sections.subsection_heading("Free Water")
+                    col3 = st.container()
                     with col2:
                         fl_key = f"_qc_fl_{get_slurry_key(slurry, 'in')}_{load_sig}"
                         qc["api_fl"] = st.number_input(
-                            "Filtrate at 30 min (mL)",
+                            "Collected Filtrate (mL)",
                             min_value=0.0,
                             step=1.0,
                             value=float(qc.get("api_fl", 0.0)),
                             key=fl_key,
                             on_change=_commit_lab_qc,
                             args=(slurry, "api_fl", fl_key),
-                            help="API standard 30-min filter press test volume"
+                            help="API Fluid Loss is twice the measured collected filtrate (30-min test)."
                         )
                         calc_fl = qc["api_fl"] * 2.0
-                        st.info(f"**API FL (St. 2x):** {calc_fl:.1f} mL/30 min")
+                        st.info(f"API Fluid Loss (mL/30 min): **{calc_fl:.1f}**")
                 
                     with col3:
+                        water_columns = st.columns(2)
                         fw_key = f"_qc_fw_{get_slurry_key(slurry, 'in')}_{load_sig}"
-                        qc["free_water"] = st.number_input(
-                            "Free water collected (90° angle) (mL)",
+                        qc["free_water"] = water_columns[0].number_input(
+                            "Free Water (90°) (mL)",
                             min_value=0.0,
                             step=0.1,
                             value=float(qc.get("free_water", 0.0)),
                             key=fw_key,
                             on_change=_commit_lab_qc,
-                            args=(slurry, "free_water", fw_key)
+                            args=(slurry, "free_water", fw_key), help="Collected Free Water from the existing 250 mL sample basis."
                         )
-                        st.info(f"**FW:** {qc['free_water']:.1f} mL / 250 mL")
                         fw45_key = f"_qc_fw45_{get_slurry_key(slurry, 'in')}_{load_sig}"
                         if fw45_key not in st.session_state:
                             st.session_state[fw45_key] = float(qc["free_water_45"]) if qc["free_water_45"] is not None else None
-                        qc["free_water_45"] = st.number_input(
-                            "Free water collected (45° angle) (mL)",
+                        qc["free_water_45"] = water_columns[1].number_input(
+                            "Free Water (45°) (mL)",
                             min_value=0.0, step=0.1, value=None, key=fw45_key,
-                            on_change=_commit_lab_qc, args=(slurry, "free_water_45", fw45_key)
+                            on_change=_commit_lab_qc, args=(slurry, "free_water_45", fw45_key), help="Collected Free Water from the existing 250 mL sample basis."
                         )
-                        measured_45 = qc["free_water_45"]
-                        display_45 = "—" if measured_45 is None else f"{measured_45:.1f} mL"
-                        st.info(f"**FW:** {display_45} / 250 mL")
                 
                 tt_valid = _render_thickening_test(slurry, qc, load_sig)
                 compressive, comp_valid = _render_compressive(slurry, qc, load_sig, bhst, st.session_state.get("well_data", {}).get("bhsp", ""))
@@ -1016,28 +1032,29 @@ def render():
                     collection_valid = False
                     st.markdown(f"{slurry}: {exc}. Enter both Free Water measurements and Surface Sample Hardening Time (h) before confirming.")
             temperature_valid = lab_temperature_valid(bhct, bhst)
-            review_matches = (comp_valid and temperature_valid and tt_valid and masses_valid and collection_valid and not rheology_issues
-                              and qc.get("reviewed", False)
-                              and qc.get("review_signature") == lab_review_signature(qc, edited_lab_df)
-                              and signatures.get(slurry) == current_p5_sig)
-            if review_matches:
-                st.success("Lab readings and formulation reviewed for this slurry.")
-            elif st.button("Confirm measured lab results", key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}",
-                           disabled=not comp_valid or bool(rheology_issues) or drifted or not temperature_valid or not tt_valid or not masses_valid or not collection_valid,
-                           help="Confirm the values above are measured and checked for the current well and formulation."):
-                qc["reviewed"] = True
-                qc["review_signature"] = lab_review_signature(qc, edited_lab_df)
-                st.rerun()
-            elif not masses_valid:
-                st.markdown("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")
-            elif drifted:
-                st.markdown("Sync or keep reviewed lab entries before confirming their measured results.")
-            elif not temperature_valid:
-                st.markdown("Correct BHCT/BHST before confirming the lab results.")
-            elif not tt_valid:
-                st.markdown("Complete the Thickening Time Test fields before confirming the lab results.")
-            else:
-                st.warning("Lab QC has not been confirmed for this slurry; defaults are not measured results.")
+            with ui_sections.section_panel(get_slurry_key(slurry, "review_panel"), "Lab Review"):
+                review_matches = (comp_valid and temperature_valid and tt_valid and masses_valid and collection_valid and not rheology_issues
+                                  and qc.get("reviewed", False)
+                                  and qc.get("review_signature") == lab_review_signature(qc, edited_lab_df)
+                                  and signatures.get(slurry) == current_p5_sig)
+                if review_matches:
+                    st.success("Lab Results Reviewed")
+                elif st.button("Confirm Measured Lab Results", key=f"_confirm_lab_{get_slurry_key(slurry, 'btn')}_{load_sig}",
+                               disabled=not comp_valid or bool(rheology_issues) or drifted or not temperature_valid or not tt_valid or not masses_valid or not collection_valid,
+                               help="Confirm the values above are measured and checked for the current well and formulation."):
+                    qc["reviewed"] = True
+                    qc["review_signature"] = lab_review_signature(qc, edited_lab_df)
+                    st.rerun()
+                elif not masses_valid:
+                    st.markdown("Correct the lab masses before confirming the lab results; unfinished entries remain saved.")
+                elif drifted:
+                    st.markdown("Sync or keep existing Lab entries before confirming their measured results.")
+                elif not temperature_valid:
+                    st.markdown("Correct BHCT/BHST before confirming the lab results.")
+                elif not tt_valid:
+                    st.markdown("Complete the Thickening Time Test fields before confirming the lab results.")
+                else:
+                    st.warning("Lab QC has not been confirmed for this slurry; defaults are not measured results.")
 
             # Pull Lab Test Basic Data fields that don't have their own Phase VII
             # widget: BHSP comes from Phase III (shared well property, same as

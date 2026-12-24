@@ -32,9 +32,9 @@ def cement():
 def test_original_cement_qc_controls_and_visual_order(cement):
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
-    titles = [x.value for x in app.markdown if 'gux-section-heading' in x.value]
-    expected = ['Rheology test', 'Fluid loss and free water test',
-                'Thickening time test', 'Compressive strength test']
+    titles = [x.value for x in app.tabs[0].get('markdown') if 'gux-section-heading' in x.value]
+    expected = ['Rheology Test', 'Fluid Loss &amp; Free Water',
+                'Thickening Time &amp; Surface Sample', 'Compressive Strength Test']
     stripped = [x.replace('<h3 class="gux-section-heading" data-gux-density="normal">', '').replace('</h3>', '')
                 for x in titles if x.endswith('</h3>')]
     assert [x for x in stripped if x in expected] == expected
@@ -44,8 +44,8 @@ def test_original_cement_qc_controls_and_visual_order(cement):
     sequence = list(app.tabs[0])
     def _gux_heading(title):
         return '<h3 class="gux-section-heading" data-gux-density="normal">%s</h3>' % title
-    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Thickening time test'))
-    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Compressive strength test'))
+    thickening = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Thickening Time &amp; Surface Sample'))
+    compressive = next(i for i, w in enumerate(sequence) if w.type == 'markdown' and w.value == _gux_heading('Compressive Strength Test'))
     hours_position = next(i for i, w in enumerate(sequence) if getattr(w, 'key', None) == hours[0].key)
     assert thickening < hours_position < compressive
     assert all(w.label != 'IOD' for w in app.metric)
@@ -56,7 +56,7 @@ def test_original_cement_qc_controls_and_visual_order(cement):
             selected.check().run()
         readings = [w for w in app.text_input if w.key in {lab_widget_key(app, f'_rheo_main_{dataset}_{rpm}_') for rpm in (300,200,100,60,30,6,3)}]
         assert [w.label.split(' RPM')[0] for w in readings] == ['300', '200', '100', '60', '30', '6', '3']
-    # GUX-R4: the RPM fields now live inside the Rheology test panel body
+    # GUX-R4: the RPM fields now live inside the Rheology Test panel body
     # (one presentational nesting level); collect them by descendants.
     assert [tab.label for tab in app.tabs] == ["Main", "Displacement Fluid (Mud)"]
     def _descendants(node):
@@ -144,7 +144,7 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     hours = next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)')
     key = hours.key
     hours.set_value(None).run()
-    assert next(w for w in app.button if w.label == 'Confirm measured lab results').disabled
+    assert next(w for w in app.button if w.label == 'Confirm Measured Lab Results').disabled
     assert eng.compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
     CASE.assert_export_blocked(app)
     CASE.phase(app, 'phase7')
@@ -155,7 +155,7 @@ def test_surface_hours_original_callback_and_independent_admission(cement):
     CASE.phase(restored, 'phase7')
     assert next(w for w in restored.number_input if w.key == lab_widget_key(restored, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)').value == 9.25
     assert restored.session_state['lab_qc_params']['Main']['thickening_enter_time'] == legacy
-    next(w for w in restored.button if w.label == 'Confirm measured lab results').click().run()
+    next(w for w in restored.button if w.label == 'Confirm Measured Lab Results').click().run()
     assert eng.compute_phase_status(restored.session_state)['phase7']['level'] == 'ok'
 
 
@@ -163,12 +163,16 @@ def test_free_water_45_feedback_distinguishes_unmeasured_zero_and_nonzero(cement
     app = CASE.app(deepcopy(cement))
     CASE.phase(app, 'phase7')
     qc = app.session_state['lab_qc_params']['Main']
-    reference = f"**FW:** {qc['free_water']:.1f} mL / 250 mL"
+    reference = qc['free_water']
     key = lab_widget_key(app, '_qc_fw45_in_main_')
     for value, display in ((None, '—'), (0.0, '0.0 mL'), (1.7, '1.7 mL')):
         next(w for w in app.number_input if w.key == key).set_value(value).run()
         labels = [box.value for box in app.info if box.value.startswith('**FW:**')]
-        assert labels == [reference, f'**FW:** {display} / 250 mL']
+        assert labels == []  # Raw values are inputs; no duplicate result boxes.
+        inputs = [w for w in app.number_input if w.key == key]
+        assert len(inputs) == 1 and inputs[0].label == 'Free Water (45°) (mL)'
+        assert inputs[0].value == value
+        assert app.session_state['lab_qc_params']['Main']['free_water'] == reference
         assert app.session_state['lab_qc_params']['Main']['free_water_45'] == value
         assert audit.round_trip(app.session_state.to_dict())['lab_qc_params']['Main']['free_water_45'] == value
 
@@ -207,7 +211,7 @@ def test_template_only_three_text_cells_and_real_render(cement, tmp_path):
     app = CASE.app(audit.round_trip(state))
     CASE.phase(app, 'phase7')
     # Confirm actual current measurements after changing the reviewed QC record.
-    next(w for w in app.button if w.label == 'Confirm measured lab results').click().run()
+    next(w for w in app.button if w.label == 'Confirm Measured Lab Results').click().run()
     assert eng.compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
     CASE.export(app)
     data = app.session_state['_compiled_doc_bytes']
@@ -226,9 +230,10 @@ def test_template_only_three_text_cells_and_real_render(cement, tmp_path):
 def test_b6_computed_qc_values_are_neutral_not_review_success(cement):
     app=CASE.app(deepcopy(cement))
     CASE.phase(app,'phase7')
-    assert any('API FL (St. 2x):' in x.value for x in app.info)
-    assert any('**FW:**' in x.value for x in app.info)
-    assert not any('API FL (St. 2x):' in x.value or '**FW:**' in x.value or ' result:' in x.value for x in app.success)
+    assert sum('API Fluid Loss (mL/30 min):' in x.value for x in app.info) == 1
+    assert not any('**FW:**' in x.value for x in app.info)
+    assert {'Free Water (90°) (mL)', 'Free Water (45°) (mL)'} <= {w.label for w in app.number_input}
+    assert not any('API Fluid Loss (mL/30 min):' in x.value or '**FW:**' in x.value or ' result:' in x.value for x in app.success)
 
 
 @pytest.mark.parametrize('kind', ['spacer', 'survey', 'crossing', 'hardware', 'additives', 'centralizer', 'cement_lab'])
@@ -425,21 +430,22 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
         f"**Generated Note:** {recipe['note']}"]
     CASE.phase(app,'phase7'); sample = lab_sample(formulation_from_state(app.session_state))
     assert 'Calculated sample; all masses in g, including liquids. Only Lot No. is editable.' in [m.value for m in app.markdown]
-    assert f"Total mass: {sample['mass_g']:.1f} g / 600 mL" in [m.value for m in app.markdown]
-    assert 'Enter measured Lab QC; review calculated API quantities (600 mL cup).' in [m.value for m in app.markdown]
+    assert f"Total Sample Mass (g): **{sample['mass_g']:.1f}**" in [m.value for m in app.markdown]
+    assert 'Enter measured Lab QC; review calculated API quantities (600 mL cup).' not in [m.value for m in app.markdown]
+    assert sum('Blend &amp; Additives (600 mL Cup)</h3>' in m.value for m in app.markdown) == 1
     CASE.healthy(app)
 
 
 def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     import ast
     from tests.hpna03c_compatibility import (UAT27_A_PARENT, UAT27_A_SOURCE_PINS,
-                                              before_uat27_a, before_gux_r4, GUX_R4_BASE, before_uat28_d)
+                                              before_uat27_a, before_gux_r4, GUX_R4_BASE, before_uat28_d, before_uat28_e)
     # Historical UAT27-A proof (intact original semantics): the strict GUX-R4
     # inverse reconstructs the independently pinned current-Main base, and that
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(before_uat28_d(Path(name).read_bytes(), name), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(before_uat28_e(Path(name).read_bytes(), name), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -451,14 +457,14 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = before_uat28_d(Path(name).read_bytes(), name)
+        live = before_uat28_d(before_uat28_e(Path(name).read_bytes(), name), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
             with pytest.raises(AssertionError):
                 before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
-        current = ast.parse(Path(name).read_bytes())
+        current = ast.parse(before_uat28_e(Path(name).read_bytes(), name))
         if name == "main.py":
             # GUX-R4: the two inline style blocks moved verbatim (tokenized)
             # into ui_sections.install_styles(); main.py itself now carries
@@ -672,3 +678,87 @@ def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete()
         message='Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.'
         assert any(i.value==message for i in app.info)==operational
         assert any(b.label=='Go to Phase IV' for b in app.button)==(not operational)
+
+
+def test_uat28_e_strict_parent_projection_and_original_negative_boundaries():
+    from tests.hpna03c_compatibility import before_uat28_e, UAT28_E_PARENT, UAT28_E_PHASE7_PINS, before_gux_r4
+    name = 'phase_7_lab.py'
+    current = Path(name).read_bytes()
+    parent = subprocess.check_output(['git', 'show', f'{UAT28_E_PARENT}:{name}'])
+    assert hashlib.sha256(parent).hexdigest() == UAT28_E_PHASE7_PINS[0]
+    assert before_uat28_e(current, name) == parent
+    assert before_gux_r4(parent, name)
+    for bad in (parent, current[:-1], current + b'# unauthorized\n', bytes([current[0] ^ 1]) + current[1:]):
+        assert bad != current
+        with pytest.raises(AssertionError):
+            before_uat28_e(bad, name)
+    with pytest.raises(AssertionError):
+        before_gux_r4(parent + b'# unauthorized\n', name)
+    raw = Path('phase_6_spacer.py').read_bytes()
+    assert before_uat28_e(raw, 'phase_6_spacer.py') == raw
+
+
+def test_uat28_e_spacer_alias_lots_preserve_canonical_numbers_and_disabled_identity():
+    import phase_7_lab as lab
+    from unittest.mock import patch
+    from types import SimpleNamespace
+    from test_round13a_a2_spacer_lab import measured, hydraulic_lab_state
+    state = measured(hydraulic_lab_state())
+    raw = ps.refresh_spacer_lab(state).copy(deep=True)
+    view = lab._spacer_lab_display(raw)
+    index = raw.index[raw.Material.eq('O-Spacer')][0]
+    assert view.loc[index, 'Material'] == 'Spacer'
+    assert set(view['Unit']) <= {'lb/bbl Fresh Water','gal/bbl Fresh Water','mL/600 mL Finished Spacer'}
+    pd.testing.assert_frame_equal(raw, state['lab_grid_dfs']['Spacer'])
+    state['_compiled_doc_bytes'] = b'current-marker'
+    with patch.object(lab.st, 'session_state', state):
+        same = lab._commit_spacer_lots(view, view)
+        pd.testing.assert_frame_equal(same, raw)
+        assert state['lab_qc_params']['Spacer']['reviewed']
+        assert state['_compiled_doc_bytes'] == b'current-marker'
+        changed = view.copy();changed.loc[index,'Lot No'] = 'E alias lot'
+        changed.loc[index,'Mass'] = '999999';changed.loc[index,'Unit'] = 'forged'
+        saved = lab._commit_spacer_lots(changed, view)
+        expected = raw.copy();expected.loc[index,'Lot No'] = 'E alias lot'
+        pd.testing.assert_frame_equal(saved, expected)
+        assert not state['lab_qc_params']['Spacer']['reviewed'] and '_compiled_doc_bytes' not in state
+        state['lab_grid_dfs']['Spacer'] = saved
+        cleared = changed.copy();cleared.loc[index,'Lot No'] = ''
+        state['lab_grid_dfs']['Spacer'] = lab._commit_spacer_lots(cleared, view)
+        pd.testing.assert_frame_equal(state['lab_grid_dfs']['Spacer'], raw)
+        forged = view.copy();forged.loc[index,'Material'] = 'Salt';forged.loc[index,'Lot No'] = 'wrong ingredient'
+        pd.testing.assert_frame_equal(lab._commit_spacer_lots(forged, view), raw)
+    restored = audit.round_trip(state)
+    pd.testing.assert_frame_equal(restored['lab_grid_dfs']['Spacer'], raw)
+
+
+@pytest.mark.parametrize('slurry', ['Main', 'Scavenger'])
+def test_uat28_e_cement_scavenger_view_canonical_identity_and_json(slurry, tmp_path):
+    import phase_7_lab as lab
+    from test_uat_round6_scavenger_bhct import state_for
+    from test_uat_round10c_integration import save_project
+    app = CASE.app(state_for(slurry));CASE.phase(app,'phase7')
+    frame = next(w for w in app.dataframe if '_editor_lab_tbl_' in w.proto.id)
+    canonical = app.session_state['lab_grid_dfs'][slurry].copy()
+    assert canonical.loc[canonical.Unit.eq('BWOW'),'Material'].tolist() == ['Base Water']
+    assert frame.value.loc[frame.value.Unit.eq('BWOW'),'Material'].tolist() == ['Fresh Water']
+    pd.testing.assert_frame_equal(app.session_state['lab_payload_'+slurry]['grid'], canonical)
+    view = lab._cement_lab_display(canonical)
+    edited = view.copy();water=edited.index[edited['_cement_base_water'].eq(True)][0]
+    edited.loc[water,'Lot No'] = 'E water lot'
+    edited = pd.concat([edited,pd.DataFrame([{'Material':'Fresh Water','Concentration':'1','Unit':'% BWOC','Mass':'1','Lot No':'custom','_cement_base_water':False}])],ignore_index=True)
+    recovered = lab._canonical_cement_lab_grid(edited,view)
+    assert recovered.iloc[-1]['Material'] == 'Fresh Water'
+    assert recovered.loc[water,'Material'] == 'Base Water' and recovered.loc[water,'Lot No'] == 'E water lot'
+    assert '_cement_base_water' not in recovered
+    deleted = view.drop(index=water).reset_index(drop=True)
+    previous = view.drop(index=water).reset_index(drop=True)
+    assert 'Base Water' not in lab._canonical_cement_lab_grid(deleted,previous)['Material'].tolist()
+    renamed = view.copy();renamed.loc[water,'Material'] = 'Operator Water'
+    assert lab._canonical_cement_lab_grid(renamed,view).loc[water,'Material'] == 'Operator Water'
+    raw=save_project(app)
+    assert b'_cement_base_water' not in raw
+    if slurry == 'Scavenger':
+        (tmp_path / 'scavenger-source.json').write_bytes(raw)
+    restored=CASE.app(audit.round_trip(app.session_state.to_dict()));CASE.phase(restored,'phase7')
+    pd.testing.assert_frame_equal(restored.session_state['lab_grid_dfs'][slurry],canonical)

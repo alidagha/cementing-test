@@ -356,8 +356,8 @@ class AuditRegressions(unittest.TestCase):
         for prefix, label, value in (('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 0.0),
                              ('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 8.0)):
             keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
-        next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value("03:30").run()
-        confirmations = [b.key for b in app.button if b.label in ("Confirm measured lab results", "Confirm measured Mud lab results")]
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)').set_value("03:30").run()
+        confirmations = [b.key for b in app.button if b.label in ("Confirm Measured Lab Results", "Confirm Measured Lab Results")]
         for key in confirmations:
             app.button(key=key).click().run()
         ensure_current_centralizer(app.session_state)
@@ -381,8 +381,8 @@ class AuditRegressions(unittest.TestCase):
         from project_state import require_measured_lab_review
         self.phase(app, "phase7")
         label = "Displacement Fluid (Mud)" if fluid == MUD_LAB_FLUID else fluid
-        action = ("Confirm measured Mud lab results" if fluid == MUD_LAB_FLUID
-                  else "Confirm measured lab results")
+        action = ("Confirm Measured Lab Results" if fluid == MUD_LAB_FLUID
+                  else "Confirm Measured Lab Results")
         tab = next(tab for tab in app.tabs if tab.label == label)
         button = next(b for b in tab.button if b.label == action)
         self.assertFalse(button.disabled)
@@ -566,7 +566,7 @@ class AuditRegressions(unittest.TestCase):
                                                      "added_rows": [], "deleted_rows": []})
                     app._run(widgets)
                     self.healthy(app)
-                    confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+                    confirm = next(b for b in app.button if b.label == "Confirm Measured Lab Results")
                     self.assertTrue(confirm.disabled)
                     self.assertEqual(compute_phase_status(app.session_state)["phase7"]["level"], "warning")
                     self.assertNotIn("_compiled_doc_bytes", app.session_state)
@@ -589,7 +589,7 @@ class AuditRegressions(unittest.TestCase):
             event.string_value = json.dumps({"edited_rows": {"0": {"Mass": "0"}},
                                              "added_rows": [], "deleted_rows": []})
             app._run(widgets)
-            next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+            next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
             self.export(app)
             self.assertEqual(app.session_state["lab_grid_dfs"]["Main"].iloc[0]["Mass"], "0")
 
@@ -618,7 +618,7 @@ class AuditRegressions(unittest.TestCase):
                         self.assertTrue(prepare_calculations(deepcopy(app.session_state.to_dict())))
                         self.assertEqual(app.session_state["lab_qc_params"]["Main"]["thickening_time"], time)
                         self.phase(app, "phase7")
-                        self.assertTrue(next(b for b in app.button if b.label == "Confirm measured lab results").disabled)
+                        self.assertTrue(next(b for b in app.button if b.label == "Confirm Measured Lab Results").disabled)
 
 
     def hardware_event(self, app, edits, navigate=None):
@@ -706,8 +706,8 @@ class AuditRegressions(unittest.TestCase):
                     next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                 for phase in ("phase4", "phase5", "phase6", "phase7"):
                     self.phase(app, phase)
-                next(b for b in app.button if b.label == "Keep reviewed lab entries").click().run()
-                next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                next(b for b in app.button if b.label == "Keep Existing Lab Entries").click().run()
+                next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
                 if job not in ("CMT PLUG", "CMT SQUEEZE"):
                     self.review_measured_lab(app, "Displacement Fluid")
                 self.export(app)
@@ -1004,7 +1004,7 @@ class AuditRegressions(unittest.TestCase):
                 app = self.app(current)
                 if needs_bhct:
                     self.phase(app, 'phase7')
-                    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+                    next(b for b in app.button if b.label == 'Confirm Measured Lab Results').click().run()
                     self.review_measured_lab(app, 'Displacement Fluid')
                 self.phase(app, "phase2_3")
                 token = current['placement_config']['target_row']
@@ -1111,7 +1111,7 @@ class AuditRegressions(unittest.TestCase):
                     for phase in ("phase2_3", "phase4", "phase5", "phase7"):
                         self.phase(app, phase)
                     for _ in slurries:
-                        confirms = [b for b in app.button if b.label == "Confirm measured lab results"]
+                        confirms = [b for b in app.button if b.label == "Confirm Measured Lab Results"]
                         if confirms:
                             confirms[0].click().run()
                     self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
@@ -1181,10 +1181,10 @@ class AuditRegressions(unittest.TestCase):
                     app = self.app(round_trip(project))
                     self.phase(app, "phase5")
                     self.phase(app, "phase7")
-                    keeps = [b for b in app.button if b.label == "Keep reviewed lab entries"]
+                    keeps = [b for b in app.button if b.label == "Keep Existing Lab Entries"]
                     if keeps:
                         keeps[0].click().run()
-                        next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                        next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
                     p = deepcopy(app.session_state["cement_params"]["Main"])
                     adds = app.session_state["cement_calc_Main"].copy(deep=True)
                     formulation = app.session_state["cement_additives_dfs"]["Main"]
@@ -1279,7 +1279,7 @@ class AuditRegressions(unittest.TestCase):
                     app = self.app(round_trip(project))
                     for phase in ("phase2_3", "phase4", "phase5", "phase7"):
                         self.phase(app, phase)
-                    confirms = [b for b in app.button if b.label == "Confirm measured lab results"]
+                    confirms = [b for b in app.button if b.label == "Confirm Measured Lab Results"]
                     if confirms:
                         confirms[0].click().run()
                         self.healthy(app)
@@ -1341,12 +1341,13 @@ def keyed_lab_widget(app, kind, prefix, label):
     key = lab_widget_key(app, prefix)
     matches = [w for w in getattr(app, kind) if w.key == key]
     assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
-    aliases = {'Filtrate @ 30 min (ml)': ('_qc_fl_in_', 'Filtrate at 30 min (mL)'),
-               'Free Water Collected (90° angle) (ml)': ('_qc_fw_in_', 'Free water collected (90° angle) (mL)'),
-               'Free Water Collected (45° angle) (ml)': ('_qc_fw45_in_', 'Free water collected (45° angle) (mL)')}
+    aliases = {'Filtrate @ 30 min (ml)': ('_qc_fl_in_', 'Collected Filtrate (mL)'),
+               'Free Water Collected (90° angle) (ml)': ('_qc_fw_in_', 'Free Water (90°) (mL)'),
+               'Free Water Collected (45° angle) (ml)': ('_qc_fw45_in_', 'Free Water (45°) (mL)')}
     if label in aliases:
         owner, label = aliases[label]
         assert kind == 'number_input' and prefix.startswith(owner)
+    label = {"CS @ 08:00": "CS at 8 h (psi)", "CS @ 12:00": "CS at 12 h (psi)", "CS @ 24:00": "CS at 24 h (psi)", "30 Bc (HH:MM)": "Time to 30 Bc (HH:MM)", "50 Bc (HH:MM)": "Time to 50 Bc (HH:MM)", "Time to 70 Bc (HH:MM)": "Time to Time to 70 Bc (HH:MM)"}.get(label, label)
     assert matches[0].label == label
     return matches[0]
 

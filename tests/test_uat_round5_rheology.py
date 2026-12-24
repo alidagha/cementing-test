@@ -139,7 +139,7 @@ def test_first_edit_navigation_drafts_and_review_invalidation():
     case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"');case.phase(app,'phase7')
     # Restore this test's original reviewed Surface-only premise.
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').uncheck().run()
-    next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+    next(b for b in app.button if b.label=='Confirm Measured Lab Results').click().run()
     # Existing reviewed Surface reading, edited on first attempt then immediate navigation.
     label='300 RPM - Surface — Ramp-Down - Main'
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').set_value('169')
@@ -147,12 +147,12 @@ def test_first_edit_navigation_drafts_and_review_invalidation():
     assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     assert compute_phase_status(app.session_state)['phase7']['level']!='ok'
     box=next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_surface_down_selected_') and w.label == 'Surface — Ramp-Down')
-    box.uncheck().run();assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    box.uncheck().run();assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_main_surface_down_selected_') and w.label == 'Surface — Ramp-Down').check().run()
     assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
     for key,name in RHEOLOGY_DATASETS[1:]:
         next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{key}_selected_') and w.label == f'{name}').check().run()
-    assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
     assert len(app.session_state['lab_qc_params']['Main']['rheology'])==3
     saved=audit.round_trip(app.session_state.to_dict());restored=case.app(saved);case.phase(restored,'phase7')
     assert next(w for w in restored.text_input if w.key == lab_widget_key(restored, '_rheo_main_surface_down_300_') and w.label == '300 RPM').value=='169'
@@ -160,7 +160,7 @@ def test_first_edit_navigation_drafts_and_review_invalidation():
     case.phase(restored,'phase2_3')
     next(w for w in restored.number_input if w.label=='BHCT (°F)').set_value(155.0).run()
     case.phase(restored,'phase7')
-    assert sum(f"{restored.session_state['bhct']} °F (BHCT)" in c.value for c in restored.markdown)==2
+    assert sum(f"BHCT (°F): {restored.session_state['bhct']}" in c.value for c in restored.markdown)==1
     for field in ('gel_10_sec','gel_10_min'):
         changed=deepcopy(saved['lab_qc_params']['Main']);changed['rheology']['surface_down'][field]='9'
         assert lab_review_signature(changed,saved['lab_grid_dfs']['Main']) != lab_review_signature(saved['lab_qc_params']['Main'],saved['lab_grid_dfs']['Main'])
@@ -177,14 +177,14 @@ def test_invalid_rheology_blocks_confirm_status_and_export(defect):
     qc['rheology']={} if defect=='none' else {'surface_down':row}
     qc['review_signature']=lab_review_signature(qc,p['lab_grid_dfs']['Main'])
     app=case.app(p);case.phase(app,'phase7')
-    assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
     assert compute_phase_status(app.session_state)['phase7']['level']!='ok'
     assert prepare_calculations(deepcopy(app.session_state.to_dict()))
     case.assert_export_blocked(app)
     if defect=='fallback':
         case.phase(app,'phase7')
         assert any('Ty must be greater than 0' in w.value for w in app.warning)
-        assert any(m.label=='Ty (lbf/100ft²)' and m.value=='0.00' for m in app.metric)
+        assert any(m.label=='Ty (lbf/100 ft²)' and m.value=='0.00' for m in app.metric)
 
 
 @pytest.mark.parametrize('bad',[
@@ -226,9 +226,9 @@ def test_multi_slurry_archive_reactivation_and_word():
     restored['fluids_config']['active']=['Lead','Tail','Displacement Fluid']
     app=case.app(restored);case.phase(app,'phase7')
     # Existing reactivation requires explicit keep/sync + confirm.
-    next(b for b in app.button if b.label=='Keep reviewed lab entries').click().run()
+    next(b for b in app.button if b.label=='Keep Existing Lab Entries').click().run()
     for _ in range(2):
-        next(b for b in app.button if b.label=='Confirm measured lab results' and not b.disabled).click().run()
+        next(b for b in app.button if b.label=='Confirm Measured Lab Results' and not b.disabled).click().run()
     case.export(app)
     doc=Document(BytesIO(app.session_state['_compiled_doc_bytes']))
     tables=[t for t in doc.tables if t.rows[0].cells[0].text=='Rheology Test']
@@ -298,10 +298,10 @@ def test_review_fingerprints_each_real_rheology_source_field():
 
 def test_malformed_live_gel_is_controlled_and_blocks_confirmation():
     case=audit.AuditRegressions();app=case.configured_app('CSG 9 5/8"')
-    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_gel_10_sec_') and w.label == '10 Sec Gel').set_value('abc').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_surface_down_gel_10_sec_') and w.label == '10 s Gel').set_value('abc').run()
     assert not app.exception
     assert any('finite numeric' in w.value for w in app.warning)
-    assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
 
 
 @pytest.mark.parametrize('selected',SELECTIONS)
@@ -311,7 +311,7 @@ def test_checkbox_combinations_through_real_callbacks(selected):
     p['lab_qc_params']['Main']['rheology']={key:dict(dataset(CORPUS[i][1]),selected=False)
                                           for i,key in enumerate(KEYS)}
     app=case.app(p);case.phase(app,'phase7')
-    assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
     for key,label in RHEOLOGY_DATASETS:
         if key in selected:
             next(w for w in app.checkbox if w.key == lab_widget_key(app, f'_rheo_main_{key}_selected_') and w.label == f'{label}').check().run()
@@ -321,8 +321,8 @@ def test_checkbox_combinations_through_real_callbacks(selected):
     assert len([m for m in metrics if m.label=='PV (cP)'])==len(selected)
     for i,key in enumerate(KEYS):
         if key in selected:assert any(m.value==CORPUS[i][2] for m in app.metric if m.label=='PV (cP)')
-    assert not next(b for b in app.button if b.label=='Confirm measured lab results').disabled
-    next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+    assert not next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
+    next(b for b in app.button if b.label=='Confirm Measured Lab Results').click().run()
     assert compute_phase_status(app.session_state)['phase7']['level']=='ok'
 
 
@@ -358,13 +358,13 @@ def test_u23_b3_mud_empty_gel_keeps_independent_dial_display_and_requires_confir
     case.phase(app,'phase7')
     tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
     metrics={m.label:m.value for m in tab.metric}
-    assert metrics['PV (cP)']=='159.218' and metrics['Ty (lbf/100ft²)']=='9.47'
-    assert next(b for b in tab.button if b.label=='Confirm measured Mud lab results').disabled
-    for label,value in [('10 Sec Gel','0'),('10 Min Gel','12.1250')]:
+    assert metrics['PV (cP)']=='159.218' and metrics['Ty (lbf/100 ft²)']=='9.47'
+    assert next(b for b in tab.button if b.label=='Confirm Measured Lab Results').disabled
+    for label,value in [('10 s Gel','0'),('10 min Gel','12.1250')]:
         tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
         next(w for w in tab.text_input if w.label==label).set_value(value).run();case.healthy(app)
     tab=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
-    button=next(b for b in tab.button if b.label=='Confirm measured Mud lab results');assert not button.disabled
+    button=next(b for b in tab.button if b.label=='Confirm Measured Lab Results');assert not button.disabled
     button.click().run();case.healthy(app)
     qc=app.session_state['lab_qc_params'][name]
     assert qc['reviewed'] is True and qc['rheology']['bhct_down']['gel_10_sec']=='0'
@@ -389,7 +389,7 @@ def test_u23_integration_mud_gel_validation_recovery(mud_gel_recovery_source, fi
     state['lab_qc_params'][name] = {'rheology': {'bhct_down': dataset(CORPUS[0][1], '8', '12')}}
     app = case.app(state)
     case.phase(app, 'phase7')
-    confirm = next(b for b in app.button if b.label == 'Confirm measured Mud lab results')
+    confirm = next(b for b in app.button if b.label == 'Confirm Measured Lab Results')
     assert not confirm.disabled
     confirm.click().run()
     assert app.session_state['lab_qc_params'][name]['reviewed'] is True
@@ -401,8 +401,8 @@ def test_u23_integration_mud_gel_validation_recovery(mud_gel_recovery_source, fi
     assert qc['rheology']['bhct_down'][field] == invalid and qc['reviewed'] is False
     assert '_compiled_doc_bytes' not in app.session_state
     tab = next(t for t in app.tabs if t.label == 'Displacement Fluid (Mud)')
-    assert {m.label: m.value for m in tab.metric} == {'PV (cP)': '159.218', 'Ty (lbf/100ft²)': '9.47'}
-    assert next(b for b in tab.button if b.label == 'Confirm measured Mud lab results').disabled
+    assert {m.label: m.value for m in tab.metric} == {'PV (cP)': '159.218', 'Ty (lbf/100 ft²)': '9.47'}
+    assert next(b for b in tab.button if b.label == 'Confirm Measured Lab Results').disabled
     assert any('Gel' in w.value for w in tab.warning)
     assert not any('reviewed for the current Mud context' in s.value for s in tab.success)
     with pytest.raises(ValueError):
@@ -417,7 +417,7 @@ def test_u23_integration_mud_gel_validation_recovery(mud_gel_recovery_source, fi
     assert app.text_input(key=widget).value == ('' if invalid == '-' else invalid)
     for key, value in (('gel_10_sec', '0'), ('gel_10_min', '12.1250')):
         app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{key}_')).set_value(value).run()
-    confirm = next(b for b in app.button if b.label == 'Confirm measured Mud lab results')
+    confirm = next(b for b in app.button if b.label == 'Confirm Measured Lab Results')
     assert not confirm.disabled and not app.session_state['lab_qc_params'][name]['reviewed']
     confirm.click().run()
     case.healthy(app)

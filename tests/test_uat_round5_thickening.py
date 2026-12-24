@@ -32,9 +32,9 @@ LABELS = {
     'thickening_test_start': 'Test Start (HH:MM)',
     'thickening_enter_time': 'Enter Time (HH:MM)',
     'thickening_cell': 'Cell',
-    'thickening_30_bc': '30 Bc (HH:MM)',
-    'thickening_50_bc': '50 Bc (HH:MM)',
-    'thickening_time': '70 Bc (HH:MM)',
+    'thickening_30_bc': 'Time to 30 Bc (HH:MM)',
+    'thickening_50_bc': 'Time to 50 Bc (HH:MM)',
+    'thickening_time': 'Time to 70 Bc (HH:MM)',
 }
 
 
@@ -152,8 +152,8 @@ def test_bhct_edit_blocks_old_document_then_reconfirmation_updates_flc():
     assert '_compiled_doc_bytes' not in app.session_state
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled
     case.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
-    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    next(b for b in app.button if b.label == 'Keep Existing Lab Entries').click().run()
+    next(b for b in app.button if b.label == 'Confirm Measured Lab Results').click().run()
     case.review_measured_lab(app, "Displacement Fluid")
     # A cached old temperature must never win over the canonical source.
     app.session_state['lab_payload_Main']['bhct'] = 150
@@ -204,7 +204,7 @@ def test_each_required_field_independently_blocks_ui_status_and_export(field):
     restored = audit.round_trip(state)  # Semantically invalid text remains a repairable draft.
     app = case.app(restored)
     case.phase(app, 'phase7')
-    assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label == 'Confirm Measured Lab Results').disabled
     assert compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
     assert any('Thickening Time Test' in issue for issue in prepare_calculations(deepcopy(restored)))
     case.assert_export_blocked(app)
@@ -231,7 +231,7 @@ def test_first_edit_immediate_navigation_review_invalidation_and_fresh_restore()
         case.phase(app, 'phase7')
         widgets = app.number_input if field == 'thickening_cell' else app.text_input
         assert next(w for w in widgets if w.key == lab_widget_key(app, f'_qc_{field}_in_main_') and w.label == LABELS[field]).value == value
-    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    next(b for b in app.button if b.label == 'Confirm Measured Lab Results').click().run()
     saved = audit.round_trip(app.session_state.to_dict())
     fresh = case.app(saved)
     case.export(fresh)  # Fresh JSON restore -> Phase X, without visiting Phase VII.
@@ -257,8 +257,8 @@ def test_legacy_70bc_and_stale_endpoint_survive_as_draft_without_authority():
     case = audit.AuditRegressions()
     app = case.app(restored)
     case.phase(app, 'phase7')
-    assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').value == '03:30'
-    assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
+    assert next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)').value == '03:30'
+    assert next(b for b in app.button if b.label == 'Confirm Measured Lab Results').disabled
     assert not any('Endpoint' in w.label for w in app.selectbox)
     case.assert_export_blocked(app)
 
@@ -311,8 +311,8 @@ def test_multislurry_archive_reactivation_flc_and_word():
     assert 'Tail' not in restored['lab_source_signatures']
     app = case.app(restored)
     case.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
-    next(b for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled).click().run()
+    next(b for b in app.button if b.label == 'Keep Existing Lab Entries').click().run()
+    next(b for b in app.button if b.label == 'Confirm Measured Lab Results' and not b.disabled).click().run()
     case.review_measured_lab(app, 'Displacement Fluid')
     assert compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
     case.export(app)

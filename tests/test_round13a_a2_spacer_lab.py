@@ -48,11 +48,12 @@ def test_spacer_tab_and_only_applicable_sections():
     CASE.phase(app, "phase7")
     assert [tab.label for tab in app.tabs] == ["Spacer"]
     text = "\n".join(item.value for item in app.markdown)
-    assert "Spacer lab data" in [item.value for item in app.subheader]
-    assert "Blend &amp; additives — 600 mL cup" in text  # shared heading (html.escape)
-    assert "Rheology test</h3>" in text  # shared attached panel heading
-    forbidden = ("Well references", "Thickening time test", "Compressive strength test",
-                 "Fluid loss and free water test")
+    assert not app.subheader
+    assert sum("Well References</h3>" in m.value for m in app.markdown) == 1
+    assert "Blend &amp; Additives (600 mL Cup)" in text  # shared heading (html.escape)
+    assert "Rheology Test</h3>" in text  # shared attached panel heading
+    forbidden = ("Thickening Time &amp; Surface Sample", "Compressive Strength Test",
+                 "Fluid Loss &amp; Free Water")
     assert not any(word in text for word in forbidden)
     # Real existing Main fixture proves these current cement-only headings are detected.
     control = CASE.configured_app('CSG 9 5/8"', include_standalone_spacer=False)
@@ -243,21 +244,21 @@ def test_first_manual_edits_navigation_confirmation_and_actual_project_restore()
     columns = json.loads(editor.proto.columns)
     assert all(columns[name]["disabled"] for name in ("Material", "Concentration", "Unit", "Mass"))
     assert not columns["Lot No"].get("disabled", False)
-    assert widget(app, "button", "Confirm measured lab results").disabled
+    assert widget(app, "button", "Confirm Measured Lab Results").disabled
     keyed_lab_widget(app, 'checkbox', '_rheo_spacer_bhct_down_selected_', 'BHCT — Ramp-Down').check().run()
-    assert widget(app, "button", "Confirm measured lab results").disabled
+    assert widget(app, "button", "Confirm Measured Lab Results").disabled
     readings = audit.valid_export_rheology_fixture()["bhct_down"]
     for rpm in rheology.RPM_ORDER:
         keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{rpm}_', f'{rpm} RPM').set_value(readings["readings"][str(rpm)])
         CASE.phase(app, "phase1")
         CASE.phase(app, "phase7")
         assert keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{rpm}_', f'{rpm} RPM').value == readings["readings"][str(rpm)]
-    for field, label, value in (("gel_10_sec", "10 Sec Gel", "8"), ("gel_10_min", "10 Min Gel", "12")):
+    for field, label, value in (("gel_10_sec", "10 s Gel", "8"), ("gel_10_min", "10 min Gel", "12")):
         keyed_lab_widget(app, 'text_input', f'_rheo_spacer_bhct_down_{field}_', f'{label}').set_value(value).run()
     edit_lot_with_navigation(app, 0, "Water lot α & <1>")
     CASE.phase(app, "phase7")
     assert app.session_state["lab_grid_dfs"]["Spacer"].iloc[0]["Lot No"] == "Water lot α & <1>"
-    widget(app, "button", "Confirm measured lab results").click().run()
+    widget(app, "button", "Confirm Measured Lab Results").click().run()
     assert et.compute_phase_status(app.session_state)["phase7"]["level"] == "ok"
     expected = deepcopy(app.session_state["lab_qc_params"]["Spacer"])
     # UI-01's real snapshot preparation remains available after lab edits.
@@ -368,8 +369,8 @@ def test_real_phase_iv_order_tabs_and_manual_sources_stay_independent():
     for fluid in ("Spacer Ahead", "Spacer Behind"):
         keyed_lab_widget(app, 'checkbox', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_selected_", 'BHCT — Ramp-Down').check().run()
         assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_300_", '300 RPM')
-        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_sec_", '10 Sec Gel')
-        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_min_", '10 Min Gel')
+        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_sec_", '10 s Gel')
+        assert keyed_lab_widget(app, 'text_input', f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(fluid)).lower()}_bhct_down_gel_10_min_", '10 min Gel')
     before = deepcopy(app.session_state["lab_qc_params"]["Diesel"])
     keyed_lab_widget(app, 'checkbox', '_rheo_spacer_surface_down_selected_', 'Surface — Ramp-Down').check().run()
     keyed_lab_widget(app, 'text_input', '_rheo_spacer_surface_down_300_', '300 RPM').set_value("168")
@@ -514,7 +515,7 @@ def test_superseded_defoamer_review_cannot_authorize_new_composition(mode, densi
     assert "_compiled_doc_bytes" not in state
     with pytest.raises(ValueError, match="Confirm"):
         ps.spacer_lab_payload(state, rebuild=False)
-    widget(restored, "button", "Confirm measured lab results").click().run()
+    widget(restored, "button", "Confirm Measured Lab Results").click().run()
     CASE.healthy(restored)
     assert ps.spacer_lab_payload(restored.session_state, rebuild=False)["rheology"]
     current = save_project(restored)
@@ -558,7 +559,7 @@ def test_uat25_b_reset_keeps_other_inputs_and_cannot_reinstate_review():
     source["lab_qc_params"]["Spacer"]["rheology"] = audit.valid_export_rheology_fixture()
     app = CASE.app(source)
     CASE.phase(app, "phase7")
-    widget(app, "button", "Confirm measured lab results").click().run()
+    widget(app, "button", "Confirm Measured Lab Results").click().run()
     before = deepcopy(app.session_state["lab_qc_params"]["Spacer"])
     assert before["reviewed"]
     config = deepcopy(app.session_state[sp.CONFIG_KEY])
@@ -583,7 +584,7 @@ def test_uat25_b_reset_keeps_other_inputs_and_cannot_reinstate_review():
     assert app.session_state["lab_grid_dfs"]["Spacer"].loc[4, "Lot No"] == "D047-lot"
     with pytest.raises(ValueError, match="Confirm"):
         ps.spacer_lab_payload(app.session_state, rebuild=False)
-    widget(app, "button", "Confirm measured lab results").click().run()
+    widget(app, "button", "Confirm Measured Lab Results").click().run()
     assert ps.spacer_lab_payload(app.session_state, rebuild=False)["rheology"]
 
 

@@ -2221,6 +2221,22 @@ def before_uat28_d(source, filename):
     return parent
 
 
+UAT28_E_PARENT = "b26460a8b2b5abc8e4967629fd4b3055fa9609bb"
+UAT28_E_PHASE7_PINS = ('45368a3039bf318370b04836179dffd7103e154c3e7fa1f6306559defa9fc84d', '413b202316dd6fdcc3b464487a19c18948d50dad55c8a2b450438b1bd414cbdc')
+
+
+def before_uat28_e(source, filename):
+    """Strict Phase-VII presentation inverse before every older identity layer."""
+    if filename != "phase_7_lab.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_E_PHASE7_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_E_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2228,7 +2244,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 

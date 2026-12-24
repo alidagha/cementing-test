@@ -204,7 +204,7 @@ def test_first_edit_navigation_review_document_and_fresh_json(valid_state, test,
     app = case.app(deepcopy(valid_state)); case.phase(app,'phase7')
     before = lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main'])
     app.session_state['_compiled_doc_bytes'] = b'stale'
-    next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == f'{label}').set_value(123.456789)
+    next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == ({'uca': {'cs_8': 'CS at 8 h (psi)', 'cs_12': 'CS at 12 h (psi)', 'cs_24': 'CS at 24 h (psi)'}}.get(test, {}).get(field, label))).set_value(123.456789)
     case.phase(app,'phase1')
     assert '_compiled_doc_bytes' not in app.session_state
     qc = app.session_state['lab_qc_params']['Main']
@@ -212,8 +212,8 @@ def test_first_edit_navigation_review_document_and_fresh_json(valid_state, test,
     assert lab_review_signature(qc,app.session_state['lab_grid_dfs']['Main']) != before
     assert compute_phase_status(app.session_state)['phase7']['level'] != 'ok'
     case.phase(app,'phase7')
-    assert next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == f'{label}').value == 123.456789
-    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    assert next(w for w in app.number_input if w.key == lab_widget_key(app, f'_comp_main_{test}_{field}_') and w.label == ({'uca': {'cs_8': 'CS at 8 h (psi)', 'cs_12': 'CS at 12 h (psi)', 'cs_24': 'CS at 24 h (psi)'}}.get(test, {}).get(field, label))).value == 123.456789
+    next(b for b in app.button if b.label == 'Confirm Measured Lab Results').click().run()
     fresh = case.app(audit.round_trip(app.session_state.to_dict()))
     case.export(fresh)
     assert fresh.session_state['lab_qc_params']['Main']['compressive'][test][field] == 123.456789
@@ -236,10 +236,10 @@ def test_deselect_reselect_hidden_draft_and_selection_invalidates_review(valid_s
     assert lab_review_signature(app.session_state['lab_qc_params']['Main'], app.session_state['lab_grid_dfs']['Main']) != before
     case.phase(app,'phase1'); case.phase(app,'phase7')
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').check().run()
-    assert next(w for w in app.number_input if w.key == lab_widget_key(app, '_comp_main_uca_cs_8_') and w.label == 'CS @ 08:00').value == 100.25
+    assert next(w for w in app.number_input if w.key == lab_widget_key(app, '_comp_main_uca_cs_8_') and w.label == 'CS at 8 h (psi)').value == 100.25
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_uca_selected_') and w.label == 'UCA').uncheck().run()
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_comp_main_crush_selected_') and w.label == 'Crush Test').uncheck().run()
-    assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label == 'Confirm Measured Lab Results').disabled
     case.assert_export_blocked(app)
 
 
@@ -249,7 +249,7 @@ def test_selected_partial_or_negative_blocks_matching_review_ui_export(valid_sta
     state=deepcopy(valid_state);qc=state['lab_qc_params']['Main'];qc['compressive'][test][field]=value
     qc['review_signature']=lab_review_signature(qc,state['lab_grid_dfs']['Main'])
     state=audit.round_trip(state);case=audit.AuditRegressions();app=case.app(state);case.phase(app,'phase7')
-    assert next(b for b in app.button if b.label=='Confirm measured lab results').disabled
+    assert next(b for b in app.button if b.label=='Confirm Measured Lab Results').disabled
     assert compute_phase_status(app.session_state)['phase7']['level']!='ok'
     assert any('Compressive Test' in s for s in prepare_calculations(deepcopy(state)))
     case.assert_export_blocked(app)
@@ -279,9 +279,9 @@ def test_multislurry_inactive_archive_fresh_restore_and_word(valid_state):
     case=audit.AuditRegressions();app=case.app(state);case.phase(app,'phase7')
     assert next(w for w in app.number_input if w.key == lab_widget_key(app, '_comp_tail_crush_force_1_') and w.label == 'Force 1 (lbf)').value==400
     for b in list(app.button):
-        if b.label=='Sync with Phase V': app.button(key=b.key).click().run()
+        if b.label=='Sync With Phase V': app.button(key=b.key).click().run()
     for _ in range(2):
-        buttons = [b for b in app.button if b.label=='Confirm measured lab results']
+        buttons = [b for b in app.button if b.label=='Confirm Measured Lab Results']
         if not buttons: break
         assert not buttons[0].disabled
         buttons[0].click().run()
@@ -371,8 +371,8 @@ def test_r17_compressive_captions_share_basic_pressure_without_state_drift(valid
     case.phase(app,'phase2_3')
     app.text_input(key='_w_bhsp').set_value(raw).run()
     case.phase(app,'phase7')
-    next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-    confirm = next(b for b in app.button if b.label=='Confirm measured lab results')
+    next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+    confirm = next(b for b in app.button if b.label=='Confirm Measured Lab Results')
     assert not confirm.disabled
     confirm.click().run()
     # A real compiled report/currentness receipt, never a seeded success marker.
@@ -390,10 +390,10 @@ def test_r17_compressive_captions_share_basic_pressure_without_state_drift(valid
         case.healthy(app)
         captions = [c.value for c in app.markdown]
         (tmp_path/f'{label}-captions.json').write_text(json.dumps(captions,indent=2))
-        assert any(f'BHSP: {expected} psi' in c for c in captions)
+        assert captions.count(f'BHSP (psi): {expected}') == 1
         bhst = app.session_state['well_data']['bhst']
         for title in ('UCA','Crush Test'):
-            assert f'{title}: Temperature = {bhst} °F (BHST); Pressure = {expected} psi (BHSP)' in captions
+            assert not any(c.startswith(title + ': Temperature = ') for c in captions)
         state = app.session_state.to_dict()
         assert {k:state.get(k) for k in snapshot} == snapshot
         current_payload = dict(state['lab_payload_Main'])
@@ -426,7 +426,8 @@ phase_7_lab._render_compressive('Main', st.session_state['lab_qc_params']['Main'
         captions=[c.value for c in app.markdown]
         for selected,title in ((uca,'UCA'),(crush,'Crush Test')):
             text=f'{title}: Temperature = 200.0 °F (BHST); Pressure = {expected} psi (BHSP)'
-            assert (text in captions)==selected
-            assert any(c.startswith(title+': Temperature = ') for c in captions)==selected
+            assert text not in captions
+            assert not any(c.startswith(title+': Temperature = ') for c in captions)
+            assert any(w.label == title and w.value == selected for w in app.checkbox)
         assert app.session_state['well_data']['bhsp']==raw
         assert app.session_state['lab_qc_params']['Main']==qc
