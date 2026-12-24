@@ -2205,6 +2205,22 @@ def before_uat28_c(source, filename):
     return parent
 
 
+UAT28_D_PARENT = "fab7e51a7792e1636ef1cf5635cb866400f5afd8"
+UAT28_D_PHASE6_PINS = ('004282aa34d76d71ab880e5f9e9b6b482360e9aedc15c28f9cbe8a00e7af8288', '0c79cc438b80fe695bb6063551b9987805e7af3621ad07bd14d30f9af461df67')
+
+
+def before_uat28_d(source, filename):
+    """Strict Phase-VI-only UI inverse; retain earlier fixed authorities."""
+    if filename != "phase_6_spacer.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_D_PHASE6_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2212,7 +2228,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(Path(filename).read_bytes(), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename),
         filename)
 
 

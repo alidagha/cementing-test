@@ -27,6 +27,17 @@ from test_uat_round10c_integration import restore_project
 CASE = audit.AuditRegressions()
 
 
+def original_ui_table(frame):
+    """Invert only D's UI aliases; underlying independent recipe proofs remain."""
+    assert list(frame.columns) == ["Item", "Material", "Material Type", "Target Batch",
+                                   "Dosage (per bbl Fresh Water)", "Including Dead Volume"]
+    result = frame.rename(columns={"Material":"Name", "Target Batch":"lbs or gal",
+        "Dosage (per bbl Fresh Water)":"lbs / bbl or gal / bbl",
+        "Including Dead Volume":"lbs or gal\n(with dead Vol.)"}).copy()
+    result["Name"] = result["Name"].replace({"Spacer":"O-Spacer"})
+    return result
+
+
 def state(mode="Barite", dead=5., job='CMT PLUG'):
     return {"job_type": job, "mud_density": "80", "fluids_config": {
         "active": ["Spacer"], "params": {"Spacer": {"volume": 20., "density": "110",
@@ -253,13 +264,13 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     CASE.phase(restored, "phase6")
     assert sp.formulation_from_state(restored.session_state) == expected
     assert presentation_widget(restored, 'number_input', lab_widget_key(restored, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value == 2.
-    assert list(restored.table[0].value.columns) == sp.FIELD_COLUMNS
+    assert list(original_ui_table(restored.table[0].value).columns) == sp.FIELD_COLUMNS
     if mode == "Limestone + Barite":
         stocks = {k: decoded[sp.CONFIG_KEY][k] for k in ("limestone_available_lb", "barite_available_lb")}
-        widget(restored, "selectbox", "Weighting agent mode").set_value("Barite").run()
+        widget(restored, "selectbox", "Weighting Agent").set_value("Barite").run()
         CASE.phase(restored, "phase1")
         CASE.phase(restored, "phase6")
-        widget(restored, "selectbox", "Weighting agent mode").set_value("Limestone + Barite").run()
+        widget(restored, "selectbox", "Weighting Agent").set_value("Limestone + Barite").run()
         assert all(restored.session_state[sp.CONFIG_KEY][k] == v for k, v in stocks.items())
         assert sp.formulation_from_state(restored.session_state) == expected
 
@@ -301,7 +312,7 @@ def test_sibling_generic_editor_navigation_and_roundtrip_are_unchanged(fluid):
     app = CASE.app(s)
     CASE.phase(app, "phase4")
     CASE.phase(app, "phase6")
-    assert not any(w.label == "Weighting agent mode" for w in app.selectbox)
+    assert not any(w.label == "Weighting Agent" for w in app.selectbox)
     assert not any(e.key and e.key.startswith("_editor_spacer_") for e in app.dataframe)
     CASE.phase(app, "phase4")
     app.text_input(key="matname_"+fluid).set_value("Operational & "+fluid)
@@ -315,6 +326,9 @@ def test_sibling_generic_editor_navigation_and_roundtrip_are_unchanged(fluid):
 
 
 def widget(app, group, label):
+    label = {"Weighting agent mode":"Weighting Agent", "Available limestone (lb)":"Available Limestone (lb)",
+             "Available barite (lb)":"Available Barite (lb)", "Spacer system":"Spacer System",
+             "Magneset Thinner (lb/bbl)":"Magneset Thinner (lb/bbl Mud)"}.get(label,label)
     return next(w for w in getattr(app, group) if w.label == label)
 
 
@@ -335,7 +349,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert app.session_state[sp.CONFIG_KEY]["dead_vol"] == 6.
     assert "_compiled_doc_bytes" not in app.session_state
     CASE.phase(app, "phase6")
-    widget(app, "selectbox", "Weighting agent mode").set_value("Limestone + Barite").run()
+    widget(app, "selectbox", "Weighting Agent").set_value("Limestone + Barite").run()
     widget(app, "number_input", "Available limestone (lb)").set_value(3000.).run()
     widget(app, "number_input", "Available barite (lb)").set_value(10000.)
     CASE.phase(app, "phase4")
@@ -347,7 +361,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert app.session_state[sp.CONFIG_KEY]["barite_available_lb"] == 10000.
     assert app.session_state["cement_params"]["Main"]["dead_vol"] == 99.
     assert app.session_state["cement_params"]["Main"]["tank_name"] == "Cement Unit Tanks"
-    assert any("Volume: 21.0 bbl" in text.value for text in app.markdown)
+    assert any(text.value == "Programmed Volume (bbl): **21.0 bbl**" for text in app.markdown)
 
 
 def test_phase4_invalid_scalar_callback_and_phase6_invalid_valid_invalid():
@@ -398,9 +412,9 @@ def test_incomplete_draft_readiness_restore_and_no_legacy_recipe_authority():
     assert et.compute_phase_status(restored)["phase6"]["level"] != "ok"
     app = CASE.app(restored)
     CASE.phase(app, "phase6")
-    assert widget(app, "selectbox", "Weighting agent mode").value is None
+    assert widget(app, "selectbox", "Weighting Agent").value is None
     assert presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).value is None
-    widget(app, "selectbox", "Weighting agent mode").set_value("Barite").run()
+    widget(app, "selectbox", "Weighting Agent").set_value("Barite").run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(0.).run()
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] == "ok"
 
@@ -420,7 +434,7 @@ def test_deactivation_restore_reactivation_clears_formulation_not_operational_dr
     CASE.phase(app, "phase4")
     app.checkbox(key="chk_fluid_Spacer").check().run()
     CASE.phase(app, "phase6")
-    assert widget(app, "selectbox", "Weighting agent mode").value is None
+    assert widget(app, "selectbox", "Weighting Agent").value is None
     assert et.compute_phase_status(app.session_state)["phase6"]["level"] != "ok"
 
 
@@ -569,9 +583,10 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
     assert sp.formulation_from_state(app.session_state) == recipe
     assert source == original
     markdown = [item.value for item in app.markdown]
-    assert f"Volume: {recipe['volume_bbl']:.1f} bbl | Weight: {density:g} pcf" in markdown
-    assert (f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); "
-            f"{recipe['water_total_bbl']:.2f} bbl (incl. dead volume).") in markdown
+    assert f"Programmed Volume (bbl): **{recipe['volume_bbl']:.1f} bbl**" in markdown
+    assert f"Target Density (pcf): **{density:g} pcf**" in markdown
+    assert f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**" in markdown
+    assert f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**" in markdown
     assert recipe["water_total_bbl"] > recipe["water_base_bbl"]
     assert not any("Doses per bbl fresh water" in text or "Mixed volume:" in text
                    or "Closure residuals" in text for text in markdown)
@@ -579,10 +594,11 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
         f"**Generated Note:** {recipe['note']}"]
     assert not recipe["note"].startswith("**Generated Note:**")
     assert_closure(recipe)
-    assert list(app.table[0].value.columns) == sp.FIELD_COLUMNS
+    assert list(original_ui_table(app.table[0].value).columns) == sp.FIELD_COLUMNS
+    assert original_ui_table(app.table[0].value).to_dict("records") == __import__("phase_6_spacer")._standalone_field_display(recipe)
     assert len(app.table) == (2 if recipe["inventory"] else 1)
     if recipe["inventory"]:
-        assert "Weighting solids: " + "; ".join(
+        assert "Weighting Solids: " + "; ".join(
             f"{name}: {percentage:.2f}%" for name, percentage in recipe["weighting_pct"].items()) in markdown
         keys = ["available_lb", "used_lb", "remaining_lb"]
         headers = ["Material", "Available (lb)", "Used (lb)", "Remaining (lb)"]
@@ -677,10 +693,12 @@ def test_uat25_b_individual_ferro_reference_and_infeasible_bounds():
 
 
 @pytest.mark.parametrize("field,label", [
-    ("o_spacer_dose", "O-Spacer (lb/US bbl Fresh Water)"),
-    ("surfactant_dose", "Surfactant (US gal/US bbl Fresh Water)"),
-    ("defoamer_dose", "Defoamer (lb/US bbl Fresh Water)"),
-])
+    ("o_spacer_dose", "Spacer (lb/bbl Fresh Water)"),
+    ("surfactant_dose", "Surfactant (gal/bbl Fresh Water)"),
+    ("defoamer_dose", "Defoamer (lb/bbl Fresh Water)"),
+], ids=["o_spacer_dose-O-Spacer (lb/US bbl Fresh Water)",
+        "surfactant_dose-Surfactant (US gal/US bbl Fresh Water)",
+        "defoamer_dose-Defoamer (lb/US bbl Fresh Water)"])
 def test_uat25_b_blank_draft_roundtrip_blocks_phase_x(field, label):
     app = CASE.app(state(job='CSG 9 5/8"'))
     CASE.phase(app, "phase6")

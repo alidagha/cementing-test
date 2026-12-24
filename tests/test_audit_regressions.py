@@ -157,7 +157,7 @@ BATCH1_JOBS = ('CSG 9 5/8"', 'CMT PLUG', 'CMT SQUEEZE', 'LNR 7"', 'TIE BACK LNR 
 
 def configure_standalone_spacer(app, mode="Limestone", dead_vol=0.):
     """Enter a current A1 formulation through its real Phase-VI controls."""
-    next(w for w in app.selectbox if w.label == "Weighting agent mode").set_value(mode).run()
+    next(w for w in app.selectbox if w.label == "Weighting Agent").set_value(mode).run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(dead_vol).run()
     assert not app.exception, [e.message for e in app.exception]
 
@@ -1366,13 +1366,15 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
     if label in aliases:
         expected_kind, owners, label = aliases[label]
         assert kind == expected_kind and key.startswith(owners)
-        if app.radio(key="_app_mode_key").value == "phase4" and key in ("_w_preflush_name_choice", "_w_preflush_name_custom"):
+        if app.radio(key="_app_mode_key").value in ("phase4", "phase6") and key in ("_w_preflush_name_choice", "_w_preflush_name_custom"):
             label = "Material Name" if key == "_w_preflush_name_choice" else "Custom Material Name"
     if app.radio(key="_app_mode_key").value == "phase5":
         label = {"Dead volume (bbl)":"Dead Volume (bbl)", "Mixing tank":"Mixing Tank",
                  "Base cement":"Base Cement", "Top of cement":"Top of Cement",
                  "Top of cement depth (m MD)":"Top of Cement Depth (m MD)",
                  "Word Bottom override (m MD)":"Word Bottom Override (m MD)"}.get(label, label)
+    if app.radio(key="_app_mode_key").value == "phase6":
+        label = {"Dead volume (bbl)":"Dead Volume (bbl)", "Mixing tank":"Mixing Tank"}.get(label, label)
     assert matches[0].label == label
     return matches[0]
 

@@ -74,8 +74,8 @@ def test_original_cement_qc_controls_and_visual_order(cement):
 def test_phase6_neutral_original_heading():
     app = CASE.app(spacer_state())
     CASE.phase(app, 'phase6')
-    assert any('Spacer additives data</h4>' in w.value for w in app.markdown)
-    assert not any('Spacer additives data</div>' in w.value for w in app.markdown)
+    assert any('Material Requirements</h3>' in w.value for w in app.markdown)
+    assert not any('Material Requirements</div>' in w.value for w in app.markdown)
 
 
 def test_new_water_lot_only_and_explicit_clear_roundtrip():
@@ -416,7 +416,8 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
     state = spacer_state(job='CSG 9 5/8"'); app = CASE.app(state); CASE.phase(app,'phase6')
     recipe = formulation_from_state(app.session_state)
     values = [m.value for m in app.markdown]
-    assert f"Fresh water: {recipe['water_base_bbl']:.2f} bbl (target batch); {recipe['water_total_bbl']:.2f} bbl (incl. dead volume)." in values
+    assert f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**" in values
+    assert f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**" in values
     assert 'Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.' not in values
     closure = f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; volume: {recipe['closure']['volume_bbl']:.3g} bbl; density: {recipe['closure']['density_pcf']:.3g} pcf."
     assert closure not in values
@@ -432,13 +433,13 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
 def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     import ast
     from tests.hpna03c_compatibility import (UAT27_A_PARENT, UAT27_A_SOURCE_PINS,
-                                              before_uat27_a, before_gux_r4, GUX_R4_BASE)
+                                              before_uat27_a, before_gux_r4, GUX_R4_BASE, before_uat28_d)
     # Historical UAT27-A proof (intact original semantics): the strict GUX-R4
     # inverse reconstructs the independently pinned current-Main base, and that
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(Path(name).read_bytes(), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(Path(name).read_bytes(), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -450,7 +451,7 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = Path(name).read_bytes()
+        live = before_uat28_d(Path(name).read_bytes(), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
@@ -521,8 +522,7 @@ def test_uat27_a_phase6_tabs_preserve_sources_and_quantities(fluids, system):
     app = CASE.app(s)
     CASE.phase(app, "phase6")
     CASE.healthy(app)
-    assert [t.label for t in app.tabs] == (
-        (["Pre-flush"] if "Pre Flush" in fluids else []) + (["Spacer"] if "Spacer" in fluids else []))
+    assert [t.label for t in app.tabs] == (["Pre-flush", "Spacer"] if "Pre Flush" in fluids and "Spacer" in fluids else [])
     saved = audit.round_trip(app.session_state.to_dict())
     assert saved["fluids_config"]["active"] == fluids
     assert saved["fluids_config"].get(SYSTEM_CONFIG_KEY) == s["fluids_config"].get(SYSTEM_CONFIG_KEY)
@@ -633,3 +633,42 @@ def gux_r4_display_normalized(tree):
                         break
 
     return Norm().visit(tree)
+
+
+def test_uat28_d_exact_parent_projection_and_mutation_negatives():
+    from tests.hpna03c_compatibility import before_uat28_d, UAT28_D_PARENT, before_gux_r4
+    from pathlib import Path
+    from subprocess import check_output
+    import pytest
+    filename = "phase_6_spacer.py"
+    source = Path(filename).read_bytes()
+    parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
+    assert before_uat28_d(source, filename) == parent
+    assert before_gux_r4(parent, filename)
+    for bad in (parent, source[:-1], source+b"# unauthorized\n", source+source, bytes([source[0]^1])+source[1:]):
+        with pytest.raises(AssertionError):
+            before_uat28_d(bad, filename)
+    for bad in (parent[:-1], parent+b"# unauthorized\n", bytes([parent[0]^1])+parent[1:]):
+        with pytest.raises(AssertionError):
+            before_gux_r4(bad, filename)
+    raw=Path("phase_7_lab.py").read_bytes()
+    assert before_uat28_d(raw,"phase_7_lab.py")==raw
+
+
+def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete():
+    from test_round13a_a1_standalone_spacer import state
+    from engineering_tools import compute_phase_status
+    s=state(job='CSG 9 5/8"');s['fluids_config']['active'].insert(0,'Pre Flush')
+    s['fluids_config']['params']['Pre Flush']={'volume':5.,'density':'bad','pump_rate':'4','material_name':'Fresh Water'}
+    app=CASE.app(s);CASE.phase(app,'phase6');CASE.healthy(app)
+    assert any('Review the Pre Flush source' in e.value for e in app.error)
+    assert app.table  # the independently valid Spacer still has its own projection
+    assert compute_phase_status(app.session_state)['phase6']['level']!='ok'
+    assert [t.label for t in app.tabs]==['Pre-flush','Spacer']
+    for active, operational in [([],False),(['Spacer Ahead'],True),(['Spacer Behind'],True)]:
+        s=state();s['fluids_config']['active']=active
+        app=CASE.app(s);CASE.phase(app,'phase6');CASE.healthy(app)
+        assert not app.tabs and not app.table
+        message='Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.'
+        assert any(i.value==message for i in app.info)==operational
+        assert any(b.label=='Go to Phase IV' for b in app.button)==(not operational)

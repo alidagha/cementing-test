@@ -392,7 +392,7 @@ def test_mode_and_inventory_ui_changes_rebuild_current_cup_with_metadata():
     expected = mix_oracle(20, 110, 1, 1500)[1] * 453.59237 * 600 / (20 * 158987.294928)
     assert float(grid_d.loc[grid_d["Material"] == "Limestone", "Mass"].iloc[0]) == pytest.approx(expected, abs=6e-8)
     CASE.phase(app, "phase6")
-    widget(app, "selectbox", "Weighting agent mode").set_value("Barite")
+    widget(app, "selectbox", "Weighting Agent").set_value("Barite")
     CASE.phase(app, "phase7")
     grid = app.session_state["lab_grid_dfs"]["Spacer"]
     assert "Limestone" not in set(grid["Material"])
