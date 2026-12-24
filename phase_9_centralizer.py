@@ -12,6 +12,7 @@ import materials_db
 import rheology
 from project_state import fingerprint, invalidate_document
 import ui_sections
+from engineering_tools import round_half_up
 
 
 AUX_FLUIDS = ("Pre Flush", "Spacer", "Spacer Ahead", "Spacer Behind")
@@ -153,7 +154,7 @@ def product_option_labels(candidates):
         token = (f"official:{candidate['product_nr']}" if candidate["product_nr"] is not None
                  else f"custom:{candidate['custom_product_id']}")
         force = product.get("restoring_force_lbf")
-        force_text = "—" if force is None else "0 lbf" if force == 0 else f"{force} lbf"
+        force_text = "—" if force is None else f"{round_half_up(force, 0):.0f} lbf"
         kind = product["kind"].capitalize()
         custom = " [Custom]" if candidate["custom_product_id"] is not None else ""
         options[token] = f"{product['manufacturer']} – {kind} – {force_text}{custom}"
@@ -500,36 +501,46 @@ def _zones_action(action, index=None):
 
 
 def _render_custom_manager(config):
-    with st.expander("Project custom centralizers (maximum 5)"):
+    with st.expander("Custom Centralizers", expanded=False):
         saved = {p["custom_id"]: p for p in config["custom_products"]}
-        st.caption(f"{len(saved)} of 5 custom centralizers saved.")
-        choice = st.selectbox("Custom product to manage", [None, *saved],
-            format_func=lambda value: "Add new Custom Centralizer" if value is None else f"{saved[value]['identification']} [{value}]",
+        st.caption(f"{len(saved)} of 5 saved.")
+        duplicates = Counter(p["identification"] for p in saved.values())
+        choice = st.selectbox("Custom Centralizer", [None, *saved],
+            format_func=lambda value: "Add New Centralizer" if value is None else
+                saved[value]["identification"] + (f" [{value}]" if duplicates[saved[value]["identification"]] > 1 else ""),
             key="_centralizer_custom_choice")
         record = saved.get(choice, {})
         revision = fingerprint([choice, record])[:16]
         with st.form(f"_centralizer_custom_form_{revision}"):
             draft = {}
-            for field, label in (("identification", "Identification"), ("manufacturer", "Manufacturer"), ("description", "Description")):
-                draft[field] = st.text_input(label, value=record.get(field, ""), key=f"_centralizer_custom_{revision}_{field}")
-            draft["kind"] = st.selectbox("Kind", ["rigid", "spring"],
+            ui_sections.subsection_heading("Product Information")
+            columns = st.columns(2)
+            for i, (field, label) in enumerate((("identification", "Identification"), ("manufacturer", "Manufacturer"), ("description", "Description"))):
+                draft[field] = columns[i % 2].text_input(label, value=record.get(field, ""), key=f"_centralizer_custom_{revision}_{field}")
+            draft["kind"] = columns[1].selectbox("Centralizer Type", ["rigid", "spring"], format_func=str.capitalize,
                 index=["rigid", "spring"].index(record["kind"]) if record.get("kind") is not None else None,
                 key=f"_centralizer_custom_{revision}_kind")
-            for field, label in (("pipe_size_in", "Pipe Size (in)"), ("hole_size_in", "Hole Size (in)"),
+            ui_sections.subsection_heading("Dimensions")
+            dimensions = st.columns(4)
+            ui_sections.subsection_heading("Mechanical Properties")
+            mechanical = st.columns(4)
+            for i, (field, label) in enumerate((("pipe_size_in", "Pipe Size (in)"), ("hole_size_in", "Hole Size (in)"),
                     ("max_od_in", "Max OD (in)"), ("min_od_in", "Min OD (in)"),
                     ("starting_force_lbf", "Starting Force (lbf)"), ("running_force_lbf", "Running Force (lbf)"),
-                    ("restoring_force_lbf", "Restoring Force (lbf)")):
-                draft[field] = st.number_input(label, min_value=0., value=record.get(field),
-                                               key=f"_centralizer_custom_{revision}_{field}")
-            draft["bows"] = st.number_input("Bows", min_value=0, step=1, value=record.get("bows"),
+                    ("restoring_force_lbf", "Restoring Force (lbf)"))):
+                column = dimensions[i] if i < 4 else mechanical[i - 4]
+                draft[field] = column.number_input(label, min_value=0., value=record.get(field),
+                                               key=f"_centralizer_custom_{revision}_{field}",
+                                               **({"format": "%.0f"} if field.endswith("_force_lbf") else {}))
+            draft["bows"] = mechanical[3].number_input("Number of Bows", min_value=0, step=1, value=record.get("bows"),
                                              key=f"_centralizer_custom_{revision}_bows")
-            if st.form_submit_button("Save / Apply Custom Centralizer"):
+            if st.form_submit_button("Save Custom Centralizer"):
                 try:
                     save_custom_product(st.session_state, draft, custom_id=choice)
                     st.rerun()
                 except ValueError as exc:
                     st.error(str(exc))
-        if choice is not None and st.button("Delete custom centralizer", key="_centralizer_delete_custom"):
+        if choice is not None and st.button("Delete Custom Centralizer", key="_centralizer_delete_custom"):
             delete_custom_product(st.session_state, choice)
             st.session_state.pop("_centralizer_custom_choice", None)
             st.rerun()
@@ -541,7 +552,7 @@ def _render_zones(config, candidates, geometry_ready):
     st.session_state["_centralizer_zone_numeric_owner"] = _zone_numeric_owner(st.session_state)
     direct = config["placement_mode"] == "direct"
     for index, zone in enumerate(config["zones"]):
-        st.markdown(f"**Zone {index + 1}**")
+        ui_sections.subsection_heading(f"Zone {index + 1}")
         prefix = f"_centralizer_zone_{epoch}_{index}"
         columns = st.columns(4)
         for column, field, label in ((columns[0], "top_md", "Top MD (m)"), (columns[1], "bottom_md", "Bottom MD (m)"),
@@ -559,7 +570,7 @@ def _render_zones(config, candidates, geometry_ready):
         if direct:
             key = f"{prefix}_density"
             st.session_state[key] = zone.get("density")
-            columns[2].selectbox("Design Density", DENSITIES, index=None, key=key,
+            columns[2].selectbox("Centralizer Density", DENSITIES, index=None, key=key,
                                 on_change=_commit, args=("density", key, index), kwargs={"epoch":epoch})
         else:
             seed = zone.get("density")
@@ -573,19 +584,23 @@ def _render_zones(config, candidates, geometry_ready):
             st.warning(f"Zone {index + 1}: saved product is not in the current pipe-size candidate list.")
         key = f"{prefix}_product"
         st.session_state[key] = selected
-        st.selectbox("Product", [None, *choices], key=key,
-            format_func=lambda token, choices=choices: "Select an Official or Custom product" if token is None else choices[token],
+        st.selectbox("Centralizer", [None, *choices], key=key,
+            format_func=lambda token, choices=choices: "Select Centralizer" if token is None else choices[token],
             on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})
         candidate = next((p for p in candidates if p["product_nr"] == zone.get("product_nr")
                           and p["custom_product_id"] == zone.get("custom_product_id")), None)
         if candidate is not None:
-            with st.expander("Product specifications"):
+            with st.expander("Centralizer Specifications", expanded=False):
                 p = candidate["product"]
-                st.write({label:p[field] for label,field in (("Manufacturer","manufacturer"),
-                    ("Starting Force (lbf)","starting_force_lbf"), ("Running Force (lbf)","running_force_lbf"),
-                    ("Max OD (in)","max_od_in"), ("Min OD (in)","min_od_in"))})
-        st.button(f"Delete zone {index + 1}", key=f"{prefix}_delete", on_click=_zones_action, args=("delete", index))
-    st.button("Add zone", key="_centralizer_add_zone", on_click=_zones_action, args=("add",))
+                values = {label: ("—" if p[field] is None else f"{round_half_up(p[field], 0):.0f}")
+                          if field.endswith("_force_lbf") else p[field]
+                          for label, field in (("Starting Force (lbf)", "starting_force_lbf"),
+                            ("Running Force (lbf)", "running_force_lbf"),
+                            ("Max OD (in)", "max_od_in"), ("Min OD (in)", "min_od_in"))}
+                st.dataframe(pd.DataFrame([values]), hide_index=True,
+                             column_config={name: st.column_config.Column(alignment="center") for name in values})
+        st.button(f"Delete Zone {index + 1}", key=f"{prefix}_delete", on_click=_zones_action, args=("delete", index))
+    st.button("Add Zone", key="_centralizer_add_zone", on_click=_zones_action, args=("add",))
 def _optimize_owner(state):
     config = state.get("centralizer_config", {})
     if config.get("placement_mode") != "optimize":
@@ -635,11 +650,11 @@ def _commit_optimize_pending(state):
         _retire(state)
 
 
-def _render_optimize(config, candidates):
+def _render_optimize(config, candidates, *, mode_slot=None, action_slot=None, geometry_error=None):
     state = st.session_state
     draft = config["optimize_plan"]
     if config["legacy_optimize_zones"]:
-        with st.expander("Legacy Optimize zones (reference only)"):
+        with st.expander("Legacy Optimize Zones (Reference Only)"):
             st.dataframe(pd.DataFrame(config["legacy_optimize_zones"]), hide_index=True)
     try:
         top, shoe, _, walls = adapter.geometry_for_zones(state)
@@ -650,7 +665,8 @@ def _render_optimize(config, candidates):
         dual = (top < seam < shoe and adapter.cement_chart_model.chart_job_kind(state["job_type"]) != "tieback"
                 and all(wall["description"] == "Open Hole Size" for wall in measured[first_open:]))
     except (ValueError, KeyError, TypeError, OverflowError) as exc:
-        st.warning(f"Optimize geometry needs review: {exc}")
+        if str(exc) != geometry_error:
+            st.warning(f"Optimize geometry needs review: {exc}")
         return False
 
     owner = _optimize_owner(state)
@@ -661,7 +677,7 @@ def _render_optimize(config, candidates):
     mode_labels = {"single": "Single", "dual": "Dual" if dual else "Saved Dual needs correction"}
     if mode_key not in state:
         state[mode_key] = draft["mode"]
-    st.radio("Optimize design", modes, format_func=mode_labels.get, key=mode_key, horizontal=True)
+    (mode_slot or st).radio("Optimization Mode", modes, format_func=mode_labels.get, key=mode_key, horizontal=True)
     unavailable = draft["mode"] == "dual" and not dual
     if unavailable:
         st.warning("Dual requires a cased and an open-hole region. Select Single for the current geometry.")
@@ -671,9 +687,11 @@ def _render_optimize(config, candidates):
         (top, seam, "Cased Hole"), (seam, shoe, "Open Hole")]
     ready = True
     for i, (row, (a, b, name)) in enumerate(zip(draft["regions"], bounds, strict=True)):
-        st.markdown(f"**{name} · {a:g}–{b:g} m MD**")
+        if draft["mode"] == "dual":
+            ui_sections.subsection_heading(name)
+            st.caption(f"{a:g}–{b:g} m MD")
         chosen = _token(row["product"])
-        choices = {None: "Select an Official or Custom product", **options}
+        choices = {None: "Select Centralizer", **options}
         if chosen is not None and chosen not in options:
             choices[chosen] = f"Unavailable product [{chosen}]"
             st.warning(f"{name}: select a product compatible with the current pipe size.")
@@ -682,16 +700,25 @@ def _render_optimize(config, candidates):
             state[product_key] = chosen
         if target_key not in state:
             state[target_key] = row["target_standoff_pct"]
-        st.selectbox(f"{name} Product", list(choices), format_func=choices.get, key=product_key, index=None)
-        st.number_input(f"{name} Target Standoff (%)", value=None, key=target_key)
+        columns = st.columns(2)
+        columns[0].selectbox("Centralizer", list(choices), format_func=choices.get, key=product_key, index=None)
+        columns[1].number_input("Target Standoff (%)", value=None, key=target_key)
         target = row["target_standoff_pct"]
         if target is not None and not 0 < target <= 100:
             st.warning(f"{name}: enter a target greater than zero and at most 100%.")
         ready &= chosen in options and target is not None and 0 < target <= 100
-    return st.button("Auto-Populate & Optimize", type="primary", key="_centralizer_optimize", disabled=not ready)
+    return (action_slot or st).button("Optimize Placement", type="primary", key="_centralizer_optimize", disabled=not ready)
 
 
-def _render_diagnostic(state):
+def _product_result_labels(candidates):
+    options = product_option_labels(candidates)
+    return {(f"OFFICIAL-CENT-{c['product_nr']}" if c["product_nr"] is not None else
+             f"CUSTOM-CENT-{c['custom_product_id']}"):
+            options[f"official:{c['product_nr']}" if c["product_nr"] is not None else f"custom:{c['custom_product_id']}"]
+            for c in candidates}
+
+
+def _render_diagnostic(state, candidates=()):
     stored = state.get("_centralizer_diagnostic")
     if stored is None:
         return False
@@ -703,20 +730,25 @@ def _render_diagnostic(state):
     if not current:
         state.pop("_centralizer_diagnostic", None)
         return False
-    if diagnostic["status"] == "NO_ELIGIBLE_DIAGNOSTIC":
-        st.warning("Optimize completed without an eligible diagnostic design.")
-    else:
-        st.error("TARGET NOT ACHIEVED / NOT APPROVED")
-        st.caption("Best observed design. Counts and placements below are diagnostic only.")
-        st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
-                                    "Min Standoff (%)": row["achieved_min"] * 100,
-                                    "Shortfall (%)": row["deficit"] * 100, "Critical MD (m)": row["critical_md"]}
-                                   for row in diagnostic["regions"] for a, b in [row["region"]]]), hide_index=True)
-        st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
-                                   for product, count in diagnostic["product_counts"].items()]), hide_index=True)
-        with st.expander("Diagnostic support positions"):
-            st.dataframe(pd.DataFrame([{"MD (m)": row["md"], "Product": row["product_name"]}
-                                       for row in diagnostic["positions"]]), hide_index=True)
+    with ui_sections.section_panel("phase9_results", "Placement Results"):
+        labels = _product_result_labels(candidates)
+        if diagnostic["status"] == "NO_ELIGIBLE_DIAGNOSTIC":
+            st.warning("Optimize completed without an eligible diagnostic design.")
+        else:
+            st.error("Target Not Achieved / Not Approved")
+            st.caption("Best observed design. Counts and placements below are diagnostic only.")
+            st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
+                                        "Min Standoff (%)": row["achieved_min"] * 100,
+                                        "Shortfall (pp)": row["deficit"] * 100, "Critical MD (m)": row["critical_md"]}
+                                       for row in diagnostic["regions"] for a, b in [row["region"]]]), hide_index=True,
+                         column_config={k:st.column_config.Column(alignment="center") for k in ("Region","Target (%)","Min Standoff (%)","Shortfall (pp)","Critical MD (m)")})
+            st.dataframe(pd.DataFrame([{"Centralizer": labels.get(product, f"Unavailable identity [{product}]"), "Count": count}
+                                       for product, count in diagnostic["product_counts"].items()]), hide_index=True,
+                         column_config={k:st.column_config.Column(alignment="center") for k in ("Centralizer","Count")})
+            with st.expander("Diagnostic Positions"):
+                st.dataframe(pd.DataFrame([{"MD (m)": row["md"], "Centralizer": labels.get(row["product_name"], f"Unavailable identity [{row['product_name']}]")}
+                                           for row in diagnostic["positions"]]), hide_index=True,
+                             column_config={k:st.column_config.Column(alignment="center") for k in ("MD (m)","Centralizer")})
     return True
 
 
@@ -725,7 +757,8 @@ def render():
     ui_sections.phase_heading("Phase IX: Centralizer")
     job = st.session_state.get("job_type")
     if job in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB):
-        st.info("Not applicable: Centralizer calculation is not required for Plug or Squeeze.")
+        st.info("Not applicable: Centralizer calculation is not required for this CT job." if job == materials_db.CT_JOB else
+                "Not applicable: Centralizer calculation is not required for Plug or Squeeze.")
         return
     if job in adapter.SHALLOW_CASING_JOBS:
         st.info("Not applicable: Centralizer calculation is not required for this shallow casing job.")
@@ -741,29 +774,37 @@ def render():
     except (ValueError, OSError) as exc:
         st.error(str(exc))
         return
-    with ui_sections.section_panel("phase9_placement_products", "Placement & products"):
+    with ui_sections.section_panel("phase9_placement_products", "Placement Design"):
+        reference_slot = st.container()
         key = "_centralizer_placement"
         st.session_state[key] = config["placement_mode"]
-        st.radio("Placement", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
+        st.radio("Placement Mode", ["direct", "optimize"], format_func={"direct": "Direct Check", "optimize": "Optimize"}.get,
                  key=key, horizontal=True,
                  help="Direct Check evaluates entered zones and densities. Optimize designs placement from the selected products and targets.",
                  on_change=_commit, args=("placement_mode", key))
+        mode_slot = st.container()
+    with ui_sections.section_panel("phase9_zones", "Zone Configuration" if config["placement_mode"] == "direct" else "Centralizer Selection"):
+        selection_slot = st.container()
         _render_custom_manager(config)
-        geometry_ready = False
-        try:
-            top, shoe, pipe_size, _ = adapter.geometry_for_zones(st.session_state)
-            st.markdown(f"Active centralizer string: {top:g}–{shoe:g} m MD")
-            candidates = product_candidates(products, config["custom_products"], pipe_size)
-            geometry_ready = True
-        except (ValueError, TypeError, KeyError, OverflowError) as exc:
-            candidates = []
-            st.warning(f"Complete current geometry in Phase II/III: {exc}")
-    with ui_sections.section_panel("phase9_zones", "Centralizer zones"):
+        action_slot = st.container()
+    geometry_ready = False
+    geometry_error = None
+    try:
+        top, shoe, pipe_size, _ = adapter.geometry_for_zones(st.session_state)
+        reference_slot.markdown(f"Active String: **{top:g}–{shoe:g} m MD**")
+        candidates = product_candidates(products, config["custom_products"], pipe_size)
+        geometry_ready = True
+    except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        candidates = []
+        geometry_error = str(exc)
+        reference_slot.warning(f"Complete current geometry in Phase II/III: {exc}")
+    with selection_slot:
         if config["placement_mode"] == "direct":
             _render_zones(config, candidates, geometry_ready)
-            pressed = st.button("Execute centralizer", type="primary", key="_centralizer_execute")
+            pressed = action_slot.button("Calculate Placement", type="primary", key="_centralizer_execute")
         else:
-            pressed = _render_optimize(config, candidates)
+            pressed = _render_optimize(config, candidates, mode_slot=mode_slot,
+                                       action_slot=action_slot, geometry_error=geometry_error)
     if pressed:
         commit_pending_zone_numbers()
         try:
@@ -794,20 +835,29 @@ def render():
         except (KeyError, TypeError, ValueError, OverflowError):
             st.error("Installation MD is unavailable because the result could not be verified. Execute Centralizer again.")
             return
-        with ui_sections.section_panel("phase9_results", "Centralizer results"):
+        with ui_sections.section_panel("phase9_results", "Placement Results"):
             count = len(profile_mds)
-            st.success(f"Current Centralizer calculation complete. Total centralizers: {count}.")
+            st.metric("Total Centralizers", count)
+            labels = _product_result_labels(candidates)
             if result["mode"] == "optimize":
                 st.caption("Standoff is evaluated at sampled depths. Installation-path clearance and field approval require separate verification.")
+                ui_sections.subsection_heading("Standoff Summary")
                 st.dataframe(pd.DataFrame([{"Region": f"{a:g}–{b:g} m MD", "Target (%)": row["target"] * 100,
                                             "Min Standoff (%)": row["min"] * 100, "Critical MD (m)": row["critical_md"],
                                             "Centralizers": result["region_counts"][i]}
                                            for i, row in enumerate(result["region_rows"])
-                                           for a, b in [row["region"]]]), hide_index=True)
-                st.dataframe(pd.DataFrame([{"Product": product, "Count": count}
-                                           for product, count in result["product_counts"].items()]), hide_index=True)
+                                           for a, b in [row["region"]]]), hide_index=True,
+                             column_config={k: st.column_config.Column(label=v, alignment="center") for k,v in
+                                            (("Region","Region"),("Target (%)","Target Standoff (%)"),
+                                             ("Min Standoff (%)","Min Standoff (%)"),("Critical MD (m)","Critical MD (m)"),("Centralizers","Count"))})
+                quantities = result["product_counts"]
+                if not (len(quantities) == 1 and next(iter(quantities)) in labels and next(iter(quantities.values())) == count):
+                    with st.expander("Centralizer Quantities", expanded=False):
+                        st.dataframe(pd.DataFrame([{"Centralizer": labels.get(product, f"Unavailable identity [{product}]"), "Count": quantity}
+                                                   for product, quantity in quantities.items()]), hide_index=True,
+                                     column_config={k:st.column_config.Column(alignment="center") for k in ("Centralizer","Count")})
                 from centralizer_report import prepare_report, render_chart_png
-                with st.expander("Pipe Standoff"):
+                with st.expander("Standoff Profile", expanded=False):
                     prepared = prepare_report(st.session_state)
                     if prepared["analysis"] is not None:
                         st.image(render_chart_png(prepared))
@@ -816,28 +866,32 @@ def render():
                 measured = zone["achieved_min_stdf"]
                 assessed = zone["meets_target"]
                 if measured is None or assessed is None:
-                    status = "Not assessed"
+                    status = "Not Assessed"
                 else:
-                    status = "Pass" if assessed else "Target missed"
+                    status = "Target Achieved" if assessed else "Target Not Achieved"
                 rows.append({"Zone #": index, **({"Top MD (m)": zone["top_md"], "Bottom MD (m)": zone["bottom_md"],
-                                                 "Product": zone["product_name"], "Kind": zone["product_kind"]}
+                                                 "Product": labels.get(zone["product_name"], f"Unavailable identity [{zone['product_name']}]"), "Kind": zone["product_kind"]}
                                                 if result["mode"] == "optimize" else {}), "Computed Density": zone["density_computed"],
                              "Count": zone["count"], "Spacing (m)": zone["spacing_m"],
                              "Min Standoff (%)": None if measured is None else measured * 100, "Status": status})
-            st.dataframe(pd.DataFrame(rows), hide_index=True,
-                         column_config={**{column: st.column_config.Column(alignment="center")
-                                           for column in ("Zone #", "Computed Density", "Count", "Spacing (m)", "Min Standoff (%)")},
-                                        "Status": st.column_config.TextColumn(alignment="center", help=(
-                             "Optimize assesses the target during the engine's placement search. "
-                             "Minimum standoff comes from the final whole-string profile."))})
-            if any(row["Status"] == "Target missed" for row in rows):
+            with st.expander("Zone Results", expanded=False):
+                st.dataframe(pd.DataFrame(rows), hide_index=True,
+                             column_config={**{column: st.column_config.Column(label="Centralizer Density" if column == "Computed Density" else column, alignment="center")
+                                               for column in ("Zone #", "Computed Density", "Count", "Spacing (m)", "Min Standoff (%)")},
+                                            "Product": st.column_config.TextColumn("Centralizer", alignment="center"), "Kind": None,
+                                            "Top MD (m)": st.column_config.NumberColumn(alignment="center"),
+                                            "Bottom MD (m)": st.column_config.NumberColumn(alignment="center"),
+                                            "Status": st.column_config.TextColumn(alignment="center", help=(
+                                 ("Optimize assesses the selected target. " if result["mode"] == "optimize" else "Direct Check assesses an optional target. ") +
+                                 "Minimum standoff comes from the final whole-string profile."))})
+            if any(row["Status"] == "Target Not Achieved" for row in rows):
                 st.warning("Required target standoff was not achieved in one or more zones. The calculation is valid.")
-            with st.expander("Installation MD", expanded=False):
+            with st.expander("Installation Positions", expanded=False):
                 table = pd.DataFrame(installations, columns=["Zone #", "Centralizer #", "Installation MD (m)"])
                 with st.container(key="b8_static_installation_md", border=False, gap=None):
                     st.table(table.style.format({"Installation MD (m)": str}), hide_index=True,
                              height=300 if len(installations) > 8 else "content")
-    elif _render_diagnostic(st.session_state):
+    elif _render_diagnostic(st.session_state, candidates):
         pass
-    else:
+    elif not geometry_error and not st.session_state.get("_centralizer_error"):
         st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")

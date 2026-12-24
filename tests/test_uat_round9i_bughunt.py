@@ -262,7 +262,7 @@ def test_rejected_custom_form_submit_is_not_project_data_or_false_dirty_change(c
     state["centralizer_config"]["custom_products"] = [custom(str(i)) for i in range(5)]
     app = ui_app(state)
     inputs = deepcopy(app.session_state["centralizer_config"])
-    next(b for b in app.button if b.label == "Save / Apply Custom Centralizer").click().run()
+    next(b for b in app.button if b.label == "Save Custom Centralizer").click().run()
     assert not app.exception and any("at most five" in e.value for e in app.error)
     assert app.session_state["centralizer_config"] == inputs
     payload = saved_bytes(app.session_state.to_dict())
@@ -271,7 +271,7 @@ def test_rejected_custom_form_submit_is_not_project_data_or_false_dirty_change(c
     assert saved_bytes(app.session_state.to_dict()) == payload
     # The same save/load boundary must reject injected widget resurrection.
     hostile = json.loads(payload)
-    hostile["FormSubmitter:_centralizer_custom_form_hostile-Save / Apply Custom Centralizer"] = True
+    hostile["FormSubmitter:_centralizer_custom_form_hostile-Save Custom Centralizer"] = True
     decoded = decode_project(json.dumps(hostile).encode(), audit.namespace["deserialize_item"])
     assert not any(key.startswith("FormSubmitter:") for key in decoded)
 
@@ -290,7 +290,7 @@ def test_real_job_selector_cycle_does_not_leak_completion_or_jump(catalog):
         status = tools.compute_phase_status(app.session_state)["phase9"]
         if job in ('CMT PLUG', 'CMT SQUEEZE'):
             assert status["level"] == "ok" and "Not applicable" in status["message"]
-            assert not any(b.label == "Execute centralizer" for b in app.button)
+            assert not any(b.label == "Calculate Placement" for b in app.button)
         elif job != state["job_type"]:
             assert status["level"] != "ok"
             assert not phase9.result_is_current(app.session_state.to_dict(), catalog)

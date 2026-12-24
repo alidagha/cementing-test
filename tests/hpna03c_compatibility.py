@@ -2237,6 +2237,22 @@ def before_uat28_e(source, filename):
     return parent
 
 
+UAT28_F_PARENT = "e1ab3645d7291ee0632708f195bc5dacb9baa54d"
+UAT28_F_PHASE9_PINS = ('efbec8f2aab852479d03bc1c9469af22e251b9de37fbd8f9e4b6e879aa6706c2', 'fa40b03b6e84b264786bedc24deb97dd5dbc292ed6ecd65fb0909c5df40d39b8')
+
+
+def before_uat28_f(source, filename):
+    """Strict Phase-IX-only display inverse; retain original older authorities."""
+    if filename != "phase_9_centralizer.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_F_PHASE9_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_F_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2244,7 +2260,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 

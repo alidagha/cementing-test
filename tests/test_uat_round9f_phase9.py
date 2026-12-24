@@ -375,14 +375,14 @@ def test_uat22_phase9_can_draft_and_select_products_before_chart_or_fluids(catal
          patch.object(adapter, "solve_dynamic", side_effect=AssertionError("Implicit solver")):
         app = case.app(state)
         case.phase(app, "phase9")
-        assert any("Active centralizer string: 0–1000 m MD" in cap.value for cap in app.markdown)
+        assert any("Active String: **0–1000 m MD**" in cap.value for cap in app.markdown)
         assert not any("Active centralizer string:" in cap.value for cap in app.caption)
         button = app.button(key="_centralizer_optimize")
         assert button.disabled
-        design = next(radio for radio in app.radio if radio.label == "Optimize design")
+        design = next(radio for radio in app.radio if radio.label == "Optimization Mode")
         design.set_value("dual").run()
         case.healthy(app)
-        selectors = [box for box in app.selectbox if box.label in {"Cased Hole Product", "Open Hole Product"}]
+        selectors = [box for box in app.selectbox if box.label in {"Centralizer", "Centralizer"}]
         assert len(selectors) == 2 and all(len(box.options) > 1 for box in selectors)
         assert all(box.value is None for box in selectors)
         plan = app.session_state["centralizer_config"]["optimize_plan"]
@@ -636,9 +636,9 @@ def test_fresh_phase9_defaults_and_products_are_not_auto_selected(catalog):
     state = configured(catalog); state.pop("centralizer_config")
     app = ui_app(state)
     assert app.session_state["centralizer_config"] == phase9().new_config()
-    assert next(widget for widget in app.selectbox if widget.label=="Kind").value is None
+    assert next(widget for widget in app.selectbox if widget.label=="Centralizer Type").value is None
     assert app.button(key="_centralizer_optimize").disabled
-    assert next(box for box in app.selectbox if box.label == "Active string Product").value is None
+    assert next(box for box in app.selectbox if box.label == "Centralizer").value is None
     app.radio(key="_centralizer_placement").set_value("direct").run()
     app.button(key="_centralizer_add_zone").click().run()
     assert app.selectbox(key="_centralizer_zone_2_0_product").value is None
@@ -682,16 +682,16 @@ def test_auxiliary_widgets_are_single_phase7_inputs_in_both_modes_and_persist(ca
 
 def test_custom_manager_ui_invalid_save_valid_save_edit_delete(catalog):
     app = ui_app(configured(catalog))
-    next(button for button in app.button if button.label == "Save / Apply Custom Centralizer").click().run()
+    next(button for button in app.button if button.label == "Save Custom Centralizer").click().run()
     assert not app.exception and not app.session_state["centralizer_config"]["custom_products"]
     assert app.error
     for label,value in (("Identification","UI Custom"),("Manufacturer","Owner"),("Description","Saved UI product")):
         next(widget for widget in app.text_input if widget.label == label).set_value(value)
-    next(widget for widget in app.selectbox if widget.label=="Kind").set_value("rigid")
+    next(widget for widget in app.selectbox if widget.label=="Centralizer Type").set_value("rigid")
     for label,value in (("Pipe Size (in)",9.625),("Hole Size (in)",12.25),("Max OD (in)",12.),("Min OD (in)",12.),
-                        ("Starting Force (lbf)",0.),("Running Force (lbf)",0.),("Restoring Force (lbf)",0.),("Bows",0)):
+                        ("Starting Force (lbf)",0.),("Running Force (lbf)",0.),("Restoring Force (lbf)",0.),("Number of Bows",0)):
         next(widget for widget in app.number_input if widget.label == label).set_value(value)
-    next(button for button in app.button if button.label == "Save / Apply Custom Centralizer").click().run()
+    next(button for button in app.button if button.label == "Save Custom Centralizer").click().run()
     assert not app.exception
     saved = app.session_state["centralizer_config"]["custom_products"][0]
     assert saved["custom_id"] and saved["identification"] == "UI Custom"
@@ -701,7 +701,7 @@ def test_custom_manager_ui_invalid_save_valid_save_edit_delete(catalog):
     assert not app.exception and phase9().result_is_current(app.session_state.to_dict(),catalog)
     app.selectbox(key="_centralizer_custom_choice").set_value(saved["custom_id"]).run()
     next(widget for widget in app.text_input if widget.label == "Description").set_value("Edited UI product")
-    next(button for button in app.button if button.label == "Save / Apply Custom Centralizer").click().run()
+    next(button for button in app.button if button.label == "Save Custom Centralizer").click().run()
     assert not app.exception
     assert app.session_state["centralizer_config"]["custom_products"][0]["custom_id"] == saved["custom_id"]
     assert not phase9().result_is_current(app.session_state.to_dict(),catalog)
@@ -961,19 +961,19 @@ def test_uat22b_direct_and_optimize_ui_preserve_legacy_seed_and_optional_target(
     app = ui_app(state)
     assert app.selectbox(key='_centralizer_zone_0_0_density').value == '1/1'
     app.button(key='_centralizer_execute').click().run()
-    assert not app.exception and app.dataframe[-1].value.iloc[0]['Status'] == 'Not assessed'
+    assert not app.exception and app.dataframe[-1].value.iloc[0]['Status'] == 'Not Assessed'
     assert not any('Required target' in warning.value for warning in app.warning)
     app.radio(key='_centralizer_placement').set_value('optimize').run()
     assert not app.exception
-    assert not [box for box in app.selectbox if box.label.startswith('Design Density')]
+    assert not [box for box in app.selectbox if box.label.startswith('Centralizer Density')]
     assert not any(m.value == '**Zone 1**' for m in app.markdown)
     assert app.button(key='_centralizer_optimize').disabled
-    assert next(box for box in app.selectbox if box.label == "Active string Product").value is None
+    assert next(box for box in app.selectbox if box.label == "Centralizer").value is None
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
     assert not any(b.key == '_centralizer_execute' for b in app.button)
     assert '_centralizer_result' not in app.session_state
     app.radio(key='_centralizer_placement').set_value('direct').run()
-    assert next(box for box in app.selectbox if box.label.startswith('Design Density')).value == '1/1'
+    assert next(box for box in app.selectbox if box.label.startswith('Centralizer Density')).value == '1/1'
     assert not any(button.key == '_centralizer_auto_zones' for button in app.button)
     assert pickle.dumps(app.session_state['centralizer_config']['zones']) == original
 
@@ -1022,7 +1022,7 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
         state["centralizer_config"]["optimize_plan"] = plan_state["centralizer_config"]["optimize_plan"]
         state["centralizer_config"]["optimize_plan"]["regions"][0]["target_standoff_pct"] = 1.
     app = ui_app(state)
-    assert not any(item.label == 'Installation MD' for item in app.expander)
+    assert not any(item.label == 'Installation Positions' for item in app.expander)
     app.button(key='_centralizer_execute' if mode == 'direct' else '_centralizer_optimize').click().run()
     assert not app.exception and not app.error
     result = app.session_state['_centralizer_result']
@@ -1031,7 +1031,7 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
     assert whole_string
     if mode == 'direct':
         assert len(whole_string) > 10
-    matching = [item for item in app.expander if item.label == 'Installation MD']
+    matching = [item for item in app.expander if item.label == 'Installation Positions']
     assert len(matching) == 1
     disclosure = matching[0]
     assert not disclosure.proto.expanded
@@ -1056,14 +1056,14 @@ def test_uat22c_installation_schedule_from_one_current_result(catalog, kind, phy
         else:
             assert row['Spacing (m)'] == zone['spacing_m']
         if zone['achieved_min_stdf'] is None:
-            assert pd.isna(row['Min Standoff (%)']) and row['Status'] == 'Not assessed'
+            assert pd.isna(row['Min Standoff (%)']) and row['Status'] == 'Not Assessed'
         else:
             assert row['Min Standoff (%)'] == zone['achieved_min_stdf'] * 100
             if mode == 'direct':
-                assert row['Status'] == 'Not assessed'
+                assert row['Status'] == 'Not Assessed'
             else:
-                assert row['Status'] == ('Pass' if zone['meets_target'] else 'Target missed')
-    assert any(f'Total centralizers: {len(whole_string)}.' in item.value for item in app.success)
+                assert row['Status'] == ('Target Achieved' if zone['meets_target'] else 'Target Not Achieved')
+    assert [(m.label, m.value) for m in app.metric if m.label == 'Total Centralizers'] == [('Total Centralizers',str(len(whole_string)))]
 
 
 def test_uat22c_schedule_reruns_navigation_and_failed_execute(catalog):
@@ -1084,21 +1084,21 @@ def test_uat22c_schedule_reruns_navigation_and_failed_execute(catalog):
             for name in names:
                 guards.enter_context(patch.object(module, name, side_effect=AssertionError(f'Implicit {name}')))
         app.run()
-        assert any(item.label == 'Installation MD' for item in app.expander)
+        assert any(item.label == 'Installation Positions' for item in app.expander)
         app.radio(key='_app_mode_key').set_value('phase1').run()
-        assert not any(item.label == 'Installation MD' for item in app.expander)
+        assert not any(item.label == 'Installation Positions' for item in app.expander)
         app.radio(key='_app_mode_key').set_value('phase9').run()
         assert not app.exception
-        assert any(item.label == 'Installation MD' for item in app.expander)
+        assert any(item.label == 'Installation Positions' for item in app.expander)
         assert app.session_state['_centralizer_signature'] == signature
         assert pickle.dumps(app.session_state['_centralizer_result']) == result
         assert pickle.dumps(app.session_state['centralizer_config']) == config
         app.selectbox(key='_centralizer_zone_0_0_product').set_value(None).run()
-        assert not any(item.label == 'Installation MD' for item in app.expander)
+        assert not any(item.label == 'Installation Positions' for item in app.expander)
         app.button(key='_centralizer_execute').click().run()
         assert not app.exception
         assert any('select exactly one' in item.value for item in app.error)
-        assert not any(item.label == 'Installation MD' for item in app.expander)
+        assert not any(item.label == 'Installation Positions' for item in app.expander)
         assert '_centralizer_result' not in app.session_state and '_centralizer_signature' not in app.session_state
 
 
@@ -1108,7 +1108,7 @@ def test_uat22c_schedule_disappears_on_source_edit_or_restore(catalog, edit):
     state['hardware_table'] = state['hardware_table'].assign(**{'Collapse (psi)': None, 'Burst (psi)': None})
     app = ui_app(state)
     app.button(key='_centralizer_execute').click().run()
-    assert any(item.label == 'Installation MD' for item in app.expander)
+    assert any(item.label == 'Installation Positions' for item in app.expander)
     if edit == 'top':
         app.number_input(key='_centralizer_zone_0_0_top_md').set_value(10.).run()
     elif edit == 'density':
@@ -1130,7 +1130,7 @@ def test_uat22c_schedule_disappears_on_source_edit_or_restore(catalog, edit):
         assert '_centralizer_result' not in restored and '_centralizer_signature' not in restored
         app = ui_app(restored)
     assert not app.exception
-    assert not any(item.label == 'Installation MD' for item in app.expander)
+    assert not any(item.label == 'Installation Positions' for item in app.expander)
     assert not any('Current Centralizer calculation complete' in item.value for item in app.success)
 
 
@@ -1160,7 +1160,7 @@ def test_uat22c_inconsistent_installation_receipt_fails_closed(catalog, fault):
     app = ui_app(state)
     assert not app.exception
     assert any('result could not be verified' in item.value for item in app.error)
-    assert not any(item.label == 'Installation MD' for item in app.expander)
+    assert not any(item.label == 'Installation Positions' for item in app.expander)
     assert pickle.dumps(app.session_state['centralizer_config']) == saved
     assert pickle.dumps(app.session_state['_centralizer_result']) == receipt
 
@@ -1177,8 +1177,8 @@ def test_uat22c_empty_zone_has_no_synthetic_installation_or_minimum(catalog):
     assert result['zones'][1]['count'] == 0 and result['zones'][1]['centralizer_md'] == []
     assert result['zones'][1]['achieved_min_stdf'] is None
     summary = next(table.value for table in app.dataframe if 'Computed Density' in table.value.columns)
-    assert pd.isna(summary['Min Standoff (%)'].iloc[1]) and summary['Status'].iloc[1] == 'Not assessed'
-    schedule = next(item for item in app.expander if item.label == 'Installation MD').get('table')[0].value
+    assert pd.isna(summary['Min Standoff (%)'].iloc[1]) and summary['Status'].iloc[1] == 'Not Assessed'
+    schedule = next(item for item in app.expander if item.label == 'Installation Positions').get('table')[0].value
     assert set(schedule['Zone #']) == {1, 3}
     assert len(schedule) == len(result['profile']['centralizer_md'])
 
@@ -1193,11 +1193,11 @@ def test_uat22c_target_miss_warning_stays_outside_installation_disclosure(catalo
     app = ui_app(state)
     app.button(key='_centralizer_execute').click().run()
     assert not app.exception and not app.error
-    disclosure = next(item for item in app.expander if item.label == 'Installation MD')
+    disclosure = next(item for item in app.expander if item.label == 'Installation Positions')
     assert not disclosure.proto.expanded and not disclosure.get('warning')
     assert any('Required target standoff was not achieved' in warning.value for warning in app.warning)
     summary = next(table.value for table in app.dataframe if 'Computed Density' in table.value.columns)
-    assert summary['Status'].iloc[0] == 'Target missed'
+    assert summary['Status'].iloc[0] == 'Target Not Achieved'
 
 
 def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
@@ -1211,14 +1211,14 @@ def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
     state['centralizer_config']['zones'] = [first, second]
     app = ui_app(state)
     for index in (0, 1):
-        assert sum(m.value == f'**Zone {index + 1}**' for m in app.markdown) == 1
+        assert sum(f'>Zone {index + 1}</h4>' in m.value for m in app.markdown) == 1
         for field, label in (('top_md', 'Top MD (m)'), ('bottom_md', 'Bottom MD (m)'),
                              ('target_standoff_pct', 'Target Standoff (%)')):
             widgets = [w for w in app.number_input if w.key == f'_centralizer_zone_0_{index}_{field}']
             assert len(widgets) == 1 and widgets[0].label == label
-        assert app.selectbox(key=f'_centralizer_zone_0_{index}_density').label == 'Design Density'
-        assert app.selectbox(key=f'_centralizer_zone_0_{index}_product').label == 'Product'
-    assert len([e for e in app.expander if e.label == 'Product specifications']) == 2
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_density').label == 'Centralizer Density'
+        assert app.selectbox(key=f'_centralizer_zone_0_{index}_product').label == 'Centralizer'
+    assert len([e for e in app.expander if e.label == 'Centralizer Specifications']) == 2
     app.number_input(key='_centralizer_zone_0_0_bottom_md').set_value(midpoint - 1).run()
     assert not app.exception
     assert app.session_state['centralizer_config']['zones'][0]['bottom_md'] == midpoint - 1
@@ -1297,9 +1297,9 @@ def test_agco_v1_restore_view_does_not_infer_selection():
     app = ui_app(restored)
     assert not app.exception
     assert app.session_state["centralizer_config"] == cfg
-    assert next(b for b in app.button if b.label == "Auto-Populate & Optimize").disabled
-    assert not any(b.label == "Add zone" for b in app.button)
-    assert next(x for x in app.selectbox if x.label == "Active string Product").value is None
+    assert next(b for b in app.button if b.label == "Optimize Placement").disabled
+    assert not any(b.label == "Add Zone" for b in app.button)
+    assert next(x for x in app.selectbox if x.label == "Centralizer").value is None
     with pytest.raises(ValueError, match="Select each product"):
         phase9().execute(restored)
     migrated = restored["centralizer_config"]
@@ -1348,7 +1348,7 @@ def test_uat27_a_labels_preserve_order_identity_and_distinguish_zero_missing_and
         assert pickle.dumps(candidates) == before
     sample = deepcopy(candidates[0])
     rows = []
-    for number, force in enumerate((0., None, 650.125, 650.125), 1):
+    for number, force in enumerate((0., None, 650.125, 650.125, 650.4), 1):
         row = deepcopy(sample)
         row.update(product_nr=number, custom_product_id=None)
         row["product"].update(manufacturer="Synthetic", kind="spring", restoring_force_lbf=force)
@@ -1359,6 +1359,45 @@ def test_uat27_a_labels_preserve_order_identity_and_distinguish_zero_missing_and
     labels = p9.product_option_labels(rows)
     assert labels["official:1"] == "Synthetic – Spring – 0 lbf"
     assert labels["official:2"] == "Synthetic – Spring – —"
-    assert labels["official:3"] == "Synthetic – Spring – 650.125 lbf [official:3]"
-    assert labels["official:4"] == "Synthetic – Spring – 650.125 lbf [official:4]"
-    assert labels["custom:custom-proof"] == "Synthetic – Spring – 650.125 lbf [Custom]"
+    assert labels["official:3"] == "Synthetic – Spring – 650 lbf [official:3]"
+    assert labels["official:4"] == "Synthetic – Spring – 650 lbf [official:4]"
+    assert labels["official:5"] == "Synthetic – Spring – 650 lbf [official:5]"
+    assert labels["custom:custom-proof"] == "Synthetic – Spring – 650 lbf [Custom]"
+
+
+def test_uat28_f_strict_display_inverse_rejects_mutation_and_preserves_older_layers():
+    import hashlib
+    import subprocess
+    from pathlib import Path
+    from tests.hpna03c_compatibility import before_uat28_f, UAT28_F_PARENT, UAT28_F_PHASE9_PINS, before_gux_r4
+    name='phase_9_centralizer.py';source=Path(name).read_bytes();parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
+    assert hashlib.sha256(parent).hexdigest()==UAT28_F_PHASE9_PINS[0]
+    assert before_uat28_f(source,name)==parent
+    assert before_gux_r4(parent,name)
+    for bad in (parent,source[:-1],source+b'# unauthorized\n',bytes([source[0]^1])+source[1:]):
+        assert bad!=source
+        with pytest.raises(AssertionError):before_uat28_f(bad,name)
+    with pytest.raises(AssertionError):before_gux_r4(parent+b'# unauthorized\n',name)
+    raw=Path('phase_7_lab.py').read_bytes();assert before_uat28_f(raw,'phase_7_lab.py')==raw
+
+
+@pytest.mark.parametrize('mode',['direct','single','dual'])
+def test_uat28_f_native_fixture_and_exact_current_result_projection(mode,catalog,tmp_path):
+    from pathlib import Path
+    import os
+    from test_uat_round10c_integration import save_project
+    state=configured(catalog) if mode=='direct' else _agco_app_state(mode)
+    for column in ('Grade','Collapse (psi)','Burst (psi)'):state['hardware_table'][column]=None
+    app=ui_app(state)
+    assert '_centralizer_result' not in app.session_state
+    folder=Path(os.environ.get('UAT28_F_NATIVE_EVIDENCE',tmp_path));folder.mkdir(parents=True,exist_ok=True)
+    (folder/f'native-{mode}.json').write_bytes(save_project(app))
+    key='_centralizer_execute' if mode=='direct' else '_centralizer_optimize'
+    app.button(key=key).click().run();assert not app.exception
+    result=app.session_state['_centralizer_result'];assert phase9().result_is_current(app.session_state)
+    assert next(m for m in app.metric if m.label=='Total Centralizers').value==str(len(result['profile']['centralizer_md']))
+    frame=next(w for w in app.dataframe if 'Computed Density' in w.value.columns)
+    for row,zone in zip(frame.value.to_dict('records'),result['zones']):
+        assert row['Count']==zone['count'] and row['Computed Density']==zone['density_computed']
+        assert row['Min Standoff (%)']==(None if zone['achieved_min_stdf'] is None else zone['achieved_min_stdf']*100)
+    assert len(next(e for e in app.expander if e.label=='Installation Positions').get('table')[0].value)==len(result['profile']['centralizer_md'])
