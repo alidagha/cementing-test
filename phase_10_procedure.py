@@ -1447,25 +1447,25 @@ def _store_report_edit(text_key, widget_key):
 def _render_report_editor(key, spec, label, height, widget_key, regenerate_label):
     if spec["pending"]:
         st.warning("Inputs changed or text is from an older project. Your text is preserved; review, keep or regenerate before export.")
-        with st.expander("Preview text generated from current inputs"):
+        with st.expander("Preview Text Generated From Current Inputs"):
             st.text(spec["generated"])
     if st.button(regenerate_label, key=f"_regenerate_{key}",
                  help="Replace this text with the current generated version. A manual version is retained for Restore previous text."):
         accept_report_text(st.session_state, key, spec["generated"], spec["signature"], replace=True)
         st.session_state[widget_key] = st.session_state[key]
         st.rerun()
-    if spec["pending"] and st.button("Keep reviewed text", key=f"_keep_{key}",
+    if spec["pending"] and st.button("Keep Reviewed Text", key=f"_keep_{key}",
                                      help="Confirm that your current text applies to the changed inputs."):
         accept_report_text(st.session_state, key, spec["generated"], spec["signature"])
         st.rerun()
     if st.session_state.get("report_text_state", {}).get(key, {}).get("history"):
-        if st.button("Restore previous manual text", key=f"_restore_{key}"):
+        if st.button("Restore Previous Manual Text", key=f"_restore_{key}"):
             restore_previous_text(st.session_state, key)
             st.session_state[widget_key] = st.session_state[key]
             st.rerun()
     # Callback captures typing before synchronization; canonical text survives navigation.
     st.session_state[widget_key] = st.session_state[key]
-    st.text_area(label, height=height, key=widget_key,
+    st.text_area(label, height=height, key=widget_key, label_visibility="collapsed",
                  on_change=_store_report_edit, args=(key, widget_key))
 
 
@@ -2116,31 +2116,33 @@ def _render_summary_metadata(job_type, active_fluids, hw_df, load_sig):
             st.multiselect(label, options, format_func=lambda token: tokens[token]["label"], **args)
         else:
             st.selectbox(label, options, format_func=(lambda token: tokens[token]["label"] if token else "Not specified")
-                         if tokens is not None else str, **args)
+                         if tokens is not None else (lambda value: "Target Depth" if value == "Target depth" else str(value)), **args)
 
-    with st.expander("Executive summary reference details (optional)"):
+    with st.expander("Report Details (Optional)"):
         st.markdown("Report wording only. Volumes, densities, targets and slurry intervals remain engineering inputs in their existing phases.")
-        widget("placement_context_rows", "Placement context rows", config, tokens=rows, multiple=True)
+        widget("placement_context_rows", "Placement Context Rows", config, tokens=rows, multiple=True)
         if "SQUEEZE" in job_type:
-            widget("squeeze_scope", "Squeeze scope", config, options=SQUEEZE_SCOPES)
-            widget("squeeze_context_row", "Squeeze context row", config, tokens=rows)
+            widget("squeeze_scope", "Squeeze Scope", config, options=SQUEEZE_SCOPES)
+            widget("squeeze_context_row", "Squeeze Context Row", config, tokens=rows)
         if "TIE BACK" in job_type:
-            widget("tie_back_origin", "Tie Back origin", config, options=TIE_BACK_ORIGINS)
+            widget("tie_back_origin", "Tie Back Origin", config, options=TIE_BACK_ORIGINS)
         for slurry in REPORT_SLURRY_ORDER:
             if slurry not in active:
                 continue
             record = config.get("per_slurry", {}).get(slurry, {})
-            st.markdown(f"**{slurry} report details**")
-            for field, label, _ in EXCESS_FIELDS:
-                widget(field, f"{label} override", record, slurry, number=True)
+            ui_sections.subsection_heading(slurry)
+            columns = st.columns(2)
+            for i, (field, label, _) in enumerate(EXCESS_FIELDS):
+                with columns[i]:
+                    widget(field, label.replace(" %", " (%)"), record, slurry, number=True)
             if "LNR" in job_type:
                 if summary_overlap_applies(job_type):
                     widget("overlap_m", "Overlap (m)", record, slurry, number=True)
-                widget("wet_stands", "Wet stands", record, slurry, number=True)
-                widget("wet_inside_host_row", "Wet stands host", record, slurry, tokens=hosts)
+                widget("wet_stands", "Wet Stands", record, slurry, number=True)
+                widget("wet_inside_host_row", "Wet Stands Host", record, slurry, tokens=hosts)
                 if "TIE BACK" not in job_type:
-                    widget("liner_lap_m", "Liner lap (m)", record, slurry, number=True)
-                    widget("liner_lap_host_row", "Liner lap host", record, slurry, tokens=hosts)
+                    widget("liner_lap_m", "Liner Lap (m)", record, slurry, number=True)
+                    widget("liner_lap_host_row", "Liner Lap Host", record, slurry, tokens=hosts)
 
 
 def _export_simulation_stage(state):
@@ -2159,6 +2161,20 @@ def _export_simulation_stage(state):
     return 'Running CFW128 simulation — Runtime: ' + runtime().mode
 
 
+def _pumping_ui_text(value):
+    """Project known engine display names; retain raw technical/source evidence."""
+    return re.sub(r"\b(?:CFW128 Design/Prediction|CFW128|R4A_COMPILED|R4A)\b",
+                  "Pumping Simulation", str(value))
+
+
+def _export_stage_label(stage):
+    if stage.startswith("Running "):
+        return "Running Pumping Simulation"
+    return {"Preparing export": "Preparing Export", "Rendering Word document": "Rendering Word Document",
+            "Final validation": "Final Validation", "Simulation omitted": "Simulation Omitted",
+            "Simulation not applicable": "Simulation Not Applicable"}.get(stage, _pumping_ui_text(stage))
+
+
 def _export_build_summary(signature):
     summary = st.session_state.get('_export_ui_summary')
     if (summary is None or signature is None
@@ -2168,10 +2184,10 @@ def _export_build_summary(signature):
             or summary['bytes'] != len(st.session_state['_compiled_doc_bytes'])):
         st.session_state.pop('_export_ui_summary', None)
         return
-    st.success(summary['message'])
+    st.success("Document Generated")
     seconds = int(summary['seconds'])
-    st.caption(f"Build time: {seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d} | "
-               f"File size: {summary['bytes'] / 1_000_000:.2f} MB ({summary['bytes']:,} bytes)")
+    st.caption(f"Build Time: {seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d} | "
+               f"File Size: {summary['bytes'] / 1_000_000:.2f} MB")
 
 
 def _commit_simulation_selection():
@@ -2184,11 +2200,16 @@ def _commit_simulation_selection():
 def render():
     from cfw128_method_context import RuntimeUnavailable
     ui_sections.phase_heading("Phase X: Procedure & Export")
+    readiness_slot = st.container()
+    summary_slot = st.container()
+    procedure_slot = st.container()
+    logistics_slot = st.container()
+    word_slot = st.container()
     unavailable = st.session_state.pop('_cfw128_runtime_unavailable', None)
     if (type(unavailable) is tuple and len(unavailable) == 2
             and unavailable[0] == st.session_state.get('last_loaded_hash')
             and not pumping_simulation.include_simulation(st.session_state)):
-        st.warning('CFW128 simulation unavailable: '+unavailable[1]+
+        readiness_slot.warning('Pumping Simulation unavailable: '+_pumping_ui_text(unavailable[1])+
                    '. Simulation disabled; build Word without simulation charts.')
     if pumping_simulation.simulation_applicable(st.session_state.get('job_type')):
         from cfw128_method_context import _REFERENCE_METHOD
@@ -2201,13 +2222,17 @@ def render():
                 st.session_state[pumping_simulation.SIMULATION_PREFERENCE] = False
                 invalidate_document(st.session_state)
                 st.session_state.pop('_export_ui_summary', None)
-                st.warning('CFW128 simulation unavailable: '+str(exc)+
+                readiness_slot.warning('Pumping Simulation unavailable: '+_pumping_ui_text(exc)+
                            '. Simulation has been disabled. Build Word without simulation charts.')
         st.session_state['_include_simulation_widget'] = pumping_simulation.include_simulation(st.session_state)
-        selected = st.toggle('Include CFW128 simulation', key='_include_simulation_widget',
-                             on_change=_commit_simulation_selection)
-        st.caption('The Word document will include the three simulation charts.' if selected else
-                   'The Word document will be generated without simulation charts.')
+        with word_slot:
+            with ui_sections.section_panel("phase10_word_export", "Word Export"):
+                ui_sections.subsection_heading("Pumping Simulation")
+                selected = st.toggle('Include Pumping Simulation', key='_include_simulation_widget',
+                                     on_change=_commit_simulation_selection)
+                st.caption('Three pumping simulation charts included in Word.' if selected else
+                           'Pumping simulation charts: Not included.')
+                word_build_slot = st.container()
     if st.session_state.get("job_type") == materials_db.CT_JOB:
         from project_state import require_ct_report_implementation
         try:
@@ -2215,6 +2240,11 @@ def render():
         except ValueError as exc:
             st.warning(str(exc))
             return
+
+    if not pumping_simulation.simulation_applicable(st.session_state.get('job_type')):
+        with word_slot:
+            with ui_sections.section_panel("phase10_word_export", "Word Export"):
+                word_build_slot = st.container()
 
     # FIX (requested): before this, the first sign of an incomplete project
     # (e.g. a slurry picked in Phase IV with no additives ever set in Phase
@@ -2238,52 +2268,62 @@ def render():
     _not_ok = [(k, v) for k, v in _status.items()
                if v["level"] != "ok" and not (k == "phase6" and _phase6_optional)]
     _icon = "✅" if not (_not_ok or issues) else ("⚠️" if issues or any(v["level"] == "warning" for _, v in _not_ok) else "⚪")
-    with st.expander(f"{_icon} Export readiness checklist", expanded=bool(_not_ok or issues)):
-        for key, name in _phase_names.items():
-            v = _status[key]
-            line = f"{'➖' if (key == 'phase9' and v['level'] == 'ok' and v['message'].startswith('Not applicable (')) else ('✅' if v['level'] == 'ok' else ('⚠️' if v['level'] == 'warning' else '⚪'))} **Phase {name}** — {v['message']}"
-            if v["level"] == "ok":
-                st.markdown(line)
-            elif v["level"] == "warning":
-                st.warning(line)
-            else:
-                st.markdown(line)
+    with readiness_slot:
+        ui_sections.section_heading("Export Readiness")
+        with st.expander(f"{_icon} Export Readiness Checklist", expanded=bool(_not_ok or issues)):
+            for key, name in _phase_names.items():
+                v = _status[key]
+                optional = key == "phase6" and _phase6_optional
+                not_applicable = key == "phase9" and v["level"] == "ok" and v["message"].startswith("Not applicable (")
+                label = ("Not Applicable" if not_applicable or optional else
+                         "Complete" if v["level"] == "ok" else
+                         "Advisory / Needs Review" if key == "phase9" else
+                         "Needs Review" if v["level"] == "warning" else "Incomplete")
+                reason = v["message"]
+                if not_applicable and st.session_state.get("job_type") == materials_db.CT_JOB:
+                    reason = reason.replace("Plug/Squeeze", "CT")
+                line = f"**Phase {name}** — {label}: {reason}"
+                if v["level"] == "warning" and not (optional or not_applicable):
+                    st.warning(line)
+                else:
+                    st.markdown(line)
 
-    # Phase IX retains its warning and repair deep-link without blocking Word alone.
-    if _status["phase9"]["level"] != "ok":
-        st.button("→ Phase IX", on_click=_go_to_phase, args=("phase9",), key="_rescue_phase9")
+        # Phase IX retains its warning and repair deep-link without blocking Word alone.
+        if _status["phase9"]["level"] != "ok":
+            st.button("→ Phase IX", on_click=_go_to_phase, args=("phase9",), key="_rescue_phase9")
 
-    if issues:
-        # BUG-02 (confirmed): the early return here used to hide the whole
-        # Phase X UI on the first validation failure, stranding the operator
-        # on a near-empty screen with no way to reach the editors or the
-        # checklist. Render each issue with a deep-link button to the
-        # responsible phase instead, and keep rendering — the controls below
-        # still reflect the last refresh and remain editable while the
-        # problems are being fixed.
-        messages = []
-        technical = []
-        for issue in issues:
-            if isinstance(issue, pumping_simulation.PumpingPreflightIssue):
-                messages.extend(issue.operator_messages())
-                technical.extend(issue.hold.issues)
-            else:
-                messages.append((_phase_for_issue(issue), issue))
-        for _, message in dict.fromkeys(messages):
-            st.error(message)
-        if technical:
-            with st.expander("Pumping Simulation technical details"):
-                for subject, code, detail in dict.fromkeys(technical):
-                    st.text(f"{subject} | {code} | {detail}")
-        _rescue_phases = sorted({phase for phase, _ in messages} - {None})
-        if _rescue_phases:
-            st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")
-            _rescue_cols = st.columns(len(_rescue_phases))
-            for _col, _phase_key in zip(_rescue_cols, _rescue_phases):
-                with _col:
-                    st.button(f"→ Phase {_phase_names[_phase_key].split(':')[0]}",
-                              on_click=_go_to_phase, args=(_phase_key,),
-                              key=f"_rescue_{_phase_key}")
+        if issues:
+            # BUG-02 (confirmed): the early return here used to hide the whole
+            # Phase X UI on the first validation failure, stranding the operator
+            # on a near-empty screen with no way to reach the editors or the
+            # checklist. Render each issue with a deep-link button to the
+            # responsible phase instead, and keep rendering — the controls below
+            # still reflect the last refresh and remain editable while the
+            # problems are being fixed.
+            messages = []
+            technical = []
+            for issue in issues:
+                if isinstance(issue, pumping_simulation.PumpingPreflightIssue):
+                    messages.extend(issue.operator_messages())
+                    technical.extend(issue.hold.issues)
+                else:
+                    messages.append((_phase_for_issue(issue), issue))
+            for _, message in dict.fromkeys(messages):
+                st.error(_pumping_ui_text(message))
+            if technical:
+                with st.expander("Pumping Simulation Technical Details"):
+                    for subject, code, detail in dict.fromkeys(technical):
+                        st.text(f"{subject} | {code} | {detail}")
+            _rescue_phases = sorted({phase for phase, _ in messages} - {None} -
+                                    ({"phase9"} if _status["phase9"]["level"] != "ok" else set()))
+            if _rescue_phases:
+                st.markdown("Open the responsible phase to correct the issue. The controls below remain available.")
+                _rescue_cols = st.columns(len(_rescue_phases))
+                for _col, _phase_key in zip(_rescue_cols, _rescue_phases):
+                    with _col:
+                        st.button(f"→ Phase {_phase_names[_phase_key].split(':')[0]}",
+                                  on_click=_go_to_phase, args=(_phase_key,),
+                                  key=f"_rescue_{_phase_key}")
 
     load_sig = str(st.session_state.get("last_loaded_hash", "default_project"))
     job_type = st.session_state.get("job_type", "CSG 20\"")
@@ -2295,7 +2335,10 @@ def render():
     preflush_calc = st.session_state.get("preflush_calc", {})
     hw_df = st.session_state.get("hardware_table", pd.DataFrame())
 
-    _render_summary_metadata(job_type, active_fluids, hw_df, load_sig)
+    with summary_slot:
+        with ui_sections.section_panel("phase10_exec_summary", "Executive Summary"):
+            _render_summary_metadata(job_type, active_fluids, hw_df, load_sig)
+            summary_editor_slot = st.container()
     specs = synchronize_report_texts()
     # BUG-32 (new finding, this audit): this pre-render warning regex used to
     # omit the "(?! BASIS)" lookahead that unresolved_export_inputs() carries,
@@ -2305,19 +2348,18 @@ def render():
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
         st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
-    with ui_sections.section_panel("phase10_exec_summary", "1. Executive summary (proposal preamble)"):
+    with summary_editor_slot:
         _render_report_editor("exec_summary_text", specs["exec_summary_text"],
-                              "Executive summary text (official NIDC format):", 240,
-                              f"_exec_summary_editor_area_{load_sig}", "Auto-Regenerate Executive Summary")
-    st.markdown("---")
-    with ui_sections.section_panel("phase10_procedure", "2. Rig execution procedure"):
-        _render_report_editor("procedure_text", specs["procedure_text"],
-                              "Execution instructions (official company format):", 400,
-                              f"_proc_editor_area_{load_sig}", "Auto-Regenerate Procedure")
-    st.markdown("---")
+                              "Executive Summary Text", 240,
+                              f"_exec_summary_editor_area_{load_sig}", "Regenerate Executive Summary")
+    with procedure_slot:
+        with ui_sections.section_panel("phase10_procedure", "Rig Execution Procedure"):
+            _render_report_editor("procedure_text", specs["procedure_text"],
+                                  "Procedure Text", 400,
+                                  f"_proc_editor_area_{load_sig}", "Regenerate Procedure")
 
     # 3. Executive Logistics & Material Summary
-    with ui_sections.section_panel("phase10_logistics", "3. Logistics & material summary"):
+    with logistics_slot, ui_sections.section_panel("phase10_logistics", "Material & Logistics Summary"):
     
         slurry_archetypes = materials_db.CEMENT_FORMULATION_FLUIDS
         active_slurries = [
@@ -2357,9 +2399,9 @@ def render():
             summary_cards.append({
                 "Slurry": s,
                 "Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",
-                "Sacks": f"{sacks:.1f}" if sacks is not None else "N/A",
+                "Cement Sacks": f"{sacks:.1f}" if sacks is not None else "N/A",
                 "Mix Water (bbl)": f"{float(p.get('mix_water', 0.0)):.1f}",
-                "Dead Vol (bbl)": f"{float(p['dead_vol']):.1f}" if p.get("dead_vol") is not None else "N/A",
+                "Dead Volume (bbl)": f"{float(p['dead_vol']):.1f}" if p.get("dead_vol") is not None else "N/A",
                 "Tank": p.get("tank_name", "-")
             })
 
@@ -2374,11 +2416,13 @@ def render():
         if summary_cards:
             with st.container(key="b8_static_logistics", border=False, gap=None):
                 st.table(pd.DataFrame(summary_cards))
-            st.info(f"**Total Slurry Volume:** {total_slurry_vol:.1f} bbl | **Total Cement Sacks:** {total_well_sacks:.1f} sacks (~{total_well_sacks * 0.05:.1f} Metric Tons)")
+            if not unreadable_card_volumes:
+                columns = st.columns(3)
+                columns[0].metric("Total Slurry Volume (bbl)", f"{total_slurry_vol:.1f}")
+                columns[1].metric("Total Cement Sacks", f"{total_well_sacks:.1f}")
+                columns[2].metric("Total Cement Mass (MT)", f"{total_well_sacks * 0.05:.1f}")
         else:
             st.warning("⚠ No cement slurries are active in the fluid train.")
-
-    st.markdown("---")
 
     # FIX (requested): the full checklist expander lives at the top of this
     # page, which can be scrolled past by the time the operator reaches the
@@ -2391,14 +2435,17 @@ def render():
                    and not (k == "phase6" and _phase6_optional)]
     _unresolved.extend(issues)
     if _unresolved:
-        st.warning("⚠️ **Before building:** " + " | ".join(_unresolved))
+        with word_build_slot:
+            st.warning("Before building: Resolve the required items above.")
+            already_visible = {v["message"] for v in _status.values()} | {str(issue) for issue in issues}
+            for reason in dict.fromkeys(str(item) for item in _unresolved if str(item) not in already_visible):
+                st.warning(_pumping_ui_text(reason))
         # Do not leave a previously compiled document downloadable when the
         # operator has made a required phase incomplete.
         invalidate_document(st.session_state)
 
     # 4. Document Generation & In-Memory Streaming
-    with ui_sections.section_panel("phase10_word_export", "4. Word export (.docx)"):
-        st.markdown("Existing Word template: all project phases, tables, executive summary and notes.")
+    with word_build_slot:
         if DocxTemplate is None:
             invalidate_document(st.session_state)
             st.error("Word export requires docxtpl. Deploy requirements.txt beside main.py, then reboot the Streamlit app.")
@@ -2420,7 +2467,7 @@ def render():
                     master_context = build_master_context(calculations_prepared=True)
                     current_doc_signature = document_signature(master_context, template_path)
                 except Exception as exc:
-                    st.error(f"Cannot prepare a current report: {exc}")
+                    st.error(f"Cannot prepare a current report: {_pumping_ui_text(exc)}")
             if current_doc_signature is None or st.session_state.get("_compiled_doc_signature") != current_doc_signature:
                 invalidate_document(st.session_state)
             col_gen, col_down = st.columns([1.5, 2.5])
@@ -2433,14 +2480,15 @@ def render():
                     stage = 'Preparing export'
                     stage_view = st.empty()
                     pumping = None
+                    stage_view.info('Current stage: ' + _export_stage_label(stage) + '\n\nKeep this tab open until the download appears.')
                     try:
                         with st.spinner("Generating Word document…", show_time=True):
                             stage = _export_simulation_stage(st.session_state)
-                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            stage_view.info('Current stage: ' + _export_stage_label(stage) + '\n\nKeep this tab open until the download appears.')
                             pumping = pumping_simulation.run_pumping_simulation(st.session_state)
                             pumping_simulation.validate_pumping_report(st.session_state, pumping)
                             stage = 'Rendering Word document'
-                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            stage_view.info('Current stage: ' + _export_stage_label(stage) + '\n\nKeep this tab open until the download appears.')
                             schematic = prepare_schematic(st.session_state)
                             # BUG-28: render from the cached template bytes instead
                             # of re-reading the 650 KB file on every Build.
@@ -2465,7 +2513,7 @@ def render():
                                                                          if "mud_system_spacer" in master_context else {}),
                                                                   })
                             stage = 'Final validation'
-                            stage_view.info('Current stage: ' + stage + '\n\nKeep this tab open until the download appears.')
+                            stage_view.info('Current stage: ' + _export_stage_label(stage) + '\n\nKeep this tab open until the download appears.')
                             pumping_simulation.validate_pumping_report(st.session_state, pumping)
                             if (
                                     pumping_simulation.source_signature(st.session_state)
@@ -2489,7 +2537,7 @@ def render():
                         st.rerun()
                     except Exception as e:
                         stage_view.empty()
-                        st.error(f"Word export failed during {stage}: {e}")
+                        st.error(f"Word export failed during {_export_stage_label(stage)}: {_pumping_ui_text(e)}")
                     finally:
                         if pumping is not None and pumping.get("figure") is not None:
                             pumping_simulation.fcm.plt.close(pumping["figure"])
@@ -2498,7 +2546,7 @@ def render():
             with col_down:
                 if "_compiled_doc_bytes" in st.session_state:
                     st.download_button(
-                        label="Download final document (.docx)",
+                        label="Download Word Document (.docx)",
                         data=st.session_state["_compiled_doc_bytes"],
                         file_name=st.session_state["_compiled_doc_filename"],
                         mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",

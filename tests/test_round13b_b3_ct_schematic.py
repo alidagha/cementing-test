@@ -734,11 +734,11 @@ def optional_current_source(filename):
 
 def test_cent_b2_projection_preserves_b10_pin_and_rejects_mutations():
     filename = 'phase_9_centralizer.py'
-    from tests.hpna03c_compatibility import before_uat27_a, before_gux_r4, before_uat28_a, before_uat28_b, before_uat28_c, before_uat28_d, before_uat28_e, before_uat28_f
+    from tests.hpna03c_compatibility import before_uat27_a, before_gux_r4, before_uat28_a, before_uat28_b, before_uat28_c, before_uat28_d, before_uat28_e, before_uat28_f, before_uat28_g
     # GUX-R4 test-only seam: normalize the newest layer before the historical
     # inverse chain; the negatives below still mutate and reject at the
     # ORIGINAL historical boundaries (unchanged).
-    source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename)
+    source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename)
     parent = before_agco_b2_phase9(source)
     historical = before_cent_b2(parent)
     assert_b10_exact(historical, filename)
@@ -1901,11 +1901,11 @@ def test_uat26_a_exact_source_projection_rejects_nonapproved_bytes():
 
 def test_uat26_b_scoped_projection_keeps_a_and_rejects_mutation():
     from tests.hpna03c_compatibility import UAT26_B_PARENT, UAT26_B_SOURCE_PINS, before_uat26_b
-    from tests.hpna03c_compatibility import before_uat27_a, before_gux_r4, before_uat28_a, before_uat28_b, before_uat28_c, before_uat28_d, before_uat28_e, before_uat28_f
+    from tests.hpna03c_compatibility import before_uat27_a, before_gux_r4, before_uat28_a, before_uat28_b, before_uat28_c, before_uat28_d, before_uat28_e, before_uat28_f, before_uat28_g
     for filename in UAT26_B_SOURCE_PINS:
         # GUX-R4 test-only seam (same class as the hpna03c entry): newest-layer
         # normalization before the untouched historical chain and negatives.
-        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename)
+        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename)
         parent = subprocess.check_output(["git", "show", f"{UAT26_B_PARENT}:{filename}"])
         assert before_uat26_b(source, filename) == parent
         for bad in (parent, source[:-1], source + b"\n# unauthorized\n",
@@ -1913,3 +1913,23 @@ def test_uat26_b_scoped_projection_keeps_a_and_rejects_mutation():
             assert source != bad
             with pytest.raises(AssertionError):
                 before_uat26_b(bad, filename)
+
+
+def test_uat28_g_strict_export_ui_inverse_preserves_historical_identity_and_negatives():
+    from tests.hpna03c_compatibility import before_uat28_g, UAT28_G_PARENT, UAT28_G_PHASE10_PINS, before_gux_r4
+    import hashlib
+    import subprocess
+    name = "phase_10_procedure.py"
+    source = Path(name).read_bytes()
+    parent = subprocess.check_output(["git", "show", f"{UAT28_G_PARENT}:{name}"])
+    assert hashlib.sha256(parent).hexdigest() == UAT28_G_PHASE10_PINS[0]
+    assert before_uat28_g(source, name) == parent
+    assert before_gux_r4(parent, name)
+    for bad in (parent, source[:-1], source+b"# unauthorized\n", bytes([source[0]^1])+source[1:]):
+        assert bad != source
+        with pytest.raises(AssertionError):
+            before_uat28_g(bad, name)
+    with pytest.raises(AssertionError):
+        before_gux_r4(parent+b"# unauthorized\n", name)
+    other = Path("phase_9_centralizer.py").read_bytes()
+    assert before_uat28_g(other, "phase_9_centralizer.py") == other

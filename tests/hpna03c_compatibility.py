@@ -2253,6 +2253,22 @@ def before_uat28_f(source, filename):
     return parent
 
 
+UAT28_G_PARENT = "5a0ad84c928f8694dbc6015618282a1368f38c7e"
+UAT28_G_PHASE10_PINS = ('3124126c8bad5ad387447643fc40cf800f3f54073d490a468f260e2748f6a142', '5ca05e43bb8f282984c2c3fee8bfbfddc51ae7c7a5e2b902594e8a1693733e33')
+
+
+def before_uat28_g(source, filename):
+    """Strict Phase-X-only UI inverse, before all fixed historical authorities."""
+    if filename != "phase_10_procedure.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_G_PHASE10_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_G_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2260,7 +2276,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 

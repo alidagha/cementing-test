@@ -439,13 +439,13 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
 def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     import ast
     from tests.hpna03c_compatibility import (UAT27_A_PARENT, UAT27_A_SOURCE_PINS,
-                                              before_uat27_a, before_gux_r4, GUX_R4_BASE, before_uat28_d, before_uat28_e, before_uat28_f)
+                                              before_uat27_a, before_gux_r4, GUX_R4_BASE, before_uat28_d, before_uat28_e, before_uat28_f, before_uat28_g)
     # Historical UAT27-A proof (intact original semantics): the strict GUX-R4
     # inverse reconstructs the independently pinned current-Main base, and that
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(Path(name).read_bytes(), name), name), name), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -457,14 +457,14 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = before_uat28_d(before_uat28_e(before_uat28_f(Path(name).read_bytes(), name), name), name)
+        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
             with pytest.raises(AssertionError):
                 before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
-        current = ast.parse(before_uat28_e(before_uat28_f(Path(name).read_bytes(), name), name))
+        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name))
         if name == "main.py":
             # GUX-R4: the two inline style blocks moved verbatim (tokenized)
             # into ui_sections.install_styles(); main.py itself now carries

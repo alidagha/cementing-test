@@ -350,7 +350,7 @@ def test_report_manual_text_and_history_remain_significant_after_auto_mount(down
     mark_saved(app, downloads)
     CASE.phase(app, 'phase10')
     assert not dirty(app)
-    text = presentation_widget(app, 'text_area', '_proc_editor_area_', 'Execution instructions (official company format):', prefix=True)
+    text = presentation_widget(app, 'text_area', '_proc_editor_area_', 'Procedure Text', prefix=True)
     text.set_value(text.value + '\nOperator field instruction.')
     CASE.phase(app, 'phase1')
     assert 'Operator field instruction.' in app.session_state['procedure_text']

@@ -9949,11 +9949,13 @@ def stage3_reviewed_app(base, job, *, directional=False, geometry=None, referenc
     case.phase(app, 'phase10')
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled
     case.phase(app, 'phase7')
-    keep = next((b for b in app.button if b.label == 'Keep reviewed lab entries'), None)
+    keep = next((b for b in app.button if b.label == 'Keep Existing Lab Entries' and (b.key or '').startswith('_keep_lab_Main_')), None)
     if keep is not None:
         keep.click().run()
-    for label in ('Confirm measured lab results', 'Confirm measured Mud lab results'):
-        confirm = next(b for b in app.button if b.label == label)
+    for owner in ('_confirm_lab_btn_main_', '_confirm_mud_lab_'):
+        buttons = [b for b in app.button if (b.key or '').startswith(owner)]
+        assert len(buttons) == 1 and buttons[0].label == 'Confirm Measured Lab Results'
+        confirm = buttons[0]
         assert not confirm.disabled, [e.value for e in app.error]
         confirm.click().run()
     case.healthy(app)
@@ -9971,12 +9973,15 @@ def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewe
     case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"', reference=True)
     case.phase(app, 'phase10')
     stages = []
+    technical_stages = []
     in_solver = []
     real_info = DeltaGenerator.info
     def observe_info(self, body, *args, **kwargs):
         if str(body).startswith('Current stage:'):
             assert not in_solver
             stages.append(body)
+            if "Running Pumping Simulation" in str(body):
+                technical_stages.append(word._export_simulation_stage(word.st.session_state))
         return real_info(self, body, *args, **kwargs)
     monkeypatch.setattr(DeltaGenerator, 'info', observe_info)
     real_solver = numeric.event_vertical.simulate
@@ -9999,22 +10004,23 @@ def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewe
                      'OFF' if os.environ.get('CFW128_ACCELERATED_RUNTIME') == '0' else 'ON')
     assert runtime.current_runtime().mode == expected_mode
     expected_label = {'ON':'Accelerated','OFF':'Original','FALLBACK':'Fallback'}[expected_mode]
-    assert len(stages) == 3 and ('Runtime: ' + expected_label) in stages[0]
-    assert 'Rendering Word document' in stages[1] and 'Final validation' in stages[2]
+    assert len(technical_stages) == 1 and ('Runtime: ' + expected_label) in technical_stages[0]
+    assert len(stages) == 4 and 'Preparing Export' in stages[0] and 'Running Pumping Simulation' in stages[1]
+    assert 'Rendering Word Document' in stages[2] and 'Final Validation' in stages[3]
     (tmp_path/'on.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
     app.run(); case.healthy(app)
     assert app.session_state['_export_ui_summary'] == summary
-    assert any('Build time:' in c.value for c in app.caption)
+    assert any('Build Time:' in c.value for c in app.caption)
     app.toggle(key='_include_simulation_widget').set_value(False).run()
     assert '_export_ui_summary' not in app.session_state
     next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
     case.healthy(app); assert not app.error and len(solves) == 1
-    assert 'Simulation omitted' in stages[3]
+    assert 'Preparing Export' in stages[4] and 'Simulation Omitted' in stages[5]
     (tmp_path/'off.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
     monkeypatch.setattr(word, 'postprocess_well_report', lambda *a, **k: (_ for _ in ()).throw(ValueError('EXR02 deliberate failure')))
     next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
     case.healthy(app)
-    assert any('EXR02 deliberate failure' in e.value and 'Rendering Word document' in e.value for e in app.error)
+    assert any('EXR02 deliberate failure' in e.value and 'Rendering Word Document' in e.value for e in app.error)
     assert '_compiled_doc_bytes' not in app.session_state and '_export_ui_summary' not in app.session_state
     assert not is_project_key('_export_ui_summary')
     import test_audit_regressions as audit
@@ -11521,8 +11527,8 @@ def test_err_b1_export_failure_reports_the_stage(bug01_reviewed_report_base, mon
     messages = [e.value for e in app.error]
     assert '_compiled_doc_bytes' not in app.session_state
     assert not app.get('download_button') or not any(
-        b.proto.label == 'Download final document (.docx)' for b in app.get('download_button'))
-    assert any('Simulation omitted' in text and 'Synthetic failure' in text for text in messages)
+        b.proto.label == 'Download Word Document (.docx)' for b in app.get('download_button'))
+    assert any('Simulation Omitted' in text and 'Synthetic failure' in text for text in messages)
     assert not any('Template rendering error' in text for text in messages), messages
     build().click().run(timeout=60)
     assert app.session_state['_compiled_doc_bytes'].startswith(b'PK')
@@ -11726,3 +11732,47 @@ def test_uat26_b_nominal_source_projection_uses_mud_system_for_existing_jobs(bug
     s["mud_density"] = ""
     with pytest.raises(ValueError):
         compose_nominal_tracking(s, expected_app_source_sha=sha)
+
+
+def test_uat28_g_runtime_display_and_off_recovery(bug01_reviewed_report_base, monkeypatch):
+    import phase_10_procedure as word
+    import cfw128_r4a_integration as runtime
+    from cfw128_method_context import RuntimeUnavailable, MethodIntegrityError
+    import test_audit_regressions as audit
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case.phase(app, 'phase10')
+    assert not app.error
+    source = audit.round_trip(app.session_state.to_dict())
+    reason = 'R4A scipy dependency unavailable: version sentinel'
+    def unavailable(*args, **kwargs):
+        raise RuntimeUnavailable(reason)
+    early = case.app(source)
+    with monkeypatch.context() as fault:
+        fault.setattr(runtime, 'qualify_runtime', unavailable)
+        case.phase(early, 'phase10')
+    assert early.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in early.session_state
+    assert next(b for b in early.button if b.label == 'Build Word Document').disabled is False
+    assert any('Pumping Simulation scipy dependency unavailable: version sentinel' in w.value for w in early.warning)
+    assert not any('R4A' in w.value or 'CFW128' in w.value for w in early.warning)
+    late = case.app(source)
+    case.phase(late, 'phase10')
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'run_pumping_simulation', unavailable)
+        next(b for b in late.button if b.label == 'Build Word Document').click().run(timeout=60)
+    assert late.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in late.session_state
+    assert any('version sentinel' in w.value and 'R4A' not in w.value for w in late.warning)
+    broken = case.app(source)
+    case.phase(broken, 'phase10')
+    def integrity(*args, **kwargs):
+        raise MethodIntegrityError('R4A integrity sentinel')
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'run_pumping_simulation', integrity)
+        next(b for b in broken.button if b.label == 'Build Word Document').click().run(timeout=60)
+    assert broken.toggle(key='_include_simulation_widget').value is True
+    assert '_compiled_doc_bytes' not in broken.session_state
+    assert any('integrity sentinel' in e.value and 'R4A' not in e.value for e in broken.error)
+    raw = 'CFW128: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
+    assert word._pumping_ui_text(raw) == 'Pumping Simulation: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
+    assert raw.startswith('CFW128:')

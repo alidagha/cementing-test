@@ -491,9 +491,9 @@ class AuditRegressions(unittest.TestCase):
         self.assertTrue(next(b for b in app.button if b.label == "Build Word Document").disabled)
         for key in ("_compiled_doc_bytes", "_compiled_doc_filename", "_compiled_doc_signature"):
             self.assertNotIn(key, app.session_state)
-        self.assertFalse(any(b.proto.label == "Download final document (.docx)"
+        self.assertFalse(any(b.proto.label == 'Download Word Document (.docx)'
                              for b in app.get("download_button")))
-        readiness = next(e for e in app.expander if "Export readiness checklist" in e.label)
+        readiness = next(e for e in app.expander if 'Export Readiness Checklist' in e.label)
         self.assertFalse(readiness.label.startswith("✅"))
         self.assertEqual(len(app.text_area), 2)  # Repairable report editors stay mounted.
 
@@ -1362,8 +1362,8 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
                'Material Name': ('selectbox', ('_w_preflush_name_choice',), 'Material name'),
                'Custom Material Name': ('text_input', ('_w_preflush_name_custom',), 'Custom material name'),
                'Rate (bpm)': ('text_input', ('rate_',), 'Pump Rate (bpm)'),
-               'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive summary text (official NIDC format):'),
-               'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Execution instructions (official company format):')}
+               'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive Summary Text'),
+               'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Procedure Text')}
     if label in aliases:
         expected_kind, owners, label = aliases[label]
         assert kind == expected_kind and key.startswith(owners)

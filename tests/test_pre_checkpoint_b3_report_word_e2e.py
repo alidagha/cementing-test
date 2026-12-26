@@ -88,7 +88,7 @@ def r17b2_build(app, sentence, path):
     from streamlit.elements.widgets import button as buttons
     with patch.object(buttons, 'marshall_file', wraps=buttons.marshall_file) as served:
         data = build(app)
-    matches = [c.args for c in served.call_args_list if c.args[2].label == 'Download final document (.docx)']
+    matches = [c.args for c in served.call_args_list if c.args[2].label == 'Download Word Document (.docx)']
     assert matches and matches[-1][1] == data
     expected_name = ('Cementing Program - CSG 9.625 - Regression Well - R #0.docx' if app.session_state['job_type'] == CSG else
                      'Cementing Program - LNR 7 - Regression Well - R #0.docx')
@@ -98,7 +98,7 @@ def r17b2_build(app, sentence, path):
     assert text.count(sentence) == 1
     assert app.session_state['_compiled_doc_signature'] == report.document_signature(context(app.session_state.to_dict()), report.TEMPLATE_PATH)
     signature = app.session_state['_compiled_doc_signature']
-    next(b for b in app.get('download_button') if b.label == 'Download final document (.docx)').click().run()
+    next(b for b in app.get('download_button') if b.label == 'Download Word Document (.docx)').click().run()
     assert app.session_state['_compiled_doc_bytes'] == data
     assert app.session_state['_compiled_doc_signature'] == signature
     assert app.session_state['_compiled_doc_filename'] == expected_name
@@ -156,11 +156,11 @@ def test_r17b2_real_word_toggle_download_and_uploaded_restore(r17b2_sources, job
         CASE.phase(app, 'phase10')
         assert not any(w.label.startswith('Volume basis — ') for w in app.selectbox)
         for name in names:
-            for field, label in (('excess_csg_oh_pct', 'Excess CSG-OH % override'), ('excess_csg_csg_pct', 'Excess CSG-CSG % override')):
+            for field, label in (('excess_csg_oh_pct', 'Excess CSG-OH (%)'), ('excess_csg_csg_pct', 'Excess CSG-CSG (%)')):
                 assert audit.summary_reference_widget(app, 'number_input', name, field, label) is not None
             if job.startswith('LNR'):
-                assert audit.summary_reference_widget(app, 'number_input', name, 'wet_stands', 'Wet stands') is not None
-                assert audit.summary_reference_widget(app, 'number_input', name, 'liner_lap_m', 'Liner lap (m)') is not None
+                assert audit.summary_reference_widget(app, 'number_input', name, 'wet_stands', 'Wet Stands') is not None
+                assert audit.summary_reference_widget(app, 'number_input', name, 'liner_lap_m', 'Liner Lap (m)') is not None
         data = r17b2_build(app, sentence, tmp_path / (basis + '.docx'))
         assert app.session_state['_compiled_doc_signature'] != old_sig
         assert r17b2_engineering(app.session_state.to_dict()) == receipt
@@ -201,7 +201,7 @@ def test_r17b2_manual_review_build_keep_regenerate_restore(r17b2_sources, tmp_pa
     r17b2_build(app, client, tmp_path / 'client.docx')
     receipt = r17b2_engineering(app.session_state.to_dict())
     manual = app.session_state['exec_summary_text'] + '\n\nOperator-reviewed summary annotation.'
-    audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True).set_value(manual).run()
+    audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive Summary Text', prefix=True).set_value(manual).run()
     CASE.phase(app, 'phase2_3')
     next(w for w in app.selectbox if w.label == 'Volume Basis').set_value('excess').run()
     CASE.phase(app, 'phase10')
@@ -314,7 +314,7 @@ def test_r17_download_filename_real_build_and_navigation(r17_filename_source, fi
     with patch.object(buttons, "marshall_file", wraps=buttons.marshall_file) as served:
         data = build(app)
     downloads = [call.args for call in served.call_args_list
-                 if call.args[2].label == "Download final document (.docx)"]
+                 if call.args[2].label == 'Download Word Document (.docx)']
     assert downloads and downloads[-1][1] == data and downloads[-1][4] == expected
     (tmp_path / "actual.docx").write_bytes(data)
     (tmp_path / "filename.txt").write_text(app.session_state["_compiled_doc_filename"])
@@ -323,7 +323,7 @@ def test_r17_download_filename_real_build_and_navigation(r17_filename_source, fi
     assert signatures(app.session_state) == source_signatures
     assert app.session_state["_compiled_doc_signature"] == signature
     assert app.session_state["_compiled_doc_filename"] == expected
-    assert app.get("download_button")[-1].proto.label == "Download final document (.docx)"
+    assert app.get("download_button")[-1].proto.label == 'Download Word Document (.docx)'
     CASE.phase(app, "phase1")
     CASE.phase(app, "phase10")
     assert app.session_state["_compiled_doc_bytes"] == data

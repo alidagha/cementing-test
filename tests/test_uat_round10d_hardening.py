@@ -39,7 +39,7 @@ def built_state(tmp_path_factory, legacy_word_fixture):
     app, calls = run_build(app.session_state.to_dict())
     assert len(calls) == 1 and not app.error
     downloadable = list(app.get('download_button'))
-    assert any(b.proto.label == 'Download final document (.docx)' and
+    assert any(b.proto.label == 'Download Word Document (.docx)' and
                '_btn_download_doc_' in b.proto.id for b in downloadable)
     inspect_word(app.session_state["_compiled_doc_bytes"])
     assert (app.session_state["fluids_config"], app.session_state["fluid_data"]) == sources
@@ -66,7 +66,7 @@ def test_original_short_optional_source_stays_valid_but_blocks_word_and_old_down
     audit.AuditRegressions().phase(app, "phase10")
     assert any("HH:MM" in item.value and "Pre Flush" in item.value for item in app.error)
     assert next(b for b in app.button if b.label == "Build Word Document").disabled
-    assert not any(b.proto.label == 'Download final document (.docx)' or
+    assert not any(b.proto.label == 'Download Word Document (.docx)' or
                    '_btn_download_doc_' in b.proto.id for b in app.get("download_button"))
     (tmp_path / "original-short-plan-block.json").write_text(json.dumps({
         "error": str(error.value), "original_optional_volumes_bbl": [2., 2., 2.],
@@ -121,7 +121,7 @@ def test_valid_source_edits_retire_download_without_implicit_simulation(built_st
         assert not app.error
         assert not next(b for b in app.button if b.label == "Build Word Document").disabled
     assert "_compiled_doc_bytes" not in app.session_state
-    assert not any(button.proto.label == "Download final document (.docx)" for button in app.get("download_button"))
+    assert not any(button.proto.label == 'Download Word Document (.docx)' for button in app.get("download_button"))
 
 
 @pytest.mark.parametrize("fluid", pumping.fcm.SPACER_TYPES)
