@@ -157,7 +157,7 @@ BATCH1_JOBS = ('CSG 9 5/8"', 'CMT PLUG', 'CMT SQUEEZE', 'LNR 7"', 'TIE BACK LNR 
 
 def configure_standalone_spacer(app, mode="Limestone", dead_vol=0.):
     """Enter a current A1 formulation through its real Phase-VI controls."""
-    next(w for w in app.selectbox if w.label == "Weighting agent mode").set_value(mode).run()
+    next(w for w in app.selectbox if w.label == "Weighting Agent").set_value(mode).run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(dead_vol).run()
     assert not app.exception, [e.message for e in app.exception]
 
@@ -296,12 +296,12 @@ class AuditRegressions(unittest.TestCase):
         for key, value in valid_export_chart_fixture(job).items():
             app.session_state[key] = value
         self.phase(app, "phase2_3")
-        target = next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source")
+        target = next(w for w in app.selectbox if w.label == "Target Depth Source")
         target.set_value(app.session_state['placement_config']['target_row']).run()
         if job in ('CMT PLUG', 'CMT SQUEEZE'):
-            next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(3000.0).run()
+            next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(3000.0).run()
         if "TIE BACK" in job:
-            host = next(w for w in app.selectbox if w.label.startswith("Tie Back host"))
+            host = next(w for w in app.selectbox if w.label.startswith("Tie Back Host"))
             host.select_index(1).run()
         self.phase(app, "phase4")
         selected = ["Main"]
@@ -356,8 +356,8 @@ class AuditRegressions(unittest.TestCase):
         for prefix, label, value in (('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)', 0.0),
                              ('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)', 8.0)):
             keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
-        next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value("03:30").run()
-        confirmations = [b.key for b in app.button if b.label in ("Confirm measured lab results", "Confirm measured Mud lab results")]
+        next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)').set_value("03:30").run()
+        confirmations = [b.key for b in app.button if b.label in ("Confirm Measured Lab Results", "Confirm Measured Lab Results")]
         for key in confirmations:
             app.button(key=key).click().run()
         ensure_current_centralizer(app.session_state)
@@ -380,15 +380,35 @@ class AuditRegressions(unittest.TestCase):
         from materials_db import MUD_LAB_FLUID
         from project_state import require_measured_lab_review
         self.phase(app, "phase7")
-        label = "Displacement Fluid (Mud)" if fluid == MUD_LAB_FLUID else fluid
-        action = ("Confirm measured Mud lab results" if fluid == MUD_LAB_FLUID
-                  else "Confirm measured lab results")
-        tab = next(tab for tab in app.tabs if tab.label == label)
-        button = next(b for b in tab.button if b.label == action)
-        self.assertFalse(button.disabled)
-        button.click().run()
-        self.healthy(app)
-        require_measured_lab_review(app.session_state, fluid)
+        tab = lab_tab(app, fluid)
+        candidates = [b for b in tab.button if b.key == lab_confirmation_key(app, fluid)]
+        if candidates:
+            self.assertEqual(len(candidates), 1)
+            button = candidates[0]
+            self.assertEqual(button.label, "Confirm Measured Lab Results")
+            self.assertFalse(button.disabled)
+            button.click().run()
+            self.healthy(app)
+        else:
+            self.assertIn("Lab Results Reviewed", [x.value for x in tab.success])
+        from project_state import lab_source_signature, mud_lab_source_signature, spacer_lab_payload
+        from standalone_spacer import mud_system_spacer_active
+        if fluid == MUD_LAB_FLUID:
+            qc = app.session_state['lab_qc_params'][fluid]
+            self.assertTrue(qc['reviewed'])
+            self.assertEqual(qc['review_signature'], lab_review_signature(qc, None))
+            self.assertEqual(app.session_state['lab_source_signatures'][fluid],
+                             mud_lab_source_signature(app.session_state))
+        elif fluid in materials_db.RHEOLOGY_ONLY_FLUIDS or (fluid == 'Spacer' and mud_system_spacer_active(app.session_state)):
+            require_measured_lab_review(app.session_state, fluid)
+        elif fluid == 'Spacer':
+            self.assertIsInstance(spacer_lab_payload(app.session_state.to_dict(), rebuild=False), dict)
+        else:
+            qc = app.session_state['lab_qc_params'][fluid]
+            self.assertTrue(qc['reviewed'])
+            self.assertEqual(qc['review_signature'], lab_review_signature(qc, app.session_state['lab_grid_dfs'][fluid]))
+            self.assertEqual(app.session_state['lab_source_signatures'][fluid],
+                             lab_source_signature(app.session_state, fluid))
 
     def export(self, app, *, build_timeout=120):
         ensure_current_centralizer(app.session_state)
@@ -491,9 +511,9 @@ class AuditRegressions(unittest.TestCase):
         self.assertTrue(next(b for b in app.button if b.label == "Build Word Document").disabled)
         for key in ("_compiled_doc_bytes", "_compiled_doc_filename", "_compiled_doc_signature"):
             self.assertNotIn(key, app.session_state)
-        self.assertFalse(any(b.proto.label == "Download final document (.docx)"
+        self.assertFalse(any(b.proto.label == 'Download Word Document (.docx)'
                              for b in app.get("download_button")))
-        readiness = next(e for e in app.expander if "Export readiness checklist" in e.label)
+        readiness = next(e for e in app.expander if 'Phase Readiness Checklist' in e.label)
         self.assertFalse(readiness.label.startswith("✅"))
         self.assertEqual(len(app.text_area), 2)  # Repairable report editors stay mounted.
 
@@ -566,7 +586,7 @@ class AuditRegressions(unittest.TestCase):
                                                      "added_rows": [], "deleted_rows": []})
                     app._run(widgets)
                     self.healthy(app)
-                    confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+                    confirm = next(b for b in app.button if b.label == "Confirm Measured Lab Results")
                     self.assertTrue(confirm.disabled)
                     self.assertEqual(compute_phase_status(app.session_state)["phase7"]["level"], "warning")
                     self.assertNotIn("_compiled_doc_bytes", app.session_state)
@@ -589,7 +609,7 @@ class AuditRegressions(unittest.TestCase):
             event.string_value = json.dumps({"edited_rows": {"0": {"Mass": "0"}},
                                              "added_rows": [], "deleted_rows": []})
             app._run(widgets)
-            next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+            next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
             self.export(app)
             self.assertEqual(app.session_state["lab_grid_dfs"]["Main"].iloc[0]["Mass"], "0")
 
@@ -618,7 +638,7 @@ class AuditRegressions(unittest.TestCase):
                         self.assertTrue(prepare_calculations(deepcopy(app.session_state.to_dict())))
                         self.assertEqual(app.session_state["lab_qc_params"]["Main"]["thickening_time"], time)
                         self.phase(app, "phase7")
-                        self.assertTrue(next(b for b in app.button if b.label == "Confirm measured lab results").disabled)
+                        self.assertTrue(next(b for b in app.button if b.label == "Confirm Measured Lab Results").disabled)
 
 
     def hardware_event(self, app, edits, navigate=None):
@@ -652,7 +672,7 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(app.session_state["job_type"], job)
                 self.assertEqual(app.session_state["doc_control"]["job_type"], job)
                 self.assertEqual(app.session_state["doc_control"]["date"], "2026-09-20")
-                next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source").set_value("__manual__")
+                next(w for w in app.selectbox if w.label == "Target Depth Source").set_value("__manual__")
                 app.radio(key="_app_mode_key").set_value("phase4").run()
                 self.assertEqual(app.session_state["placement_config"]["target_row"], "__manual__")
                 self.phase(app, "phase2_3")
@@ -660,11 +680,11 @@ class AuditRegressions(unittest.TestCase):
                 app.text_input(key="_w_plastic_viscosity").set_value("46-48")
                 app.text_input(key="_w_yield_point").set_value("16-18")
                 app.text_input(key="_w_bhsp").set_value("7300+1000")
-                next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(2850.0)
-                next(w for w in app.number_input if w.label == "Excess CSG-OH %").set_value(25.0)
-                next(w for w in app.number_input if w.label == "Excess CSG-CSG %").set_value(10.5)
+                next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(2850.0)
+                next(w for w in app.number_input if w.label == "Excess CSG-OH (%)").set_value(25.0)
+                next(w for w in app.number_input if w.label == "Excess CSG-CSG (%)").set_value(10.5)
                 if "TIE BACK" in job:
-                    next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1)
+                    next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1)
                 app.radio(key="_app_mode_key").set_value("phase4").run()
                 self.healthy(app)
                 well = app.session_state["well_data"]
@@ -688,7 +708,7 @@ class AuditRegressions(unittest.TestCase):
                 self.assertEqual(app.selectbox(key="_w_job_type").value, job)
                 self.phase(app, "phase2_3")
                 self.assertEqual(app.text_input(key="_w_mud_density").value, "84-86")
-                self.assertEqual(next(w for w in app.number_input if w.label == "Measured target depth (m MD)").value, 2850.0)
+                self.assertEqual(next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").value, 2850.0)
                 if job not in ('CMT PLUG', 'CMT SQUEEZE'):
                     table = app.session_state['hardware_table']
                     index = table.index[table['Description'].isin(target_descriptions(job))][0]
@@ -703,11 +723,11 @@ class AuditRegressions(unittest.TestCase):
                         edits[str(receiver)] = {'MD (m)': '2850.0-' + shoe}
                     self.hardware_event(app, {'edited_rows': edits})
                     token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                    next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                    next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                 for phase in ("phase4", "phase5", "phase6", "phase7"):
                     self.phase(app, phase)
-                next(b for b in app.button if b.label == "Keep reviewed lab entries").click().run()
-                next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                next(b for b in app.button if b.label == "Keep Existing Lab Entries").click().run()
+                next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
                 if job not in ("CMT PLUG", "CMT SQUEEZE"):
                     self.review_measured_lab(app, "Displacement Fluid")
                 self.export(app)
@@ -773,10 +793,10 @@ class AuditRegressions(unittest.TestCase):
                     self.assertFalse(hardware_draft_pending(app.session_state))
                     if "TIE BACK" in job:
                         # A changed/deleted host must be selected again after review.
-                        next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1).run()
+                        next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1).run()
                     if 'deleted_rows' in action and job not in ('CMT PLUG', 'CMT SQUEEZE'):
                         token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                     self.assertEqual(compute_phase_status(app.session_state)["phase2_3"]["level"], "ok")
                     # Explicit Round-11 drawing facts; engineering Hardware/target stay unchanged.
                     if job == 'CMT PLUG' and 'edited_rows' in action:
@@ -929,13 +949,13 @@ class AuditRegressions(unittest.TestCase):
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
         mode.set_value("Depth (m MD)").run()
         self.healthy(app)
-        depth = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
+        depth = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False)
         self.assertIsNone(depth.value)
         self.assertFalse(any(w.label.startswith("Correct Top depth") for w in app.text_input))
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
         self.export(app)
         self.phase(app, "phase5")
-        presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).set_value(2100.0)
+        presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False).set_value(2100.0)
         app.radio(key="_app_mode_key").set_value("phase10").run()
         self.assertEqual(app.session_state["cement_params"]["Main"]["top_depth"], 2100.0)
         self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
@@ -949,10 +969,10 @@ class AuditRegressions(unittest.TestCase):
                 app = self.app(round_trip(project))
                 self.phase(app, "phase5")
                 if value is None:
-                    self.assertIsNone(next(w for w in app.number_input if w.label.startswith("Top of cement depth")).value)
+                    self.assertIsNone(next(w for w in app.number_input if w.label.startswith("Top of Cement Depth")).value)
                     self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
                 elif value == 2100.0:
-                    self.assertEqual(next(w for w in app.number_input if w.label.startswith("Top of cement depth")).value, value)
+                    self.assertEqual(next(w for w in app.number_input if w.label.startswith("Top of Cement Depth")).value, value)
                     self.assertEqual(app.session_state["cement_params"]["Main"]["top_depth"], value)
                     self.export(app)
                 else:
@@ -1004,15 +1024,15 @@ class AuditRegressions(unittest.TestCase):
                 app = self.app(current)
                 if needs_bhct:
                     self.phase(app, 'phase7')
-                    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+                    next(b for b in app.button if b.label == 'Confirm Measured Lab Results').click().run()
                     self.review_measured_lab(app, 'Displacement Fluid')
                 self.phase(app, "phase2_3")
                 token = current['placement_config']['target_row']
-                next(w for w in app.selectbox if w.label == "Target shoe / treatment depth source").set_value(token).run()
+                next(w for w in app.selectbox if w.label == "Target Depth Source").set_value(token).run()
                 if next_job in ('CMT PLUG', 'CMT SQUEEZE'):
-                    next(w for w in app.number_input if w.label == "Measured target depth (m MD)").set_value(3000.0).run()
+                    next(w for w in app.number_input if w.label == "Measured Target Depth (m MD)").set_value(3000.0).run()
                 if "TIE BACK" in next_job:
-                    next(w for w in app.selectbox if w.label.startswith("Tie Back host")).select_index(1).run()
+                    next(w for w in app.selectbox if w.label.startswith("Tie Back Host")).select_index(1).run()
                 self.assertEqual(compute_phase_status(app.session_state)["phase2_3"]["level"], "ok")
                 volume_driven = next_job not in ("CMT PLUG", "CMT SQUEEZE")
                 self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok" if volume_driven else "warning")
@@ -1036,7 +1056,7 @@ class AuditRegressions(unittest.TestCase):
                 mode = presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False)
                 self.assertEqual(mode.value, "Not entered")
                 mode.set_value("Depth (m MD)").run()
-                next(w for w in app.number_input if w.label.startswith("Top of cement depth")).set_value(2100.0).run()
+                next(w for w in app.number_input if w.label.startswith("Top of Cement Depth")).set_value(2100.0).run()
                 self.assertEqual(app.session_state["cement_params"]["Main"]["top_job_type"], next_job)
                 self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
                 self.export(app)
@@ -1111,7 +1131,7 @@ class AuditRegressions(unittest.TestCase):
                     for phase in ("phase2_3", "phase4", "phase5", "phase7"):
                         self.phase(app, phase)
                     for _ in slurries:
-                        confirms = [b for b in app.button if b.label == "Confirm measured lab results"]
+                        confirms = [b for b in app.button if b.label == "Confirm Measured Lab Results"]
                         if confirms:
                             confirms[0].click().run()
                     self.assertEqual(compute_phase_status(app.session_state)["phase5"]["level"], "ok")
@@ -1181,10 +1201,10 @@ class AuditRegressions(unittest.TestCase):
                     app = self.app(round_trip(project))
                     self.phase(app, "phase5")
                     self.phase(app, "phase7")
-                    keeps = [b for b in app.button if b.label == "Keep reviewed lab entries"]
+                    keeps = [b for b in app.button if b.label == "Keep Existing Lab Entries"]
                     if keeps:
                         keeps[0].click().run()
-                        next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                        next(b for b in app.button if b.label == "Confirm Measured Lab Results").click().run()
                     p = deepcopy(app.session_state["cement_params"]["Main"])
                     adds = app.session_state["cement_calc_Main"].copy(deep=True)
                     formulation = app.session_state["cement_additives_dfs"]["Main"]
@@ -1226,7 +1246,7 @@ class AuditRegressions(unittest.TestCase):
                 app = self.configured_app(job, optional_fluids=True, include_standalone_spacer=False)
                 self.phase(app, "phase5")
                 presentation_widget(app, 'selectbox', phase5_owner_key(app, 'Main', 'top_mode'), 'Top of cement', prefix=False).set_value("Depth (m MD)").run()
-                presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).set_value(1000.0).run()
+                presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False).set_value(1000.0).run()
                 self.export(app, build_timeout=120)
                 doc = Document(BytesIO(app.session_state["_compiled_doc_bytes"]))
                 slurry = next(t for t in doc.tables if t.rows[0].cells[0].text == "Main Cement Slurry Data")
@@ -1279,7 +1299,7 @@ class AuditRegressions(unittest.TestCase):
                     app = self.app(round_trip(project))
                     for phase in ("phase2_3", "phase4", "phase5", "phase7"):
                         self.phase(app, phase)
-                    confirms = [b for b in app.button if b.label == "Confirm measured lab results"]
+                    confirms = [b for b in app.button if b.label == "Confirm Measured Lab Results"]
                     if confirms:
                         confirms[0].click().run()
                         self.healthy(app)
@@ -1341,12 +1361,19 @@ def keyed_lab_widget(app, kind, prefix, label):
     key = lab_widget_key(app, prefix)
     matches = [w for w in getattr(app, kind) if w.key == key]
     assert len(matches) == 1, (kind, key, [w.key for w in getattr(app, kind)])
-    aliases = {'Filtrate @ 30 min (ml)': ('_qc_fl_in_', 'Filtrate at 30 min (mL)'),
-               'Free Water Collected (90° angle) (ml)': ('_qc_fw_in_', 'Free water collected (90° angle) (mL)'),
-               'Free Water Collected (45° angle) (ml)': ('_qc_fw45_in_', 'Free water collected (45° angle) (mL)')}
+    aliases = {'Filtrate @ 30 min (ml)': ('_qc_fl_in_', 'Collected Filtrate (mL)'),
+               'Free Water Collected (90° angle) (ml)': ('_qc_fw_in_', 'Free Water (90°) (mL)'),
+               'Free water collected (90° angle) (mL)': ('_qc_fw_in_', 'Free Water (90°) (mL)'),
+               'Free Water Collected (45° angle) (ml)': ('_qc_fw45_in_', 'Free Water (45°) (mL)'),
+               'Free water collected (45° angle) (mL)': ('_qc_fw45_in_', 'Free Water (45°) (mL)')}
     if label in aliases:
         owner, label = aliases[label]
         assert kind == 'number_input' and prefix.startswith(owner)
+    if label in ("10 Sec Gel", "10 Min Gel"):
+        field = "gel_10_sec" if label == "10 Sec Gel" else "gel_10_min"
+        assert kind == "text_input" and prefix.endswith("_" + field + "_")
+        label = "10 s Gel" if field == "gel_10_sec" else "10 min Gel"
+    label = {"CS @ 08:00": "CS at 8 h (psi)", "CS @ 12:00": "CS at 12 h (psi)", "CS @ 24:00": "CS at 24 h (psi)", "30 Bc (HH:MM)": "Time to 30 Bc (HH:MM)", "50 Bc (HH:MM)": "Time to 50 Bc (HH:MM)", "70 Bc (HH:MM)": "Time to 70 Bc (HH:MM)"}.get(label, label)
     assert matches[0].label == label
     return matches[0]
 
@@ -1360,12 +1387,21 @@ def presentation_widget(app, kind, key, label, *, prefix=False):
                'Base Cement': ('selectbox', ('_cemb_',), 'Base cement'),
                'Material Name': ('selectbox', ('_w_preflush_name_choice',), 'Material name'),
                'Custom Material Name': ('text_input', ('_w_preflush_name_custom',), 'Custom material name'),
-               'Rate (bpm)': ('text_input', ('rate_',), 'Pump rate (bpm)'),
-               'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive summary text (official NIDC format):'),
-               'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Execution instructions (official company format):')}
+               'Rate (bpm)': ('text_input', ('rate_',), 'Pump Rate (bpm)'),
+               'Executive Summary Text (Official NIDC Format):': ('text_area', ('_exec_summary_editor_area_',), 'Executive Summary Text'),
+               'Execution Instructions (Official Company Format):': ('text_area', ('_proc_editor_area_',), 'Procedure Text')}
     if label in aliases:
         expected_kind, owners, label = aliases[label]
         assert kind == expected_kind and key.startswith(owners)
+        if app.radio(key="_app_mode_key").value in ("phase4", "phase6") and key in ("_w_preflush_name_choice", "_w_preflush_name_custom"):
+            label = "Material Name" if key == "_w_preflush_name_choice" else "Custom Material Name"
+    if app.radio(key="_app_mode_key").value == "phase5":
+        label = {"Dead volume (bbl)":"Dead Volume (bbl)", "Mixing tank":"Mixing Tank",
+                 "Base cement":"Base Cement", "Top of cement":"Top of Cement",
+                 "Top of cement depth (m MD)":"Top of Cement Depth (m MD)",
+                 "Word Bottom override (m MD)":"Word Bottom Override (m MD)"}.get(label, label)
+    if app.radio(key="_app_mode_key").value == "phase6":
+        label = {"Dead volume (bbl)":"Dead Volume (bbl)", "Mixing tank":"Mixing Tank"}.get(label, label)
     assert matches[0].label == label
     return matches[0]
 
@@ -1385,3 +1421,62 @@ def summary_reference_widget(app, kind, slurry, field, label):
     keys = [w.key for w in getattr(app, kind) if re.fullmatch(pattern, w.key or "")]
     assert len(keys) == 1, (slurry, field, keys)
     return presentation_widget(app, kind, keys[0], label)
+
+
+
+def lab_tab(app, fluid):
+    """Resolve exactly one existing canonical fluid's mounted native tab."""
+    from materials_db import MUD_LAB_FLUID
+    from standalone_spacer import mud_system_spacer_active
+    label = ("Displacement Fluid (Mud)" if fluid == MUD_LAB_FLUID else
+             "Pre-flush" if fluid == "Pre Flush" else
+             "Spacer — Mud System" if fluid == "Spacer" and mud_system_spacer_active(app.session_state) else fluid)
+    matches = [t for t in app.tabs if t.label == label]
+    assert len(matches) == 1, (fluid, label, [t.label for t in app.tabs])
+    return matches[0]
+
+
+def lab_confirmation_key(app, fluid):
+    from materials_db import MUD_LAB_FLUID
+    from phase_7_lab import get_slurry_key
+    from standalone_spacer import mud_system_spacer_active
+    load = str(app.session_state.get("last_loaded_hash", "default_project"))
+    if fluid == MUD_LAB_FLUID:
+        return "_confirm_mud_lab_" + load
+    key = f"_confirm_lab_{get_slurry_key(fluid, 'btn')}_{load}"
+    if fluid == "Spacer" and mud_system_spacer_active(app.session_state):
+        owner = app.session_state['_spacer_system_lab_owner']
+        assert owner[0] == load
+        key += "_mud_system_" + owner[1]
+    return key
+
+
+def legacy_lab_button(app, *, fluid=None):
+    """Strict UI-only owner resolution for old unambiguous non-Mud selectors."""
+    if fluid is None:
+        matches = [b for b in app.button if b.label == "Confirm Measured Lab Results"
+                   and (b.key or "").startswith("_confirm_lab_btn_")]
+        assert len(matches) == 1, [(b.key, b.disabled) for b in matches]
+        from phase_7_lab import phase7_lab_fluids
+        owners = [f for f in phase7_lab_fluids(app.session_state, include_mud=True)
+                  if lab_confirmation_key(app, f) == matches[0].key]
+        assert len(owners) == 1, owners
+        fluid = owners[0]
+    tab = lab_tab(app, fluid)
+    matches = [b for b in tab.button if b.key == lab_confirmation_key(app, fluid)
+               and b.label == "Confirm Measured Lab Results"]
+    assert len(matches) == 1, (fluid, [b.key for b in tab.button])
+    return matches[0]
+
+
+
+def keep_existing_lab_entries(app, fluid):
+    """Optional drift action, exact existing owner/key; never grants review."""
+    load = str(app.session_state.get("last_loaded_hash", "default_project"))
+    tab = lab_tab(app, fluid)
+    matches = [b for b in tab.button if b.key == f"_keep_lab_{fluid}_{load}"]
+    assert len(matches) <= 1
+    if matches:
+        assert matches[0].label == "Keep Existing Lab Entries" and not matches[0].disabled
+        matches[0].click().run()
+        assert not app.exception

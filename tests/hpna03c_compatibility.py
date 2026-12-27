@@ -2157,6 +2157,208 @@ def before_gux_r4(source, filename):
     return parent
 
 
+UAT28_A_PARENT = "f9991393c995bc6bf9a5bde660f8bb06a55a8266"
+UAT28_A_SOURCE_PINS = {'phase_1_doc_control.py': ('a328db3bbc89d9e7d49b2f42d6dc1b6b340095362ad7a232edf6d7d05b2d8a45', 'ed486dfc4a11c049103694268d205a8d1c860c2fbcff1333c3651e50e7edd6dc'), 'phase_2_3_well_data.py': ('2753c13c587c5154fe6b3c0772d51ce23d9abd892399b00f6cdaafd0d4fe8fcc', '4b9a94d8b8fd74856fdcde9425b4316cf56342614eceaca05817861ef642efd3'), 'formation_pressure_ui.py': ('dd19bee4958f4bf1bf9398d11caf984d700140d29cd54a5bc6e9ea8998dfa802', '84d383786a9120440e481f0470747300074833483382035f649d517d9a680683')}
+
+
+def before_uat28_a(source, filename):
+    """Strict UI-only inverse; retain original GUX and older authorities."""
+    if filename not in UAT28_A_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_A_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_A_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_B_PARENT = "fd68687ab5eaf853d2883182417763989e33716a"
+UAT28_B_PHASE4_PINS = ('28666b1337e5de17da60364a9bbd6aa1f7d89fd26a9c159d88c061eca1de7a01', '893e33ac5c72b21c97ed9280117be19c94402a4080f9103e0a89620d43b25934')
+
+
+def before_uat28_b(source, filename):
+    """Strict Phase-IV-only presentation inverse before original historical gates."""
+    if filename != "phase_4_fluids.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_B_PHASE4_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_B_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_C_PARENT = "0bbbbf53cce76ab31e767754488bcdc22efa339b"
+UAT28_C_SOURCE_PINS = {'phase_4_fluids.py': ('893e33ac5c72b21c97ed9280117be19c94402a4080f9103e0a89620d43b25934', '9b6642165a0ecadbf123243b8a77bded7cae5e3ca0f4e6c765538632c42e72fd'), 'phase_5_cement.py': ('c06f4fecbee4e36f30b0309ae18d0c57d30923ef6e994d0d9dcc778ef10ad10a', '3f1d8fa38b99f8d9748ec2a00af435b68f7d427308a85f03ed05af8da9e5e493')}
+
+
+def before_uat28_c(source, filename):
+    """Strict approved Phase-V/caption inverse; earlier pins remain immutable."""
+    if filename not in UAT28_C_SOURCE_PINS:
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_C_SOURCE_PINS[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_C_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_D_PARENT = "fab7e51a7792e1636ef1cf5635cb866400f5afd8"
+UAT28_D_PHASE6_PINS = ('004282aa34d76d71ab880e5f9e9b6b482360e9aedc15c28f9cbe8a00e7af8288', '0c79cc438b80fe695bb6063551b9987805e7af3621ad07bd14d30f9af461df67')
+
+
+def before_uat28_d(source, filename):
+    """Strict Phase-VI-only UI inverse; retain earlier fixed authorities."""
+    if filename != "phase_6_spacer.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_D_PHASE6_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_E_PARENT = "b26460a8b2b5abc8e4967629fd4b3055fa9609bb"
+UAT28_E_PHASE7_PINS = ('45368a3039bf318370b04836179dffd7103e154c3e7fa1f6306559defa9fc84d', '413b202316dd6fdcc3b464487a19c18948d50dad55c8a2b450438b1bd414cbdc')
+
+
+def before_uat28_e(source, filename):
+    """Strict Phase-VII presentation inverse before every older identity layer."""
+    if filename != "phase_7_lab.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_E_PHASE7_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_E_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_F_PARENT = "e1ab3645d7291ee0632708f195bc5dacb9baa54d"
+UAT28_F_PHASE9_PINS = ('efbec8f2aab852479d03bc1c9469af22e251b9de37fbd8f9e4b6e879aa6706c2', 'fa40b03b6e84b264786bedc24deb97dd5dbc292ed6ecd65fb0909c5df40d39b8')
+
+
+def before_uat28_f(source, filename):
+    """Strict Phase-IX-only display inverse; retain original older authorities."""
+    if filename != "phase_9_centralizer.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_F_PHASE9_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_F_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+UAT28_G_PARENT = "5a0ad84c928f8694dbc6015618282a1368f38c7e"
+UAT28_G_PHASE10_PINS = ('3124126c8bad5ad387447643fc40cf800f3f54073d490a468f260e2748f6a142', '5ca05e43bb8f282984c2c3fee8bfbfddc51ae7c7a5e2b902594e8a1693733e33')
+
+
+def before_uat28_g(source, filename):
+    """Strict Phase-X-only UI inverse, before all fixed historical authorities."""
+    if filename != "phase_10_procedure.py":
+        return source
+    from subprocess import check_output
+    parent_pin, candidate_pin = UAT28_G_PHASE10_PINS
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    parent = check_output(["git", "show", f"{UAT28_G_PARENT}:{filename}"])
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+
+# UAT28-H inverse edits indexed in the exact accepted candidate line sequence.
+UAT28_H_REVERSE = {
+    'formation_pressure_ui.py': ('84d383786a9120440e481f0470747300074833483382035f649d517d9a680683', '623ec04b6740e7f31345c5ee7f1a4807a6fd4d041a63271c95615fa9b7e295e2', (
+        (143, b'        reason = "Not applicable for CT." if state.get("job_type") == "CMT PLUG WITH CT" else "Not applicable for Plug/Squeeze."\n        st.info(reason if compact else f"Static Well Security: {reason}")\n', b"        st.info('Not applicable for Plug/Squeeze.' if compact else 'Static Well Security: Not applicable for Plug/Squeeze.')\n"),
+    )),
+    'main.py': ('5aef6ebe07e746cf4cadca0b857a01d61ec1080b19167253a09db48c904f092b', '61c0f261d71f108dabf465eb1e3ccd7d07ae0ecfd55516bfd4867f6ea0f4505f', (
+        (214, b'        return "\xe2\x9e\x96 Not Applicable"\n    if (key == "phase6" and _phase_status.get("phase4", {}).get("level") == "ok"\n            and not any(name in st.session_state.get("fluids_config", {}).get("active", [])\n                        for name in ("Pre Flush", "Spacer"))):\n        return "\xe2\x9e\x96 Not Applicable"\n', b'        return "\xe2\x9e\x96 Not applicable"\n'),
+        (221, b'    description = {"ok": "Complete", "warning": "Needs Review", "empty": "Not Started"}\n    return f"{_PHASE_ICONS.get(level, \'\xe2\x9a\xaa\')} {description.get(level, \'Not Started\')}"\n', b'    description = {"ok": "Complete", "warning": "Needs review", "empty": "Not started"}\n    return f"{_PHASE_ICONS.get(level, \'\xe2\x9a\xaa\')} {description.get(level, \'Not started\')}"\n'),
+        (598, b'@st.dialog("Download Current Project", on_dismiss="rerun")\n', b'@st.dialog("Download current project", on_dismiss="rerun")\n'),
+        (615, b'    "Prepare Project Download",\n', b'    "Prepare project download",\n'),
+        (671, b'        "Reload Uploaded Project and Discard Current Changes", key="_reload_uploaded_project",\n', b'        "Reload uploaded project and discard current changes", key="_reload_uploaded_project",\n'),
+        (685, b'                    "Replace Current Project and Discard Unsaved Changes", key="_confirm_upload_replacement"\n', b'                    "Replace current project and discard unsaved changes", key="_confirm_upload_replacement"\n'),
+        (687, b'                if not replace_confirmed and _project_manager_slot.button("Cancel Loading Project", key="_cancel_upload_replacement"):\n', b'                if not replace_confirmed and _project_manager_slot.button("Cancel loading project", key="_cancel_upload_replacement"):\n'),
+        (742, b'        if st.button("Yes, Clear Everything", key="_confirm_clear_yes", type="primary"):\n', b'        if st.button("Yes, clear everything", key="_confirm_clear_yes", type="primary"):\n'),
+    )),
+    'phase_10_procedure.py': ('5ca05e43bb8f282984c2c3fee8bfbfddc51ae7c7a5e2b902594e8a1693733e33', 'bd43eecd03cda5dcb795886dc40263d5310df66a484064d43b41ee75278ca4ba', (
+        (2232, b"                st.caption('Three pumping simulation charts will be included in the generated Word document.' if selected else\n", b"                st.caption('Three pumping simulation charts included in Word.' if selected else\n"),
+        (2272, b'        with st.expander(f"{_icon} Phase Readiness Checklist", expanded=bool(_not_ok or issues)):\n', b'        with st.expander(f"{_icon} Export Readiness Checklist", expanded=bool(_not_ok or issues)):\n'),
+        (2277, b'                label = ("Not Applicable" if not_applicable else\n', b'                label = ("Not Applicable" if not_applicable or optional else\n'),
+        (2280, b'                         "Needs Review" if v["level"] == "warning" else "Not Started")\n', b'                         "Needs Review" if v["level"] == "warning" else "Incomplete")\n'),
+        (2282, b'                if optional:\n                    if _status["phase4"]["level"] == "ok":\n                        label = "Not Applicable"\n                        reason = "No Pre-flush or Spacer is selected in Phase IV."\n                    else:\n                        label = "Not Started"\n                        reason = "Complete Fluid Selection in Phase IV to determine applicability."\n                elif not_applicable:\n                    if reason == "Not applicable (Plug/Squeeze).":\n                        job = st.session_state.get("job_type")\n                        if job == materials_db.CT_JOB:\n                            reason = "CT job."\n                        elif job in ("CMT PLUG", "CMT SQUEEZE"):\n                            reason = "Plug or Squeeze job."\n                    elif reason == "Not applicable (shallow casing).":\n                        reason = "Shallow casing job."\n                elif key == "phase9" and reason == "Needs Review: Centralizer is not executed, incomplete or stale. Execute current inputs in Phase IX.":\n                    config = st.session_state.get("centralizer_config")\n                    mode = config.get("placement_mode") if isinstance(config, dict) else None\n                    action = ("click Calculate Placement" if mode == "direct" else\n                              "click Optimize Placement" if mode == "optimize" else "run the current placement mode")\n                    reason = f"Centralizer placement is not calculated, incomplete or stale. Open Phase IX and {action}."\n                elif label == "Advisory / Needs Review":\n                    reason = reason.removeprefix("Needs Review: ")\n                else:\n                    reason = reason.removeprefix(f"{label}: ")\n', b'                if not_applicable and st.session_state.get("job_type") == materials_db.CT_JOB:\n                    reason = reason.replace("Plug/Squeeze", "CT")\n'),
+        (2373, b'        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")\n', b'        st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")\n'),
+        (2424, b'                "Programmed Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",\n', b'                "Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",\n'),
+        (2426, b'                "Fresh Water (bbl)": f"{float(p.get(\'mix_water\', 0.0)):.2f}",\n', b'                "Mix Water (bbl)": f"{float(p.get(\'mix_water\', 0.0)):.1f}",\n'),
+        (2428, b'                "Mixing Tank": p.get("tank_name", "-")\n', b'                "Tank": p.get("tank_name", "-")\n'),
+        (2448, b'            st.warning("No cement slurries are active in the fluid train.")\n', b'            st.warning("\xe2\x9a\xa0 No cement slurries are active in the fluid train.")\n'),
+    )),
+    'phase_2_3_well_data.py': ('4b9a94d8b8fd74856fdcde9425b4316cf56342614eceaca05817861ef642efd3', 'b86de023a81dac996b01e595f75b398fa82759c46064b1e82f5cd3fe2e14793c', (
+        (293, b'', b'            ui_sections.subsection_heading("Well Geometry")\n'),
+        (336, b'        field, label = "geo_gradient", "Gradient (\xc2\xb0F/100 ft)"\n', b'        field, label = "geo_gradient", "Gradient (\xc2\xb0F/100ft)"\n'),
+        (338, b'        _profile_number("Gradient (\xc2\xb0F/100 ft)", "geothermal_config", "value", "_w_geothermal_gradient",\n', b'        _profile_number("Gradient (\xc2\xb0F/100ft)", "geothermal_config", "value", "_w_geothermal_gradient",\n'),
+        (792, b'                "Yield Point (lb/100 ft\xc2\xb2)",\n', b'                "Yield Point (lb/100ft\xc2\xb2)", \n'),
+        (798, b'                st.markdown(f"\xe2\x86\xb3 Effective: **{_eff_yp:.1f} lb/100 ft\xc2\xb2**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))\n', b'                st.markdown(f"\xe2\x86\xb3 Effective: **{_eff_yp:.1f} lb/100ft\xc2\xb2**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))\n'),
+    )),
+    'phase_4_fluids.py': ('9b6642165a0ecadbf123243b8a77bded7cae5e3ca0f4e6c765538632c42e72fd', 'f65f8484be4eabd876c34803b6a8d93812aca2c6f5eaef89c670246b3e11e7cd', (
+        (349, b'                "Programmed Volume (bbl)",\n', b'                "Volume (bbl)",\n'),
+        (362, b'                              value="Not set or invalid" if mud_spacer_density is None else f"{mud_spacer_density:.1f}",\n', b'                              value="Not set or invalid" if mud_spacer_density is None else str(mud_spacer_density),\n'),
+        (371, b'                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.1f} pcf)"\n', b'                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.2f} pcf)"\n'),
+    )),
+    'phase_5_cement.py': ('3f1d8fa38b99f8d9748ec2a00af435b68f7d427308a85f03ed05af8da9e5e493', '106e36044c05c6c6cf516e6a2005ef1362a1597c4f2fcc460adad39c23253bb3', (
+        (878, b'                    count = len(_override_rows)\n                    rows_label = "row" if count == 1 else "rows"\n                    with st.expander(f"{count} {rows_label} auto-corrected by the material database", expanded=False):\n', b'                    with st.expander(f"{len(_override_rows)} row(s) auto-corrected by the material database", expanded=True):\n'),
+        (1021, b'                    st.table(blend_df.rename(columns={\n                        "Name": "Material", "sks or lbs": "Quantity", "lbs / sk": "Dosage (lb/sk)",\n                    }))\n', b'                    st.table(blend_df)\n'),
+        (1028, b'                        st.table(adds_df.rename(columns={\n                            "Name": "Material", "lbs or gal": "Target Batch (lb or gal)",\n                            "(lbs or gal)/sk": "Dosage (lb/sk or gal/sk)",\n                            "(lbs or gal)/bbl": "Dosage (lb/bbl or gal/bbl)",\n                            "lbs or gal (with dead Vol.)": "Including Dead Volume (lb or gal)",\n                        }))\n', b'                        st.table(adds_df)\n'),
+    )),
+    'phase_6_spacer.py': ('0c79cc438b80fe695bb6063551b9987805e7af3621ad07bd14d30f9af461df67', '31fd76da25ddc30b3616816a93d154c48071dc6fce43537171b4acc7487540b2', (
+        (193, b'    programmed = "Not set" if volume is None else f"{volume:.1f}"\n', b'    programmed = "Not set" if volume is None else f"{round_half_up(volume, 1):,.1f} bbl"\n'),
+        (201, b'            st.markdown(f"Mud Weight (pcf): **{weight:.1f}**")\n', b'            st.markdown(f"Mud Weight (pcf): **{weight:g} pcf**")\n'),
+        (225, b'            st.markdown(f"Required Mud (Including Dead Volume): **{round_half_up(recipe[\'required_mud_bbl\'], 1):,.1f} bbl**")\n', b'            st.markdown(f"Required Mud: **{round_half_up(recipe[\'required_mud_bbl\'], 1):,.1f} bbl**")\n'),
+        (245, b'    programmed = "Not set or invalid" if volume is None or volume <= 0 else f"{volume:.1f}"\n', b'    programmed = "Not set or invalid" if volume is None or volume <= 0 else f"{volume:.1f} bbl"\n'),
+        (247, b'        density = f"{require_fluid_density(\'Spacer\', source.get(\'density\')):.1f}"\n', b'        density = f"{require_fluid_density(\'Spacer\', source.get(\'density\')):g} pcf"\n'),
+        (344, b'            st.error(f"Phase IV: {exc} Review the Pre-flush source before formulation.")\n', b'            st.error(f"Phase IV: {exc} Review the Pre Flush source before formulation.")\n'),
+        (351, b'        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f}**")\n        is_range = any(c in pf_density_str for c in "-/")\n        density_display = pf_density_str if is_range else f"{pf_eff_density:.1f}"\n        st.markdown(f"Target Density (pcf): **{density_display}**")\n', b'        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f} bbl**")\n        st.markdown(f"Target Density (pcf): **{pf_density_str} pcf**")\n'),
+        (356, b'        if is_range:\n', b'        if any(c in pf_density_str for c in "-/"):\n'),
+        (428, b'            st.info(f"Preparation Water (Including Dead Volume): **{water_amt:.1f} bbl**")\n', b'            st.info(f"Preparation Water (bbl): **{water_amt:.1f}**")\n'),
+        (433, b'            if selected_type == "Fresh Water Only":\n                st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")\n            elif selected_type == "Water + Chemical Wash":\n                st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n            elif selected_type == "Brine (Water + NaCl)":\n                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")\n            else:\n                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n', b'        if selected_type == "Fresh Water Only":\n            st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")\n        elif selected_type == "Water + Chemical Wash":\n            st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n        elif selected_type == "Brine (Water + NaCl)":\n            st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")\n        else:\n            st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")\n'),
+        (462, b'        from engineering_tools import compute_phase_status\n        phase4_complete = compute_phase_status(st.session_state)["phase4"]["level"] == "ok"\n', b''),
+        (465, b'            prefix = "Not Applicable: " if phase4_complete else ""\n            st.info(prefix + "Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.")\n', b'            st.info("Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.")\n'),
+        (468, b'        if phase4_complete:\n            st.info("Not Applicable: No Pre-flush or Spacer is selected in Phase IV.")\n        else:\n            st.warning("Complete Fluid Selection in Phase IV to determine whether Pre-flush or Spacer formulation is required.")\n', b'        st.warning("Neither Pre-flush nor Spacer was selected in Phase IV.")\n'),
+    )),
+    'phase_7_lab.py': ('413b202316dd6fdcc3b464487a19c18948d50dad55c8a2b450438b1bd414cbdc', '701d2c1e845265c4da1d70512ed50a20f1be5d4b5bf6ee5d2ffd805bcaa6b70c', (
+        (768, b'        def reference(value):\n            return "\xe2\x80\x94" if value is None or (isinstance(value, str) and not value.strip()) else value\n\n        st.markdown(f"BHCT (\xc2\xb0F): {reference(bhct)} | BHST (\xc2\xb0F): {reference(bhst)}")\n', b'        st.markdown(f"BHCT (\xc2\xb0F): {bhct} | BHST (\xc2\xb0F): {bhst}")\n'),
+        (773, b'            pressure = _bhsp_display(st.session_state.get("well_data", {}).get("bhsp", ""))\n            st.markdown(f"BHSP (psi): {reference(pressure)}")\n', b'            st.markdown(f"BHSP (psi): {_bhsp_display(st.session_state.get(\'well_data\', {}).get(\'bhsp\', \'\'))}")\n'),
+        (953, b'                        "Unit": dict(st.column_config.SelectboxColumn(\n                            "Unit / Basis", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"],\n                            default="% BWOC"), alignment="center"),\n', b'                        "Unit": st.column_config.SelectboxColumn("Unit / Basis", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),\n'),
+    )),
+    'phase_9_centralizer.py': ('fa40b03b6e84b264786bedc24deb97dd5dbc292ed6ecd65fb0909c5df40d39b8', '805658d2f86f511fd3b05fbcb676af8ced89fe61531ab0f42d09b61b5f588640', (
+        (759, b'        st.info("Not Applicable: Centralizer calculation is not required for this CT job." if job == materials_db.CT_JOB else\n                "Not Applicable: Centralizer calculation is not required for Plug or Squeeze.")\n', b'        st.info("Not applicable: Centralizer calculation is not required for this CT job." if job == materials_db.CT_JOB else\n                "Not applicable: Centralizer calculation is not required for Plug or Squeeze.")\n'),
+        (763, b'        st.info("Not Applicable: Centralizer calculation is not required for this shallow casing job.")\n', b'        st.info("Not applicable: Centralizer calculation is not required for this shallow casing job.")\n'),
+        (835, b'            action = "Calculate Placement" if config["placement_mode"] == "direct" else "Optimize Placement"\n            st.error(f"Installation MD is unavailable because the result could not be verified. Click {action} again.")\n', b'            st.error("Installation MD is unavailable because the result could not be verified. Execute Centralizer again.")\n'),
+        (897, b'        if config["placement_mode"] == "direct":\n            st.info("Needs Review: Click Calculate Placement. Loaded projects require a fresh calculation.")\n        else:\n            st.info("Needs Review: Click Optimize Placement. Loaded projects require a fresh optimization.")\n', b'        st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")\n'),
+    )),
+}
+
+
+def before_uat28_h(source, filename):
+    if filename not in UAT28_H_REVERSE:
+        return source
+    parent_pin, candidate_pin, changes = UAT28_H_REVERSE[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    lines = source.splitlines(keepends=True)
+    for index, current, previous in reversed(changes):
+        count = len(current.splitlines(keepends=True))
+        assert b"".join(lines[index:index + count]) == current, filename
+        lines[index:index + count] = previous.splitlines(keepends=True)
+    parent = b"".join(lines)
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+
 def uat26_a_accepted_source(filename):
     from pathlib import Path
 
@@ -2164,7 +2366,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(Path(filename).read_bytes(), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 
@@ -2173,3 +2375,56 @@ def uat24_b2_previous_source(filename):
     source = before_uat25_b(source, filename)
     source = before_uat25_a(source, filename)
     return before_uat24_b2(before_uat24_ci_recovery(source, filename), filename)
+
+
+# Exact outer UAT28-I inverse to independently verified published H bytes.
+UAT28_I_REVERSE = {
+    'main.py': ('61c0f261d71f108dabf465eb1e3ccd7d07ae0ecfd55516bfd4867f6ea0f4505f', 'ba3ccdb892b951e67c0f9ae3503bc701aed885c8e5030ee771f59c5ce53449c2', (
+        (311, b'_app_header_slot.caption(f"**{_summary_rig} \xe2\x80\x94 {_summary_well} \xe2\x80\x94 {_summary_job}**")\n', b'_app_header_slot.caption(f"\xf0\x9f\x93\x8d **{_summary_rig} \xe2\x80\x94 {_summary_well} \xe2\x80\x94 {_summary_job}**")\n'),
+        (315, b'_project_manager_slot.title("Project Manager")\n', b'_project_manager_slot.title("Project manager")\n'),
+        (637, b'    _project_manager_slot.warning("You have unsaved changes. Prepare, then download to save.")\n', b'    _project_manager_slot.warning("\xe2\x9a\xa0\xef\xb8\x8f You have unsaved changes.")\n    _project_manager_slot.caption("Prepare, then download to save.")\n'),
+        (639, b'    _project_manager_slot.caption("Project loaded. Download again after editing.")\n', b'    _project_manager_slot.caption("\xf0\x9f\x92\xbe Project loaded. Download again after editing.")\n'),
+        (641, b'    _project_manager_slot.caption(f"All changes saved at {st.session_state[\'_saved_at\']}.")\n', b'    _project_manager_slot.caption(f"\xf0\x9f\x92\xbe All changes saved at {st.session_state[\'_saved_at\']}.")\n'),
+        (643, b'    _project_manager_slot.caption("No autosave. Download your project before closing.")\n', b'    _project_manager_slot.caption("\xf0\x9f\x92\xbe No autosave. Download your project before closing.")\n'),
+    )),
+    'phase_2_3_well_data.py': ('b86de023a81dac996b01e595f75b398fa82759c46064b1e82f5cd3fe2e14793c', 'bfab62d864f43f16ea0d3e5331dd9b05c35636096275dcf59c4488d75e54d090', (
+        (187, b'        st.warning(f"Well Schematic: {exc}")\n', b'        st.warning(f"Well schematic: {exc}")\n'),
+        (660, b'                st.caption(f"CT Setting Depth / RIH / Circulation / Main Plug Bottom: {ct_setting_depth(st.session_state[\'hardware_table\']):g} m MD")\n', b'                st.caption(f"CT Setting Depth / RIH / circulation / Main Plug Bottom: {ct_setting_depth(st.session_state[\'hardware_table\']):g} m MD")\n'),
+        (840, b'            st.warning("**Thermal Alert:** BHST appears unusually low for deep well operations.")\n', b'            st.warning("\xe2\x9a\xa0 **Thermal Alert:** BHST appears unusually low for deep well operations.")\n'),
+    )),
+    'phase_6_spacer.py': ('31fd76da25ddc30b3616816a93d154c48071dc6fce43537171b4acc7487540b2', 'ba11da34fe70ec1caad7dd6fea936520dcaf3ab302173e3610b688d29d2a89be', (
+        (195, b'        volume_column, weight_column = st.columns(2)\n        with volume_column:\n            if programmed == "Not set":\n                st.markdown(f"Programmed Volume (bbl): **{programmed}**")\n            else:\n                st.metric("Programmed Volume (bbl)", programmed)\n        with weight_column:\n            try:\n                weight = mud_system_spacer_density(state)\n            except ValueError:\n                st.warning("Enter valid Mud Weight in Phase II & III.")\n            else:\n                st.metric("Mud Weight (pcf)", f"{weight:.1f}")\n', b'        st.markdown(f"Programmed Volume (bbl): **{programmed}**")\n        try:\n            weight = mud_system_spacer_density(state)\n        except ValueError:\n            st.warning("Enter valid Mud Weight in Phase II & III.")\n        else:\n            st.markdown(f"Mud Weight (pcf): **{weight:.1f}**")\n'),
+        (231, b'            mud_column, thinner_column = st.columns(2)\n            mud_column.metric("Required Mud (Including Dead Volume)", f"{round_half_up(recipe[\'required_mud_bbl\'], 1):,.1f} bbl")\n            thinner_column.metric("Required Magneset Thinner", f"{round_half_up(recipe[\'required_thinner_lb\'], 1):,.1f} lb")\n', b'            st.markdown(f"Required Mud (Including Dead Volume): **{round_half_up(recipe[\'required_mud_bbl\'], 1):,.1f} bbl**")\n            st.markdown(f"Required Magneset Thinner: **{round_half_up(recipe[\'required_thinner_lb\'], 1):,.1f} lb**")\n'),
+        (258, b'        volume_column, density_column = st.columns(2)\n        with volume_column:\n            if programmed == "Not set or invalid":\n                st.markdown(f"Programmed Volume (bbl): **{programmed}**")\n            else:\n                st.metric("Programmed Volume (bbl)", programmed)\n        with density_column:\n            if density == "Not set or invalid":\n                st.markdown(f"Target Density (pcf): **{density}**")\n            else:\n                st.metric("Target Density (pcf)", density)\n', b'        st.markdown(f"Programmed Volume (bbl): **{programmed}**")\n        st.markdown(f"Target Density (pcf): **{density}**")\n'),
+        (318, b'        target_column, gross_column = st.columns(2)\n        target_column.metric("Fresh Water (Target Batch)", f"{recipe[\'water_base_bbl\']:.2f} bbl")\n        gross_column.metric("Fresh Water (Including Dead Volume)", f"{recipe[\'water_total_bbl\']:.2f} bbl")\n', b'        st.markdown(f"Fresh Water (Target Batch): **{recipe[\'water_base_bbl\']:.2f} bbl**")\n        st.markdown(f"Fresh Water (Including Dead Volume): **{recipe[\'water_total_bbl\']:.2f} bbl**")\n'),
+        (368, b'        volume_column, density_column = st.columns(2)\n        volume_column.metric("Programmed Volume (bbl)", f"{pf_vol:.1f}")\n', b'        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f}**")\n'),
+        (372, b'        density_column.metric("Target Density (pcf)", density_display)\n', b'        st.markdown(f"Target Density (pcf): **{density_display}**")\n'),
+        (446, b'            st.metric("Preparation Water (Including Dead Volume)", f"{water_amt:.1f} bbl")\n            if selected_type == "Combined (Water + NaCl + Wash)":\n                salt_column, wash_column = st.columns(2)\n                salt_column.metric("NaCl (lb)", f"{nacl_amt:.1f}")\n                wash_column.metric("Chemical Wash (gal)", f"{wash_amt:.1f}")\n            elif selected_type == "Brine (Water + NaCl)":\n                st.metric("NaCl (lb)", f"{nacl_amt:.1f}")\n            elif selected_type == "Water + Chemical Wash":\n                st.metric("Chemical Wash (gal)", f"{wash_amt:.1f}")\n', b'            st.info(f"Preparation Water (Including Dead Volume): **{water_amt:.1f} bbl**")\n            if selected_type in ("Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"):\n                st.info(f"NaCl (lb): **{nacl_amt:.1f}**")\n            if selected_type in ("Water + Chemical Wash", "Combined (Water + NaCl + Wash)"):\n                st.info(f"Chemical Wash (gal): **{wash_amt:.1f}**")\n'),
+    )),
+    'phase_7_lab.py': ('701d2c1e845265c4da1d70512ed50a20f1be5d4b5bf6ee5d2ffd805bcaa6b70c', '6aef2df7d26e18657aac25dcd360c01db8f2eacd63c0081877b833cb36b9ea33', (
+        (771, b'        cement_references = any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries)\n        reference_columns = st.columns(3 if cement_references else 2)\n        reference_columns[0].metric("BHCT (\xc2\xb0F)", str(reference(bhct)))\n        reference_columns[1].metric("BHST (\xc2\xb0F)", str(reference(bhst)))\n        if cement_references:\n', b'        st.markdown(f"BHCT (\xc2\xb0F): {reference(bhct)} | BHST (\xc2\xb0F): {reference(bhst)}")\n        if any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries):\n'),
+        (777, b'            reference_columns[2].metric("BHSP (psi)", str(reference(pressure)))\n', b'            st.markdown(f"BHSP (psi): {reference(pressure)}")\n'),
+        (870, b'                st.error(f"{slurry}: invalid input from Phase IV or Phase V ({exc}). Correct it before syncing lab quantities.")\n', b'                st.error(f"{slurry}: invalid Phase IV/V input ({exc}). Correct it before syncing lab quantities.")\n'),
+    )),
+    'phase_9_centralizer.py': ('805658d2f86f511fd3b05fbcb676af8ced89fe61531ab0f42d09b61b5f588640', '57bda4f642f6fa3d6eea7889fac82233b25e6e777a57a9de12721f8c5fdac29e', (
+        (799, b'        reference_slot.warning(f"Complete current geometry in Phase II & III: {exc}")\n', b'        reference_slot.warning(f"Complete current geometry in Phase II/III: {exc}")\n'),
+    )),
+    'phase_10_procedure.py': ('bd43eecd03cda5dcb795886dc40263d5310df66a484064d43b41ee75278ca4ba', '58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2', (
+        (2373, b'        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II & III and the slurry tops in Phase V.")\n', b'        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")\n'),
+    )),
+}
+
+
+def before_uat28_i(source, filename):
+    if filename not in UAT28_I_REVERSE:
+        return source
+    parent_pin, candidate_pin, changes = UAT28_I_REVERSE[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    lines = source.splitlines(keepends=True)
+    for index, current, previous in reversed(changes):
+        count = len(current.splitlines(keepends=True))
+        assert b"".join(lines[index:index + count]) == current, filename
+        lines[index:index + count] = previous.splitlines(keepends=True)
+    parent = b"".join(lines)
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent

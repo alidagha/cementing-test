@@ -19,7 +19,7 @@ from test_audit_regressions import legacy_word_fixture
 pytestmark = pytest.mark.usefixtures("legacy_word_fixture")
 
 FIELDS = ('excess_csg_oh_pct', 'excess_csg_csg_pct')
-LABELS = ('Excess CSG-OH %', 'Excess CSG-CSG %')
+LABELS = ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)')
 
 
 class Round2Phase23UAT(unittest.TestCase):
@@ -39,13 +39,9 @@ class Round2Phase23UAT(unittest.TestCase):
 
     def confirm_lab(self, app):
         self.phase(app, 'phase7')
-        keep = next((b for b in app.button if b.label == 'Keep reviewed lab entries'), None)
-        if keep:
-            keep.click().run()
-        confirm = next((b for b in app.button if b.label == 'Confirm measured lab results'), None)
-        if confirm:
-            self.assertFalse(confirm.disabled)
-            confirm.click().run()
+        for fluid in ('Main', 'Displacement Fluid'):
+            audit.keep_existing_lab_entries(app, fluid)
+            audit.AuditRegressions().review_measured_lab(app, fluid)
         self.healthy(app)
 
     def word_excess(self, doc):
@@ -178,9 +174,9 @@ class Round2Phase23UAT(unittest.TestCase):
                     self.phase(app, 'phase2_3')
                     if not manual:
                         token = next(iter(hardware_choices(app.session_state['hardware_table'], target_descriptions(job))))
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value(token).run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value(token).run()
                     else:
-                        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value('__manual__').run()
+                        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value('__manual__').run()
                     old = deepcopy(app.session_state['placement_config'])
                     depth = target_depth(app.session_state['hardware_table'], job, old)
                     host = host_label(app.session_state['hardware_table'], job, old)

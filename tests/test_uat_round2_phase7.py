@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 2 Batch 6: measured lab inputs, fixed endpoint and report taxonomy."""
 from copy import deepcopy
 from io import BytesIO
@@ -69,7 +70,7 @@ class Round2LabUAT(unittest.TestCase):
                 self.assertEqual(self.time(app,s).value,'')
                 self.assertEqual(app.session_state['lab_qc_params'][s]['thickening_time'],'')
         self.assertFalse(any('Thickening Time Endpoint' in w.label for w in app.selectbox))
-        self.assertTrue(all(b.disabled for b in app.button if b.label=='Confirm measured lab results'))
+        self.assertTrue(all(b.disabled for b in app.button if (b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_"))))
         self.assertNotEqual(compute_phase_status(app.session_state)['phase7']['level'],'ok')
         self.assert_export_blocked(app)
         self.phase(app,'phase7')
@@ -128,7 +129,7 @@ class Round2LabUAT(unittest.TestCase):
                     qc['review_signature']=lab_review_signature(qc,p['lab_grid_dfs'][s])
                     p['_compiled_doc_bytes']=b'stale'
                     app=self.app(audit.round_trip(p));self.phase(app,'phase4');self.phase(app,'phase7')
-                    self.assertTrue(next(b for b in app.button if b.label=='Confirm measured lab results').disabled)
+                    self.assertTrue(legacy_lab_button(app).disabled)
                     self.assertNotEqual(compute_phase_status(app.session_state)['phase7']['level'],'ok')
                     self.assert_export_blocked(app)
                     self.assertTrue(prepare_calculations(deepcopy(app.session_state.to_dict())))
@@ -240,9 +241,9 @@ class Round2LabUAT(unittest.TestCase):
             {'Name':'O-GAS BLOCK','Material Type':'Anti Gas Migration','Physical State':'Liquid','Mix Method':'In Mix Water','User Input':.1,'Density':1.2}])
         app.session_state['cement_additives_dfs']={'Main':source}
         self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Sync with Phase V').click().run()
+        next(b for b in app.button if b.label=='Sync With Phase V').click().run()
         before=deepcopy(app.session_state['lab_grid_dfs']['Main'])
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.export(app)
         pd.testing.assert_frame_equal(before,app.session_state['lab_grid_dfs']['Main'])
         context=self.context(app.session_state.to_dict())

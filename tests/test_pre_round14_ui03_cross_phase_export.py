@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Full cement review admission must agree with the Phase-VII operator gate."""
 from copy import deepcopy
 from unittest.mock import patch
@@ -80,7 +81,7 @@ def test_explicit_main_rereview_recovers_current_context(reviewed_main, prepared
     grid = app.session_state["lab_grid_dfs"]["Main"].copy(deep=True)
     sources = deepcopy(app.session_state["lab_source_signatures"])
     CASE.phase(app, "phase7")
-    button = next(b for b in app.button if b.label == "Confirm measured lab results")
+    button = legacy_lab_button(app)
     assert not button.disabled
     button.click().run()
     CASE.healthy(app)
@@ -358,10 +359,10 @@ def test_u23_b3_preflush_selected_gel_and_legacy_dial_authorities_are_distinct()
     assert any('Pre Flush' in issue for issue in ps.refresh_lab_payloads(state))
     app = CASE.app(audit.round_trip(state))
     CASE.phase(app, 'phase7')
-    preflush = next(tab for tab in app.tabs if tab.label == 'Pre Flush')
-    assert next(b for b in preflush.button if b.label == 'Confirm measured lab results').disabled
+    preflush = next(tab for tab in app.tabs if tab.label == 'Pre-flush')
+    assert legacy_lab_button(app, fluid='Pre Flush').disabled
     next(w for w in preflush.text_input if 'bhct_down_gel_10_sec' in w.key).set_value('8').run()
-    preflush = next(tab for tab in app.tabs if tab.label == 'Pre Flush')
+    preflush = next(tab for tab in app.tabs if tab.label == 'Pre-flush')
     next(w for w in preflush.text_input if 'bhct_down_gel_10_min' in w.key).set_value('12').run()
     CASE.review_measured_lab(app, 'Pre Flush')
     assert eng.compute_phase_status(app.session_state)['phase7']['level'] == 'ok'

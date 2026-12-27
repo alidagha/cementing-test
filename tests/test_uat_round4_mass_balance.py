@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Owner-approved Round 4 Stage 1: one physical mass/volume basis."""
 import math
 import unittest
@@ -109,10 +110,10 @@ class Round4MassBalance(unittest.TestCase):
         app = self.configured_app(audit.BATCH1_JOBS[0])
         self.phase(app, 'phase5')
         labels = [m.label for m in app.metric]
-        for label in ('Fresh water', 'Base fluid', 'Mix water', 'Mix fluid'):
+        for label in ('Fresh Water', 'Base Fluid', 'Mix Water', 'Mix Fluid'):
             self.assertIn(label, labels)
         for m in app.metric:
-            if m.label == 'Mix water': self.assertIn('gal/sk', m.value)
+            if m.label == 'Mix Water': self.assertIn('gal/sk', m.value)
 
     def test_manual_sack_conversion_rounding_boundary(self):
         app = self.configured_app(audit.BATCH1_JOBS[0])
@@ -211,7 +212,7 @@ class Round4MassBalance(unittest.TestCase):
     def test_manual_values_switch_navigation_and_current_restore(self):
         app = self.configured_app(audit.BATCH1_JOBS[0])
         self.phase(app, 'phase5')
-        checkbox = next(w for w in app.checkbox if w.label == 'Manual Override (Custom Yield/Water)')
+        checkbox = next(w for w in app.checkbox if w.label == 'Manual Override (Yield & Fresh Water)')
         checkbox.check().run()
         next(w for w in app.number_input if w.label == 'Custom Yield (cuft/sk)').set_value(1.321).run()
         next(w for w in app.number_input if w.label == 'Custom Fresh Water (bbl)').set_value(123.4).run()
@@ -220,9 +221,9 @@ class Round4MassBalance(unittest.TestCase):
         self.phase(restored, 'phase5')
         p = restored.session_state['cement_params']['Main']
         self.assertEqual((p['yield'], p['mix_water'], p['manual_mix_water']), (1.321, 123.4, 123.4))
-        checkbox = next(w for w in restored.checkbox if w.label == 'Manual Override (Custom Yield/Water)')
+        checkbox = next(w for w in restored.checkbox if w.label == 'Manual Override (Yield & Fresh Water)')
         checkbox.uncheck().run()
-        next(w for w in restored.checkbox if w.label == 'Manual Override (Custom Yield/Water)').check().run()
+        next(w for w in restored.checkbox if w.label == 'Manual Override (Yield & Fresh Water)').check().run()
         self.assertEqual(restored.session_state['cement_params']['Main']['mix_water'], 123.4)
 
     def test_schema_bump_stales_old_review_sync_then_word_uses_engine(self):
@@ -237,8 +238,8 @@ class Round4MassBalance(unittest.TestCase):
         app.session_state['fluids_config']['params']['Main']['volume'] = 731.
         app.session_state['cement_additives_dfs']['Main'] = formulation()
         self.phase(app, 'phase5'); self.phase(app, 'phase7')
-        next(b for b in app.button if b.label == 'Sync with Phase V').click().run()
-        next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+        next(b for b in app.button if b.label == 'Sync With Phase V').click().run()
+        legacy_lab_button(app).click().run()
         state = app.session_state.to_dict(); p = state['cement_params']['Main']; fluid = state['fluid_data']['Main']; well = state['well_data']
         old = fingerprint({'schema': 2, 'base_cement': p.get('base_cement', 'Cement G Delijan'), 'cmt_sg': p.get('cmt_sg', 3.2),
                           'density': fluid.get('density', '118.0'), 'effective_density': fluid.get('effective_density'),
@@ -250,10 +251,10 @@ class Round4MassBalance(unittest.TestCase):
         self.assertTrue(restored.session_state['lab_qc_params']['Main']['reviewed'])
         self.assert_export_blocked(restored)
         self.phase(restored, 'phase7')
-        self.assertTrue(any('Formulation Drift' in w.value for w in restored.warning))
-        next(b for b in restored.button if b.label == 'Sync with Phase V').click().run()
+        self.assertTrue(any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in w.value for w in restored.warning))
+        next(b for b in restored.button if b.label == 'Sync With Phase V').click().run()
         self.assertFalse(restored.session_state['lab_qc_params']['Main']['reviewed'])
-        next(b for b in restored.button if b.label == 'Confirm measured lab results').click().run()
+        legacy_lab_button(restored).click().run()
         self.export(restored, build_timeout=120)
         state = deepcopy(restored.session_state.to_dict())
         self.assertEqual(prepare_calculations(state), [])

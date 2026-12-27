@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Owner-reference coverage for the report-only NIDC operational summary."""
 from copy import deepcopy
 from io import BytesIO
@@ -344,8 +345,8 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         self.assertEqual(choices[0].options, ['Client Request', 'Actual Calculation'])
         self.assertIsNone(choices[0].value)
         self.assertNotIn('volume_basis', app.session_state.get('executive_summary_config', {}))
-        self.assertTrue(any(w.label == 'Target shoe / treatment depth source' for w in app.selectbox))
-        for label in ('Excess CSG-OH %', 'Excess CSG-CSG %'):
+        self.assertTrue(any(w.label == 'Target Depth Source' for w in app.selectbox))
+        for label in ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)'):
             self.assertTrue(any(w.label == label for w in app.number_input))
         self.assertTrue(any(w.label == 'Chart Capacity Excess Mode' for w in app.selectbox))
 
@@ -353,8 +354,8 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         app = self.case.app(deepcopy(self.state))
         self.case.phase(app, 'phase10')
         self.assertFalse([w.label for w in app.selectbox if w.label.startswith('Volume basis — ')])
-        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override'))
-        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_csg_pct', 'Excess CSG-CSG % override'))
+        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH (%)'))
+        self.assertIsNotNone(audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_csg_pct', 'Excess CSG-CSG (%)'))
 
     def test_summary_metadata_changes_only_summary_source_and_document(self):
         state = deepcopy(self.state)
@@ -402,13 +403,13 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         self.assertEqual(next(w for w in app.selectbox if w.label == 'Volume Basis').value, 'client_request')
         self.assertEqual(app.session_state['executive_summary_config']['volume_basis'], 'client_request')
         self.case.phase(app, 'phase10')
-        audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override').set_value(25.).run()
+        audit.summary_reference_widget(app, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH (%)').set_value(25.).run()
         self.assertEqual(app.session_state['executive_summary_config']['per_slurry']['Main']['excess_csg_oh_pct'], 25.)
         saved = audit.round_trip(app.session_state.to_dict())
         self.assertFalse(any(key.startswith('_summary') for key in saved))
         fresh = self.case.app(saved); self.case.phase(fresh, 'phase10')
         self.assertEqual(fresh.session_state['executive_summary_config'], saved['executive_summary_config'])
-        self.assertEqual(audit.summary_reference_widget(fresh, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH % override').value, 25.)
+        self.assertEqual(audit.summary_reference_widget(fresh, 'number_input', 'Main', 'excess_csg_oh_pct', 'Excess CSG-OH (%)').value, 25.)
         self.case.phase(fresh, 'phase2_3')
         self.assertEqual(next(w for w in fresh.selectbox if w.label == 'Volume Basis').value, 'client_request')
 
@@ -435,14 +436,14 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
             self.assertTrue(phase9.result_is_current(app.session_state))
             self.assertEqual('based on client request' in app.session_state['exec_summary_text'], basis == 'client_request')
             self.case.phase(app, 'phase2_3')
-            for label in ('Excess CSG-OH %', 'Excess CSG-CSG %'):
+            for label in ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)'):
                 self.assertTrue(any(w.label == label for w in app.number_input))
             self.assertEqual(next(w for w in app.selectbox if w.label == 'Chart Capacity Excess Mode').value,
                              app.session_state['placement_config']['chart_excess_mode'])
         self.case.export(app)
         original_procedure = app.session_state['procedure_text']
         manual = 'Owner-reviewed Executive Summary.'
-        audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True).set_value(manual).run()
+        audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive Summary Text', prefix=True).set_value(manual).run()
         self.case.phase(app, 'phase2_3')
         next(w for w in app.selectbox if w.label == 'Volume Basis').set_value('client_request').run()
         self.assertNotIn('_compiled_doc_bytes', app.session_state)
@@ -533,10 +534,10 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         for phase in ('phase4', 'phase5', 'phase7'):
             self.case.phase(app, phase)
         for button in list(app.button):
-            if button.label == 'Sync with Phase V':
+            if button.label == 'Sync With Phase V':
                 app.button(key=button.key).click().run()
-        for _ in names:
-            next(b for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled).click().run()
+        for fluid in names:
+            legacy_lab_button(app, fluid=fluid).click().run()
         self.case.export(app)
         word = Document(BytesIO(app.session_state['_compiled_doc_bytes']))
         with patch.object(report.st, 'session_state', deepcopy(app.session_state.to_dict())):

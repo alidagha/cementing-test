@@ -11,7 +11,7 @@ from test_uat_round10c_integration import restore_project, save_project
 
 
 CASE = audit.AuditRegressions()
-LABEL = "Manual Override (Custom Yield/Water)"
+LABEL = "Manual Override (Yield & Fresh Water)"
 DOC_KEYS = ("_compiled_doc_bytes", "_compiled_doc_filename", "_compiled_doc_signature")
 
 

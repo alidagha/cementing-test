@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Manual UAT Round 1: measured BHCT, collection angles and surface hardening."""
 from copy import deepcopy
@@ -80,7 +81,9 @@ class Phase7UAT(unittest.TestCase):
         self.phase(app, "phase7")
         self.assertIsNone(app.session_state["bhct"])
         self.assertNotEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
-        self.assertTrue(next(b for b in app.button if b.label == "Confirm measured lab results").disabled)
+        with self.assertRaises(AssertionError):
+            legacy_lab_button(app)  # Multiple cement owners must stay ambiguous.
+        self.assertTrue(legacy_lab_button(app, fluid="Main").disabled)
         self.phase(app, "phase2_3")
         self.input(app, "BHCT (°F)").set_value(155.0).run()
         self.phase(app, "phase1")
@@ -167,7 +170,7 @@ class Phase7UAT(unittest.TestCase):
         self.phase(app, "phase1")
         self.phase(app, "phase7")
         self.assertEqual(keyed_lab_widget(app, 'number_input', '_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)').value, 8.25)
-        tt = next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)')
+        tt = next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)')
         tt.set_value("03:30").run()  # Explicit measured setup, no implicit lab time.
         self.assertEqual(tt.value, "03:30")
         tt.set_value("04:45").run()
@@ -221,7 +224,7 @@ class Phase7UAT(unittest.TestCase):
                 self.assertNotEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
                 self.assert_export_blocked(app)
                 self.phase(app, "phase7")
-                next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                legacy_lab_button(app).click().run()
                 self.assertEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
 
     def test_missing_new_values_block_even_forged_review_for_all_jobs(self):
@@ -240,7 +243,7 @@ class Phase7UAT(unittest.TestCase):
                     qc["review_signature"] = lab_review_signature(qc, project["lab_grid_dfs"]["Main"])
                     app = self.app(audit.round_trip(project))
                     self.phase(app, "phase7")
-                    self.assertTrue(next(b for b in app.button if b.label == "Confirm measured lab results").disabled)
+                    self.assertTrue(legacy_lab_button(app).disabled)
                     self.assertNotEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
                     self.assert_export_blocked(app)
                     self.phase(app, "phase7")
@@ -283,7 +286,7 @@ class Phase7UAT(unittest.TestCase):
                     keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
                 app.session_state["lab_qc_params"]["Main"]["thickening_endpoint"] = "100 Bc"
                 app.run()  # Obsolete state cannot choose the report endpoint.
-                next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+                legacy_lab_button(app).click().run()
                 restored = self.app(audit.round_trip(app.session_state.to_dict()))
                 for phase in ("phase2_3", "phase4", "phase5", "phase7"):
                     self.phase(restored, phase)

@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Owner-approved exact properties and one-time material schema migration."""
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 import unittest
@@ -128,11 +129,11 @@ class MaterialProperties(unittest.TestCase):
         self.assertTrue(any('Phase VII' in issue for issue in ps.prepare_calculations(state)))
         app=self.app(audit.round_trip(state));self.assert_export_blocked(app)
         self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Keep reviewed lab entries').click().run()
+        next(b for b in app.button if b.label=='Keep Existing Lab Entries').click().run()
         pd.testing.assert_frame_equal(app.session_state['lab_grid_dfs']['Main'],oldgrid)
         self.assertFalse(app.session_state['lab_qc_params']['Main']['reviewed'])
         self.assert_export_blocked(app);self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.export(app)
         text='\n'.join(c.text for t in Document(BytesIO(app.session_state['_compiled_doc_bytes'])).tables for r in t.rows for c in r.cells)
         self.assertIn('777.7',text);self.assertIn('MANUAL-LOT',text)
@@ -141,7 +142,7 @@ class MaterialProperties(unittest.TestCase):
         import phase_10_procedure as report
         from phase_7_lab import build_lab_df_from_phase5
         state=self.legacy_review();app=self.app(audit.round_trip(state));self.phase(app,'phase5');self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Sync with Phase V').click().run()
+        next(b for b in app.button if b.label=='Sync With Phase V').click().run()
         s=app.session_state.to_dict();p=s['cement_params']['Main'];df=s['cement_additives_dfs']['Main']
         expected=build_lab_df_from_phase5(df,slurry_weight_pcf=118.,slurry_volume_bbl=50.,
             cmt_sg=p['cmt_sg'],existing_df=state['lab_grid_dfs']['Main'],recalculate_mass=True)
@@ -149,7 +150,7 @@ class MaterialProperties(unittest.TestCase):
         self.assertEqual(expected.iloc[0]['Lot No'],'MANUAL-LOT')
         self.assertNotEqual(expected.iloc[0]['Mass'],'777.7')
         self.assertFalse(s['lab_qc_params']['Main']['reviewed'])
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.export(app)
         restored=self.app(audit.round_trip(app.session_state.to_dict()))
         self.export(restored)  # Direct fresh restore/export, without opening Phase V.

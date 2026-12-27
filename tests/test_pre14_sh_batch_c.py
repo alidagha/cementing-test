@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Pre Flush: one measured Phase-VII authority, legacy-only auxiliary fallback."""
 from copy import deepcopy
@@ -32,7 +33,7 @@ def test_real_phase7_preflush_tab_preserves_legacy_measurements():
     original = deepcopy(state['centralizer_config']['aux_rheology']['Pre Flush'])
     app = CASE.app(state)
     CASE.phase(app, 'phase7')
-    assert 'Pre Flush' in [tab.label for tab in app.tabs]
+    assert 'Pre-flush' in [tab.label for tab in app.tabs]
     row = app.session_state['lab_qc_params']['Pre Flush']['rheology']['bhct_down']
     assert row['selected'] is True and row['readings'] == original
     assert row['gel_10_sec'] == row['gel_10_min'] == ''
@@ -127,9 +128,9 @@ def test_real_fann_datasets_navigation_restore_and_document_retirement():
     CASE.phase(app, 'phase7')
     assert 'Pre Flush' not in app.session_state['lab_qc_params']
     assert state['fluids_config']['active'] == ['Pre Flush', 'Displacement Fluid']
-    assert [tab.label for tab in app.tabs] == ['Pre Flush', 'Displacement Fluid (Mud)']
+    assert [tab.label for tab in app.tabs] == ['Pre-flush', 'Displacement Fluid (Mud)']
     assert not app.dataframe
-    assert next(b for b in app.button if b.label == 'Confirm measured lab results').disabled
+    assert legacy_lab_button(app).disabled
     assert et.compute_phase_status(app.session_state)['phase7']['level'] == 'warning'
     with pytest.raises(ValueError, match='Pre Flush'):
         pumping.prepare_pumping_simulation(app.session_state)
@@ -146,7 +147,7 @@ def test_real_fann_datasets_navigation_restore_and_document_retirement():
     assert set(qc) == {'rheology'}  # App review is separate from the measured record.
     assert 'Pre Flush' not in app.session_state['lab_grid_dfs']
     CASE.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    legacy_lab_button(app).click().run()
     import project_state as ps
     ps.require_measured_lab_review(app.session_state, 'Pre Flush')
     snapshot = deepcopy(qc)
@@ -200,7 +201,7 @@ def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_pa
     import project_state as ps
     app = CASE.configured_app('CSG 9 5/8"', optional_fluids=True, include_standalone_spacer=False)
     CASE.phase(app, 'phase7')
-    assert 'Pre Flush' in [tab.label for tab in app.tabs]
+    assert 'Pre-flush' in [tab.label for tab in app.tabs]
     assert et.compute_phase_status(app.session_state)['phase7']['level'] == 'ok'
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
     CASE.export(app)
@@ -221,7 +222,7 @@ def test_valid_preflush_lab_enables_real_word_and_invalid_edit_retires_it(tmp_pa
     CASE.phase(app, 'phase7')
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_pre_flush_bhct_down_300_') and w.label == '300 RPM').set_value('168.0')
     app.run()
-    next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    legacy_lab_button(app).click().run()
     CASE.phase(app, 'phase1')
     assert ps.prepare_calculations(app.session_state.to_dict()) == []
     CASE.phase(app, 'phase10')

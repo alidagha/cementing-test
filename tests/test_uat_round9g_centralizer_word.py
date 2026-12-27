@@ -424,7 +424,7 @@ def test_phase_ix_edit_removes_actual_compiled_download(word_state):
     assert not next(b for b in app.button if b.label=='Build Word Document').disabled
     assert engineering_tools.compute_phase_status(app.session_state)['phase9']['level'] == 'warning'
     assert '_compiled_doc_bytes' not in app.session_state
-    assert not app.get('download_button') or all(b.proto.label!='Download final document (.docx)' for b in app.get('download_button'))
+    assert not app.get('download_button') or all(b.proto.label!='Download Word Document (.docx)' for b in app.get('download_button'))
 
 
 @pytest.mark.parametrize('change',['table','note','drawing','header','page_break'])
@@ -771,9 +771,11 @@ def test_cent_b2_operational_dynamic_admission(catalog):
         assert app.button(key='_centralizer_optimize').disabled
         assert not any(b.key == '_centralizer_execute' for b in app.button)
         nr = state['centralizer_config']['zones'][0]['product_nr']
-        next(box for box in app.selectbox if box.label == 'Active string Product').set_value(f'official:{nr}').run()
+        choices = [box for box in app.selectbox if box.label == 'Centralizer' and (box.key or '').startswith('_centralizer_opt_') and box.key.endswith('_product')]
+        assert len(choices) == 1
+        choices[0].set_value(f'official:{nr}').run()
         assert app.button(key='_centralizer_optimize').disabled
-        next(entry for entry in app.number_input if entry.label == 'Active string Target Standoff (%)').set_value(1.).run()
+        next(entry for entry in app.number_input if entry.label == 'Target Standoff (%)' and (entry.key or '').startswith('_centralizer_opt_')).set_value(1.).run()
         assert not app.button(key='_centralizer_optimize').disabled
         app.button(key='_centralizer_optimize').click().run()
         assert not app.exception and not app.error
@@ -784,3 +786,25 @@ def test_cent_b2_operational_dynamic_admission(catalog):
         optimize.assert_called_once()
         assert optimize.call_args.args[1] == {
             'mode': 'single', 'regions': [{'product': {'source': 'official', 'nr': nr}, 'target': .01}]}
+
+
+@pytest.mark.parametrize('mode',['direct','optimize'])
+def test_uat28_f_actual_docx_and_result_parity_against_accepted_parent(word_state,catalog,tmp_path,mode):
+    import subprocess,types
+    from project_state import fingerprint
+    from test_uat_round9f_phase9 import custom
+    source=subprocess.check_output(['git','show','e1ab3645d7291ee0632708f195bc5dacb9baa54d:phase_9_centralizer.py'])
+    parent=types.ModuleType('uat28_f_accepted_parent');exec(compile(source,'accepted_phase9','exec'),parent.__dict__)
+    state=deepcopy(word_state);state['centralizer_config']['placement_mode']=mode
+    if mode=='optimize':
+        state['centralizer_config']['custom_products']=[custom('word-f-parity')]
+        state['centralizer_config']['optimize_plan']={'mode':'single','regions':[{'product':{'source':'custom','custom_product_id':'word-f-parity'},'target_standoff_pct':25.}]}
+    from project_state import prepare_calculations
+    assert prepare_calculations(state) == []
+    baseline=deepcopy(state);candidate=deepcopy(state)
+    assert fingerprint(parent.execute(baseline,catalog))==fingerprint(phase9.execute(candidate,catalog))
+    old=render(context(baseline));new=render(context(candidate))
+    (tmp_path/f'{mode}-parent.docx').write_bytes(old);(tmp_path/f'{mode}-candidate.docx').write_bytes(new)
+    with ZipFile(BytesIO(old)) as a,ZipFile(BytesIO(new)) as b:
+        assert a.namelist()==b.namelist()
+        assert all(a.read(n)==b.read(n) for n in a.namelist())

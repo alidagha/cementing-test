@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 3 Batch 1: upper mud range for automatic BHSP; lower pump rate."""
 from io import BytesIO
 import unittest
@@ -78,11 +79,11 @@ class Round3WellUAT(unittest.TestCase):
         for raw in ('80-82','80/82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
             text='\n'.join(c.value for c in app.markdown)
-            self.assertIn('Effective density: **81.0 pcf** (range mean)',text)
-            self.assertIn('BHSP density basis: **82.0 pcf** (upper end)',text)
+            self.assertIn('↳ Effective Mud Weight: **81.0 pcf** (range mean); BHSP Density Basis: **82.0 pcf** (upper end)',text)
+            self.assertIn('BHSP Density Basis: **82.0 pcf** (upper end)',text)
         for raw in ('81','-80-82','0-82','80--82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
-            self.assertFalse(any('BHSP density basis' in c.value for c in app.markdown))
+            self.assertFalse(any('BHSP Density Basis' in c.value for c in app.markdown))
         app.text_input(key='_w_mud_density').set_value('80-82').run()
         for field,value in (('geo_md',3500.),('geo_tvd',3000.),('bhst',200)):
             self.assertEqual(app.session_state[field],value)
@@ -128,9 +129,9 @@ class Round3WellUAT(unittest.TestCase):
                 app.text_input(key='_w_mud_density').set_value('80-82').run()
                 self.assertAlmostEqual(float(app.session_state['bhsp']),5603.88)
                 self.phase(app,'phase4');self.phase(app,'phase7')
-                self.assertTrue(any('Formulation Drift' in w.value for w in app.warning))
-                next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                self.assertTrue(any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in w.value for w in app.warning))
+                next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+                legacy_lab_button(app).click().run()
                 if job not in ("CMT PLUG", "CMT SQUEEZE"):
                     case.review_measured_lab(app, "Displacement Fluid")
                 case.export(app)
@@ -152,9 +153,14 @@ def test_b10_effective_pv_yp_and_fluid_density_remain_visible():
         app.text_input(key='_w_plastic_viscosity').set_value(pv).run()
         app.text_input(key='_w_yield_point').set_value(yp).run()
         text = [m.value for m in app.markdown]
-        suffix = ' (range mean)' if '-' in pv else ''
-        assert f'↳ Effective: **{expected_pv:.1f} cP**'+suffix in text
-        assert f'↳ Effective: **{expected_yp:.1f} lb/100ft²**'+suffix in text
+        assert app.text_input(key='_w_plastic_viscosity').value == pv
+        assert app.text_input(key='_w_yield_point').value == yp
+        if '-' in pv:
+            assert f'↳ Effective: **{expected_pv:.1f} cP** (range mean)' in text
+            assert f'↳ Effective: **{expected_yp:.1f} lb/100 ft²** (range mean)' in text
+        else:
+            assert not any(t.startswith('↳ Effective:') and ' cP**' in t for t in text)
+            assert not any(t.startswith('↳ Effective:') and ' lb/100 ft²**' in t for t in text)
         assert app.session_state['effective_pv'] == expected_pv
         assert app.session_state['effective_yp'] == expected_yp
     case.phase(app,'phase4'); app.checkbox(key='chk_fluid_Main').check().run()

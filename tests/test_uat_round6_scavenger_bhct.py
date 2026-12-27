@@ -203,7 +203,7 @@ def test_scavenger_is_unselected_by_default_and_has_normal_fluid_widgets():
     case.phase(app, "phase4")
     assert not app.checkbox(key="chk_fluid_Scavenger").value
     app.checkbox(key="chk_fluid_Scavenger").check().run()
-    assert presentation_widget(app, "number_input", "vol_Scavenger", "Volume (bbl)") is not None
+    assert presentation_widget(app, "number_input", "vol_Scavenger", "Programmed Volume (bbl)") is not None
     assert presentation_widget(app, "text_input", "rate_Scavenger", "Rate (bpm)") is not None
     assert presentation_widget(app, "text_input", "den_Scavenger", "Density (pcf)") is not None
     assert app.session_state["fluids_config"]["params"]["Scavenger"]["material_name"] == "Cement Slurry"
@@ -287,7 +287,7 @@ def test_scavenger_ui_has_no_placement_or_full_lab_controls():
     controls = (*app.number_input, *app.text_input, *app.checkbox)
     # Genuine Main controls prove the owner predicate catches renamed Full-Lab inputs.
     main_free_water = audit.keyed_lab_widget(app, 'number_input', '_qc_fw_in_main_',
-                                            'Free water collected (90° angle) (mL)')
+                                            'Free Water (90°) (mL)')
     assert full_lab_owned(main_free_water, 'main')
     assert any(full_lab_owned(widget, 'main') for widget in controls)
     assert not any(full_lab_owned(widget, 'scavenger') for widget in controls)
@@ -556,7 +556,7 @@ def test_scavenger_invalid_required_dataset_blocks_confirmation_and_direct_expor
     else: row["readings"] = dict(zip(map(str, (300, 200, 100, 60, 30, 6, 3)), map(str, (150, 100, 50, 30, 15, 2, 1))))
     app = case.app(project)
     case.phase(app, "phase7")
-    assert next(button for button in app.button if "scavenger" in button.key and button.label == "Confirm measured lab results").disabled
+    assert next(button for button in app.button if "scavenger" in button.key and button.label == "Confirm Measured Lab Results").disabled
     case.phase(app, "phase10")
     assert any("Scavenger" in error.value for error in app.error)
     assert "_compiled_doc_bytes" not in app.session_state

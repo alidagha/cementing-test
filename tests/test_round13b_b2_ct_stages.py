@@ -173,7 +173,7 @@ def test_valid_choice_roundtrip_and_project_isolation():
 def selector(app):
     found = [w for w in app.selectbox if (w.key or '').startswith('_ct_stage_count_')]
     assert len(found) == 1, 'CT Main stage selector is missing'
-    assert found[0].label == 'Stage count'
+    assert found[0].label == 'Stage Count'
     return found[0]
 
 
@@ -311,7 +311,7 @@ def test_real_prepare_download_serialization_and_transactional_restore(monkeypat
     monkeypatch.setattr(st,'download_button',observe)
     app = CASE.app(state(20)); CASE.phase(app,'phase5')
     selector(app).set_value('3 stages').run()
-    next(b for b in app.button if b.label == 'Prepare project download').click().run()
+    next(b for b in app.button if b.label == 'Prepare Project Download').click().run()
     CASE.healthy(app); assert len(app.get('download_button')) == 1
     raw = offered[-1]['data'].encode()
     project = project_io.decode_project(raw,audit.namespace['deserialize_item'])
@@ -373,5 +373,5 @@ def test_selector_threshold_uses_canonical_main_not_restored_derived_cache(canon
     controls = [w for w in app.selectbox if (w.key or '').startswith('_ct_stage_count_')]
     assert len(controls) == (1 if canonical > 12 else 0)
     if controls:
-        assert controls[0].label == 'Stage count'
+        assert controls[0].label == 'Stage Count'
         assert controls[0].value is None

@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 10C: real Build / project trust-boundary / fresh Build integration."""
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 import ast
@@ -48,7 +49,7 @@ def projects():
             presentation_widget(app, 'number_input', lab_widget_key(app, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).set_value(2.).run()
             app.session_state["lab_qc_params"]["Scavenger"] = {"rheology": audit.valid_export_rheology_fixture()}
             case.phase(app, "phase7")
-            next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+            legacy_lab_button(app, fluid='Scavenger').click().run()
             assert "Scavenger" in app.session_state["fluids_config"]["active"]
         execute_centralizer(app.session_state)
         state = app.session_state.to_dict()

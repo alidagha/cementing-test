@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Final Round-9 certification through real execution, restore and Word boundaries."""
 from copy import deepcopy
 from io import BytesIO
@@ -64,20 +65,26 @@ def test_all_jobs_navigate_without_implicit_execution_or_false_completion(job):
         if job in ('CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"'):
             assert not adapter.centralizer_applicable(job)
             assert status == {"level": "ok", "message": "Not applicable (shallow casing)."}
-            assert not any(button.label == "Execute centralizer" for button in app.button)
+            assert not any(button.label == "Calculate Placement" for button in app.button)
         elif job in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB):
             assert not adapter.centralizer_applicable(job)
             assert status == {"level": "ok", "message": "Not applicable (Plug/Squeeze)."}
-            assert not any(button.label == "Execute centralizer" for button in app.button)
+            assert not any(button.label == "Calculate Placement" for button in app.button)
         else:
             assert adapter.centralizer_applicable(job)
             assert status["level"] == "warning"
-            launch = [button for button in app.button if button.label == "Auto-Populate & Optimize"]
+            launch = [button for button in app.button if button.label == "Optimize Placement"]
             if launch:
                 assert len(launch) == 1 and launch[0].disabled
             else:
                 assert job.startswith("TIE BACK")
-                assert any(warning.value.startswith("Optimize geometry needs review:") for warning in app.warning)
+                with pytest.raises(ValueError) as geometry_fault:
+                    adapter.geometry_for_zones(app.session_state)
+                assert [warning.value for warning in app.warning
+                        if str(geometry_fault.value) in warning.value] == [
+                    f"Complete current geometry in Phase II & III: {geometry_fault.value}"]
+                assert not any(button.key in ("_centralizer_execute", "_centralizer_optimize")
+                               for button in app.button)
             assert not app.session_state.get("_centralizer_result")
 
 
@@ -312,7 +319,7 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
         app.session_state["lab_qc_params"]["Main"]["rheology"]["bhct_down"] = {
             "selected": True, "readings": readings(), "gel_10_sec": "8", "gel_10_min": "12"}
         case.phase(app, "phase7")
-        next(button for button in app.button if button.label == "Confirm measured lab results").click().run()
+        legacy_lab_button(app).click().run()
         assert not app.exception and not app.error
     state = app.session_state.to_dict()
     if zones:

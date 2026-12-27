@@ -918,9 +918,9 @@ def u23_program_source():
     audit.presentation_widget(app, 'number_input', audit.lab_widget_key(app, '_dv_scavenger_'), 'Dead Volume (bbl)', prefix=False).set_value(2.).run()
     app.session_state['lab_qc_params']['Scavenger'] = {'rheology': audit.valid_export_rheology_fixture()}
     case.phase(app, 'phase7')
-    for key in [b.key for b in app.button if b.label == 'Sync with Phase V' and not b.disabled]:
+    for key in [b.key for b in app.button if b.label == 'Sync With Phase V' and not b.disabled]:
         app.button(key=key).click().run()
-    for key in [b.key for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled]:
+    for key in [b.key for b in app.button if (b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_")) and not b.disabled]:
         app.button(key=key).click().run()
     ensure_current_centralizer(app.session_state)
     case.healthy(app)
@@ -1186,10 +1186,11 @@ def test_uat27_c_actual_all_program_tables_and_dynamic_geometry(r15cd_spacer_pro
     # authorities, then Sync/Confirm the measured records after that refresh.
     case=audit.AuditRegressions();app=case.app(audit.round_trip(state))
     for phase in ('phase2_3','phase4','phase5','phase6','phase7'):case.phase(app,phase)
-    for key in [b.key for b in app.button if b.label=='Sync with Phase V' and not b.disabled]:
+    for key in [b.key for b in app.button if b.label=='Sync With Phase V' and not b.disabled]:
         app.button(key=key).click().run()
-    for key in [b.key for b in app.button if b.label in ('Confirm measured lab results','Confirm measured Mud lab results') and not b.disabled]:
-        app.button(key=key).click().run()
+    from phase_7_lab import phase7_lab_fluids
+    for fluid in phase7_lab_fluids(app.session_state, include_mud=True):
+        case.review_measured_lab(app, fluid)
     case.healthy(app)
     state=app.session_state.to_dict()
     assert ps.refresh_lab_payloads(state)==[]

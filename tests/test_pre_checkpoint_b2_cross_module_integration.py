@@ -531,7 +531,7 @@ def test_sodium_multi_edit_checkpoint_changes_only_formulation_consumers(project
     CASE.phase(app, "phase5")
     assert app.session_state["cement_additives_dfs"]["Main"].at[0, "Density"] == expected
     CASE.phase(app, "phase7")
-    assert any("Formulation Drift" in item.value for item in app.warning)
+    assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in item.value for item in app.warning)
     assert ps.lab_source_signature(app.session_state, "Main") != old_lab
     next(b for b in app.button if b.key.startswith("_sync_btn_main_")).click().run()
     next(b for b in app.button if b.key.startswith("_confirm_lab_btn_main_")).click().run()

@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
@@ -33,8 +34,8 @@ def valid_ct():
     CASE.phase(app,'phase7')
     for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)',8.)]:
         keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
-    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
-    button=next(w for w in app.button if w.label=='Confirm measured lab results')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)').set_value('03:30').run()
+    button=legacy_lab_button(app)
     assert not button.disabled, [w.value for w in app.warning]+[w.value for w in app.error]+[w.value for w in app.caption]
     button.click().run()
     source=app.session_state.to_dict()
@@ -213,7 +214,7 @@ def test_uat21_ct_summary_word_has_same_text_as_editor_and_keeps_template_style(
     source = homa_summary_source(valid_ct)
     app = CASE.app(audit.round_trip(source))
     CASE.phase(app, 'phase10')
-    editor = audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive summary text (official NIDC format):', prefix=True)
+    editor = audit.presentation_widget(app, 'text_area', '_exec_summary_editor_area_', 'Executive Summary Text', prefix=True)
     build = next(w for w in app.button if w.label == 'Build Word Document')
     assert not build.disabled, [w.value for w in app.error]
     build.click().run(timeout=90)
@@ -343,7 +344,7 @@ def test_uat21_b_repeated_word_and_source_edits_retire_stale_note(valid_ct):
     CASE.phase(app, 'phase5')
     before = ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                              app.session_state['lab_qc_params']])
-    presentation_widget(app, 'selectbox', '_ct_stage_count_', 'Stage count', prefix=True).set_value('3 stages').run()
+    presentation_widget(app, 'selectbox', '_ct_stage_count_', 'Stage Count', prefix=True).set_value('3 stages').run()
     assert '_compiled_doc_bytes' not in app.session_state
     assert ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                            app.session_state['lab_qc_params']]) == before

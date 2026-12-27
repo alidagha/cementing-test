@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """ROUND15 measured reference and explicitly synthetic geometry prerequisites."""
 from copy import deepcopy
@@ -149,11 +150,11 @@ def test_cfw128_b2_mud_gel_ui_review_restore(bug01_reviewed_report_base):
     app=case.app(state);case.phase(app,'phase7')
     key='10 Min Gel - BHCT — Ramp-Down - Displacement Fluid'
     app.session_state['_compiled_doc_bytes']=b'old'
-    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 Min Gel').set_value(' 9.50 ').run()
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 min Gel').set_value(' 9.50 ').run()
     current=app.session_state.to_dict()
     assert current['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['gel_10_min']==' 9.50 '
     assert not current['lab_qc_params']['Displacement Fluid']['reviewed'] and not current.get('_compiled_doc_bytes')
-    next(w for w in app.button if w.label=='Confirm measured Mud lab results').click().run()
+    legacy_lab_button(app, fluid='Displacement Fluid').click().run()
     restored=audit.round_trip(app.session_state.to_dict())
     assert restored['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['gel_10_min']==' 9.50 '
     assert snapshot_lab_intake(restored,'Displacement Fluid',app_source_sha=GATE3_APP_SOURCE_SHA).status=='CAPTURED_FOR_FUTURE_REVIEW'
@@ -178,8 +179,8 @@ def test_cfw128_h07_single_lab_ui_and_roundtrip(bug01_reviewed_report_base,physi
     for name in ('Spacer Ahead','Spacer Behind'):
         assert (name in [t.label for t in app.tabs])==(name in names)
     for name in names:
-        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_sec_") and w.label == '10 Sec Gel').set_value('3.25').run()
-        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_min_") and w.label == '10 Min Gel').set_value('7.50').run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_sec_") and w.label == '10 s Gel').set_value('3.25').run()
+        next(w for w in app.text_input if w.key == lab_widget_key(app, f"_rheo_{''.join(c if c.isalnum() else '_' for c in str(name)).lower()}_bhct_down_gel_10_min_") and w.label == '10 min Gel').set_value('7.50').run()
     current=app.session_state.to_dict()
     for name in names:
         intake=_stage_lab_intake(current,name,GATE3_APP_SOURCE_SHA)
@@ -987,7 +988,7 @@ def test_r18b_actual_editor_json_currentness_and_word(bug01_reviewed_report_base
     editor = next(e for e in app.dataframe if '_editor_hardware_' in e.proto.id)
     options = json.loads(editor.proto.columns)['Description']['type_config']['options']
     assert {'Tie Back Liner Lap','Previous Tie Back Liner Lap','Previous Tie Back Liner Shoe'} <= set(options)
-    host = next(w for w in app.selectbox if w.label.startswith('Tie Back host'))
+    host = next(w for w in app.selectbox if w.label.startswith('Tie Back Host'))
     assert host.value == selected['host_row']
     assert not any('Previous Tie Back' in value for value in host.options)
     assert not any('Tie Back Top' in w.label for w in app.number_input)
@@ -1835,12 +1836,10 @@ def test_r15a_actual_first_casing_word_and_json(r15a_report_source,job,size,hole
     assert chart.resolve_cement_placement(source,geom)[0]['shoe_track_bbl']==geom['shoe_track_bbl']
     app=case.app(source)
     case.phase(app,'phase7')
-    keep=[b for b in app.button if b.label=='Keep reviewed lab entries']
+    keep=[b for b in app.button if b.label=='Keep Existing Lab Entries']
     if keep:keep[0].click().run()
-    confirm=[b for b in app.button if b.label=='Confirm measured lab results']
-    for button in confirm:
-        assert not button.disabled
-        app.button(key=button.key).click().run()
+    for fluid in ('Main', 'Displacement Fluid'):
+        case.review_measured_lab(app, fluid)
     case.phase(app, 'phase10')
     app.toggle(key='_include_simulation_widget').set_value(False).run()
     assert app.toggle(key='_include_simulation_widget').value is False
@@ -2746,7 +2745,7 @@ def test_cfw128_b1_operator_review_transition_is_real_and_instrument_stays_unver
     box=next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_main_bhct_down_300_') and w.label == '300 RPM')
     box.set_value('169').run()
     assert snapshot_lab_intake(app.session_state.to_dict(),'Main',app_source_sha='f'*40).status!='CAPTURED_FOR_FUTURE_REVIEW'
-    confirm=next(w for w in app.button if w.label=='Confirm measured lab results');assert not confirm.disabled
+    confirm=legacy_lab_button(app);assert not confirm.disabled
     confirm.click().run()
     state=app.session_state.to_dict();before=pickle.dumps(state);result=snapshot_lab_intake(state,'Main',app_source_sha='f'*40)
     assert result.status=='CAPTURED_FOR_FUTURE_REVIEW' and result.readings[0].raw=='169'
@@ -2796,7 +2795,7 @@ def test_cfw128_b1_real_confirmation_retains_numeric_or_text_source_types(bug01_
     state['lab_qc_params']['Main']['rheology']['bhct_down']['readings']['300']=raw
     state['lab_qc_params']['Main']['reviewed']=False
     case=audit.AuditRegressions();app=case.app(state);case.phase(app,'phase7')
-    confirm=next(w for w in app.button if w.label=='Confirm measured lab results');assert not confirm.disabled
+    confirm=legacy_lab_button(app);assert not confirm.disabled
     confirm.click().run()
     source=app.session_state.to_dict();before=pickle.dumps(source)
     result=snapshot_lab_intake(source,'Main',app_source_sha='b'*40)
@@ -2883,7 +2882,13 @@ def confirm_measured_mud_fixture(app):
     """Explicit synthetic measured8/12; never a production default or forged review."""
     for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
         app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{field}_')).set_value(value).run()
-    next(w for w in app.button if w.label == 'Confirm measured Mud lab results').click().run()
+    legacy_lab_button(app, fluid='Displacement Fluid').click().run()
+    from project_state import mud_lab_source_signature
+    from engineering_tools import lab_review_signature
+    qc = app.session_state['lab_qc_params']['Displacement Fluid']
+    assert qc['reviewed'] is True
+    assert qc['review_signature'] == lab_review_signature(qc, None)
+    assert app.session_state['lab_source_signatures']['Displacement Fluid'] == mud_lab_source_signature(app.session_state)
 
 
 def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed_report_base,tmp_path,monkeypatch):
@@ -2904,8 +2909,8 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     for rpm,value in zip((300,200,100,60,30,6,3),dials):
         next(w for w in app.text_input if w.key == lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{rpm}_') and w.label == f'{rpm} RPM').set_value(value).run()
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
-    assert [w.label for w in mud.text_input]==[f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)]+['10 Sec Gel','10 Min Gel']
-    assert [(m.label,m.value) for m in mud.metric]==[('PV (cP)','159.218'),('Ty (lbf/100ft²)','9.47')]
+    assert [w.label for w in mud.text_input]==[f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)]+['10 s Gel','10 min Gel']
+    assert [(m.label,m.value) for m in mud.metric]==[('PV (cP)','159.218'),('Ty (lbf/100 ft²)','9.47')]
     for field, value in (('gel_10_sec', '8'), ('gel_10_min', '12')):
         app.text_input(key=lab_widget_key(app, f'_rheo_displacement_fluid_bhct_down_{field}_')).set_value(value).run()
     qc=app.session_state['lab_qc_params']['Displacement Fluid'];fit,issues=build_lab_rheology(qc,'Displacement Fluid');assert not issues
@@ -2971,7 +2976,7 @@ def test_cfw128_b1m_real_mud_editor_confirm_restore_and_consumers(bug01_reviewed
     assert snapshot_lab_intake(restored,'Displacement Fluid',app_source_sha='a'*40)==result
     next(w for w in app.text_input if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_300_') and w.label == '300 RPM').set_value('168.5').run()
     mud=next(t for t in app.tabs if t.label=='Displacement Fluid (Mud)')
-    assert not mud.metric and not any(b.label=='Confirm measured Mud lab results' for b in mud.button)
+    assert not mud.metric and not any(b.key == '_confirm_mud_lab_' + str(app.session_state.get('last_loaded_hash', 'default_project')) for b in mud.button)
     case.phase(app,'phase4');case.phase(app,'phase7')
     assert app.session_state['lab_qc_params']['Displacement Fluid']['rheology']['bhct_down']['readings']['300']=='168.5'
 
@@ -3240,7 +3245,7 @@ def cfw128_b2b_reviewed_sources(bug01_reviewed_report_base):
     case=audit.AuditRegressions();state=mud_editor_start(bug01_reviewed_report_base)
     state['lab_qc_params']['Main']['reviewed']=False
     app=case.app(state);case.phase(app,'phase7')
-    next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+    legacy_lab_button(app).click().run()
     cement=app.session_state.to_dict()
     next(w for w in app.checkbox if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_selected_') and w.label == 'BHCT — Ramp-Down').check().run()
     for rpm,value in zip((300,200,100,60,30,6,3),('168','116','64','41','24','8','6')):
@@ -9949,11 +9954,13 @@ def stage3_reviewed_app(base, job, *, directional=False, geometry=None, referenc
     case.phase(app, 'phase10')
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled
     case.phase(app, 'phase7')
-    keep = next((b for b in app.button if b.label == 'Keep reviewed lab entries'), None)
+    keep = next((b for b in app.button if b.label == 'Keep Existing Lab Entries' and (b.key or '').startswith('_keep_lab_Main_')), None)
     if keep is not None:
         keep.click().run()
-    for label in ('Confirm measured lab results', 'Confirm measured Mud lab results'):
-        confirm = next(b for b in app.button if b.label == label)
+    for owner in ('_confirm_lab_btn_main_', '_confirm_mud_lab_'):
+        buttons = [b for b in app.button if (b.key or '').startswith(owner)]
+        assert len(buttons) == 1 and buttons[0].label == 'Confirm Measured Lab Results'
+        confirm = buttons[0]
         assert not confirm.disabled, [e.value for e in app.error]
         confirm.click().run()
     case.healthy(app)
@@ -9971,12 +9978,15 @@ def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewe
     case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"', reference=True)
     case.phase(app, 'phase10')
     stages = []
+    technical_stages = []
     in_solver = []
     real_info = DeltaGenerator.info
     def observe_info(self, body, *args, **kwargs):
         if str(body).startswith('Current stage:'):
             assert not in_solver
             stages.append(body)
+            if "Running Pumping Simulation" in str(body):
+                technical_stages.append(word._export_simulation_stage(word.st.session_state))
         return real_info(self, body, *args, **kwargs)
     monkeypatch.setattr(DeltaGenerator, 'info', observe_info)
     real_solver = numeric.event_vertical.simulate
@@ -9999,22 +10009,23 @@ def test_exr02_real_build_stages_summary_failure_and_private_state(bug01_reviewe
                      'OFF' if os.environ.get('CFW128_ACCELERATED_RUNTIME') == '0' else 'ON')
     assert runtime.current_runtime().mode == expected_mode
     expected_label = {'ON':'Accelerated','OFF':'Original','FALLBACK':'Fallback'}[expected_mode]
-    assert len(stages) == 3 and ('Runtime: ' + expected_label) in stages[0]
-    assert 'Rendering Word document' in stages[1] and 'Final validation' in stages[2]
+    assert len(technical_stages) == 1 and ('Runtime: ' + expected_label) in technical_stages[0]
+    assert len(stages) == 4 and 'Preparing Export' in stages[0] and 'Running Pumping Simulation' in stages[1]
+    assert 'Rendering Word Document' in stages[2] and 'Final Validation' in stages[3]
     (tmp_path/'on.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
     app.run(); case.healthy(app)
     assert app.session_state['_export_ui_summary'] == summary
-    assert any('Build time:' in c.value for c in app.caption)
+    assert any('Build Time:' in c.value for c in app.caption)
     app.toggle(key='_include_simulation_widget').set_value(False).run()
     assert '_export_ui_summary' not in app.session_state
     next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
     case.healthy(app); assert not app.error and len(solves) == 1
-    assert 'Simulation omitted' in stages[3]
+    assert 'Preparing Export' in stages[4] and 'Simulation Omitted' in stages[5]
     (tmp_path/'off.docx').write_bytes(app.session_state['_compiled_doc_bytes'])
     monkeypatch.setattr(word, 'postprocess_well_report', lambda *a, **k: (_ for _ in ()).throw(ValueError('EXR02 deliberate failure')))
     next(b for b in app.button if b.label == 'Build Word Document').click().run(timeout=120)
     case.healthy(app)
-    assert any('EXR02 deliberate failure' in e.value and 'Rendering Word document' in e.value for e in app.error)
+    assert any('EXR02 deliberate failure' in e.value and 'Rendering Word Document' in e.value for e in app.error)
     assert '_compiled_doc_bytes' not in app.session_state and '_export_ui_summary' not in app.session_state
     assert not is_project_key('_export_ui_summary')
     import test_audit_regressions as audit
@@ -10391,7 +10402,7 @@ def test_stage3_phase_x_prediction_word(bug01_reviewed_report_base, job, monkeyp
         # export until review and complete Gel are restored.
         case.phase(app, 'phase7')
         gel = next(w for w in app.text_input
-                   if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 Min Gel')
+                   if w.key == lab_widget_key(app, '_rheo_displacement_fluid_bhct_down_gel_10_min_') and w.label == '10 min Gel')
         gel.set_value('').run()
         case.phase(app, 'phase10')
         assert next(b for b in app.button if b.label == 'Build Word Document').disabled
@@ -11163,16 +11174,12 @@ def r4a_unified_b3_reviewed_app(base,case):
     owner=audit.AuditRegressions();app=owner.app(source)
     owner.phase(app,'phase10')
     owner.phase(app,'phase7')
-    keep=next((x for x in app.button if x.label=='Keep reviewed lab entries'),None)
+    keep=next((x for x in app.button if x.label=='Keep Existing Lab Entries'),None)
     if keep is not None:keep.click().run()
-    for label in ('Confirm measured lab results','Confirm measured Mud lab results'):
-        button=next((x for x in app.button if x.label==label),None)
-        if button is not None:
-            assert not button.disabled
-            button.click().run()
-        else:
-            assert label=='Confirm measured Mud lab results'
-            assert any('Measured Mud BHCT Ramp-Down readings reviewed' in x.value for x in app.success)
+    for fluid in ('Main', 'Displacement Fluid'):
+        owner.review_measured_lab(app, fluid)
+    mud_tab = audit.lab_tab(app, 'Displacement Fluid')
+    assert any('Measured Mud BHCT Ramp-Down readings reviewed for the current Mud context; physical instrument provenance remains unverified.' == x.value for x in mud_tab.caption)
     owner.phase(app,'phase10')
     return owner,app
 
@@ -11356,12 +11363,10 @@ def test_r4a_unified_b4_current_pairs(bug01_reviewed_report_base,job,unequal,tmp
         owner.phase(app,'phase2_3')
         app.text_input(key='_w_mud_density').set_value('80').run()
         owner.phase(app,'phase10');owner.phase(app,'phase7')
-        keep=next((b for b in app.button if b.label=='Keep reviewed lab entries'),None)
+        keep=next((b for b in app.button if b.label=='Keep Existing Lab Entries'),None)
         if keep is not None:keep.click().run()
-        for label in ('Confirm measured lab results','Confirm measured Mud lab results'):
-            button=next(b for b in app.button if b.label==label)
-            assert not button.disabled
-            button.click().run()
+        for fluid in ('Main', 'Displacement Fluid'):
+            owner.review_measured_lab(app, fluid)
     else:owner,app=stage3_reviewed_app(bug01_reviewed_report_base,job,directional=job=='LNR 5"')
     owner.phase(app,'phase10');owner.healthy(app)
     assert not app.error,[e.value for e in app.error]
@@ -11521,8 +11526,8 @@ def test_err_b1_export_failure_reports_the_stage(bug01_reviewed_report_base, mon
     messages = [e.value for e in app.error]
     assert '_compiled_doc_bytes' not in app.session_state
     assert not app.get('download_button') or not any(
-        b.proto.label == 'Download final document (.docx)' for b in app.get('download_button'))
-    assert any('Simulation omitted' in text and 'Synthetic failure' in text for text in messages)
+        b.proto.label == 'Download Word Document (.docx)' for b in app.get('download_button'))
+    assert any('Simulation Omitted' in text and 'Synthetic failure' in text for text in messages)
     assert not any('Template rendering error' in text for text in messages), messages
     build().click().run(timeout=60)
     assert app.session_state['_compiled_doc_bytes'].startswith(b'PK')
@@ -11655,7 +11660,7 @@ def test_uat26_b_live_app_mud_system_r4a_and_word(bug01_reviewed_report_base, mo
     row = app.session_state[MUD_SYSTEM_SPACER_QC]["rheology"]["bhct_down"]
     row["readings"] = {str(rpm): value for rpm, value in row["readings"].items()}
     owner.phase(app, "phase7")
-    confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+    confirm = legacy_lab_button(app)
     assert not confirm.disabled
     confirm.click().run()
     assert "Spacer" in app.session_state[OPERATIONAL_LAB_REVIEWS]["receipts"]
@@ -11726,3 +11731,47 @@ def test_uat26_b_nominal_source_projection_uses_mud_system_for_existing_jobs(bug
     s["mud_density"] = ""
     with pytest.raises(ValueError):
         compose_nominal_tracking(s, expected_app_source_sha=sha)
+
+
+def test_uat28_g_runtime_display_and_off_recovery(bug01_reviewed_report_base, monkeypatch):
+    import phase_10_procedure as word
+    import cfw128_r4a_integration as runtime
+    from cfw128_method_context import RuntimeUnavailable, MethodIntegrityError
+    import test_audit_regressions as audit
+    case, app = stage3_reviewed_app(bug01_reviewed_report_base, 'CSG 9 5/8"')
+    case.phase(app, 'phase10')
+    assert not app.error
+    source = audit.round_trip(app.session_state.to_dict())
+    reason = 'R4A scipy dependency unavailable: version sentinel'
+    def unavailable(*args, **kwargs):
+        raise RuntimeUnavailable(reason)
+    early = case.app(source)
+    with monkeypatch.context() as fault:
+        fault.setattr(runtime, 'qualify_runtime', unavailable)
+        case.phase(early, 'phase10')
+    assert early.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in early.session_state
+    assert next(b for b in early.button if b.label == 'Build Word Document').disabled is False
+    assert any('Pumping Simulation scipy dependency unavailable: version sentinel' in w.value for w in early.warning)
+    assert not any('R4A' in w.value or 'CFW128' in w.value for w in early.warning)
+    late = case.app(source)
+    case.phase(late, 'phase10')
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'run_pumping_simulation', unavailable)
+        next(b for b in late.button if b.label == 'Build Word Document').click().run(timeout=60)
+    assert late.toggle(key='_include_simulation_widget').value is False
+    assert '_compiled_doc_bytes' not in late.session_state
+    assert any('version sentinel' in w.value and 'R4A' not in w.value for w in late.warning)
+    broken = case.app(source)
+    case.phase(broken, 'phase10')
+    def integrity(*args, **kwargs):
+        raise MethodIntegrityError('R4A integrity sentinel')
+    with monkeypatch.context() as fault:
+        fault.setattr(pumping_simulation, 'run_pumping_simulation', integrity)
+        next(b for b in broken.button if b.label == 'Build Word Document').click().run(timeout=60)
+    assert broken.toggle(key='_include_simulation_widget').value is True
+    assert '_compiled_doc_bytes' not in broken.session_state
+    assert any('integrity sentinel' in e.value and 'R4A' not in e.value for e in broken.error)
+    raw = 'CFW128: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
+    assert word._pumping_ui_text(raw) == 'Pumping Simulation: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
+    assert raw.startswith('CFW128:')

@@ -112,8 +112,9 @@ class TerminalPrecision(unittest.TestCase):
         app.session_state['cement_params']['Main'].pop('total_sacks')
         with patch.object(report, 'prepare_calculations', return_value=[]):
             self.phase(app, 'phase10')
-        info = next(i.value for i in app.info if 'Total Cement Sacks' in i.value)
-        self.assertIn(f'{expected:.1f} sacks', info)
+        metrics = [m for m in app.metric if m.label == 'Total Cement Sacks']
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(metrics[0].value, f'{expected:.1f}')
         # Two raw counts round to 10.0 individually but must total 20.1.
         state['cement_params']['Main']['total_sacks'] = 10.04
         state['cement_params']['Lead'] = dict(p, total_sacks=10.04, top_mode='Surface')
@@ -125,8 +126,9 @@ class TerminalPrecision(unittest.TestCase):
         app = self.app(state)
         with patch.object(report, 'prepare_calculations', return_value=[]):
             self.phase(app, 'phase10')
-        info = next(i.value for i in app.info if 'Total Cement Sacks' in i.value)
-        self.assertIn('20.1 sacks', info)
+        metrics = [m for m in app.metric if m.label == 'Total Cement Sacks']
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(metrics[0].value, '20.1')
 
     def test_word_formatting_is_a_terminal_copy(self):
         context = {'slurries': [{'yield_cuft_sk': 1.811171284123,
@@ -167,7 +169,7 @@ class TerminalPrecision(unittest.TestCase):
         for field, key in (('yield', 'yield_ft3_per_sk'), ('mix_water', 'field_water_bbl'),
                            ('total_sacks', 'field_sacks'), ('solution', 'field_solution_bbl')):
             self.assertEqual(p[field], result[key])
-        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh water'),
+        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh Water'),
                          f"{result['field_water_bbl']:.2f} bbl")
         self.assertEqual(source, lab_source_signature(app.session_state, 'Main'))
         self.assertEqual(reviewed, app.session_state['lab_qc_params']['Main'])
@@ -831,7 +833,7 @@ def test_wnf02_real_old_cache_rebuild_and_zero_plan_ui_block(wnf02_projects,wnf0
     source=pickle.dumps((app.session_state['fluids_config'],app.session_state['fluid_data'],app.session_state['lab_qc_params']))
     case.phase(app,'phase10');assert '_compiled_doc_bytes' not in app.session_state
     case.export(app);new_bytes=app.session_state['_compiled_doc_bytes'];new_sig=app.session_state['_compiled_doc_signature']
-    assert any(e.proto.label == 'Download final document (.docx)' and
+    assert any(e.proto.label == 'Download Word Document (.docx)' and
                '_btn_download_doc_' in e.proto.id for e in app.get('download_button'))
     assert old_sig!=new_sig and old_bytes!=new_bytes
     assert pickle.dumps((app.session_state['fluids_config'],app.session_state['fluid_data'],app.session_state['lab_qc_params']))==source
@@ -865,7 +867,7 @@ def test_wnf02_real_old_cache_rebuild_and_zero_plan_ui_block(wnf02_projects,wnf0
     assert any('HH:MM' in e.value and 'Spacer Behind' in e.value for e in app.error)
     assert '_compiled_doc_bytes' not in app.session_state and '_compiled_doc_signature' not in app.session_state
     assert next(b for b in app.button if b.label=='Build Word Document').disabled
-    assert not any(e.proto.label == 'Download final document (.docx)' or
+    assert not any(e.proto.label == 'Download Word Document (.docx)' or
                    '_btn_download_doc_' in e.proto.id for e in app.get('download_button'))
     assert app.session_state['fluid_data']['Main']['volume']==50.
     assert app.session_state['fluid_data']['Spacer Behind']['duration_min']==.1

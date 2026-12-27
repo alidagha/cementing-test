@@ -350,7 +350,7 @@ def test_report_manual_text_and_history_remain_significant_after_auto_mount(down
     mark_saved(app, downloads)
     CASE.phase(app, 'phase10')
     assert not dirty(app)
-    text = presentation_widget(app, 'text_area', '_proc_editor_area_', 'Execution instructions (official company format):', prefix=True)
+    text = presentation_widget(app, 'text_area', '_proc_editor_area_', 'Procedure Text', prefix=True)
     text.set_value(text.value + '\nOperator field instruction.')
     CASE.phase(app, 'phase1')
     assert 'Operator field instruction.' in app.session_state['procedure_text']
@@ -480,7 +480,7 @@ def test_explicit_lab_source_acknowledgment_is_not_an_initialization_default(dow
     readings = deepcopy(app.session_state['lab_qc_params']['Main'])
     grid = app.session_state['lab_grid_dfs']['Main'].copy(deep=True)
     CASE.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
+    next(b for b in app.button if b.label == 'Keep Existing Lab Entries').click().run()
     assert app.session_state['lab_qc_params']['Main'] == readings
     assert app.session_state['lab_grid_dfs']['Main'].equals(grid)
     assert app.session_state['lab_source_signatures']['Main']
