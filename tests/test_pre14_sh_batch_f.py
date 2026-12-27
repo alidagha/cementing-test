@@ -171,17 +171,17 @@ def test_m4_f3_volume_error_precedes_a_simultaneous_name_error(reviewed):
 def test_m5_phase1_round_trip_jobs_clears_both_excess_without_phase2(field, label, _, value, other_job):
     app = CASE.app({'job_type':'CSG 9 5/8"'})
     CASE.phase(app, 'phase2_3')
-    widget = next(w for w in app.number_input if w.label==label)
+    widget = next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label))
     old_key = widget.key
     widget.set_value(25.).run()
-    next(w for w in app.number_input if w.label==label).set_value(value)
+    next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).set_value(value)
     CASE.phase(app, 'phase1')
     assert app.session_state['placement_config'][field] == value
     app.selectbox(key='_w_job_type').set_value(other_job).run()
     app.selectbox(key='_w_job_type').set_value('CSG 9 5/8"').run()
     assert app.session_state['placement_config'].get(field) is None
     CASE.phase(app, 'phase2_3')
-    assert next(w for w in app.number_input if w.label==label).value is None
+    assert next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).value is None
     assert all(app.session_state['placement_config'].get(f) is None for f,_,_ in EXCESS_FIELDS)
     # Exercise the real registered callback with its retired key/late value.
     state = deepcopy(app.session_state.to_dict())
@@ -200,15 +200,15 @@ def test_m5_phase1_round_trip_jobs_clears_both_excess_without_phase2(field, labe
 def test_m5_same_job_navigation_and_json_preserve_explicit_values(field, label, _, value):
     app = CASE.app({'job_type':'CSG 9 5/8"'})
     CASE.phase(app, 'phase2_3')
-    next(w for w in app.number_input if w.label==label).set_value(value)
+    next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).set_value(value)
     CASE.phase(app, 'phase1')
     app.selectbox(key='_w_job_type').set_value('CSG 9 5/8"').run()
     CASE.phase(app, 'phase2_3')
-    assert next(w for w in app.number_input if w.label==label).value == value
+    assert next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).value == value
     restored = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(restored, 'phase2_3')
     assert restored.session_state['placement_config'][field] == value
-    assert next(w for w in restored.number_input if w.label==label).value == value
+    assert next(w for w in restored.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).value == value
 
 
 @pytest.mark.parametrize("phase, label, value", [
@@ -237,10 +237,10 @@ def test_uat24_reload_retires_widget_before_and_after_remount(phase, label, valu
     def widgets():
         return app.text_input if phase == "phase1" else app.selectbox
 
-    outgoing = next(widget for widget in widgets() if widget.label == label)
+    outgoing = next(widget for widget in widgets() if widget.label == {"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label))
     old_id, old_key = outgoing.id, outgoing.key
     app.run()
-    current = next(widget for widget in widgets() if widget.label == label)
+    current = next(widget for widget in widgets() if widget.label == {"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label))
     assert (current.id, current.key) == (old_id, old_key)
     old_frame = WidgetStates()
     old_frame.widgets.add().CopyFrom(current.set_value(value)._widget_state)
@@ -254,7 +254,7 @@ def test_uat24_reload_retires_widget_before_and_after_remount(phase, label, valu
     assert app.session_state["doc_control"]["hole_size"] == incoming["hole_size"]
     assert app.session_state.get("placement_config", {}).get("target_row", "") == ""
     CASE.phase(app, phase)
-    current = next(widget for widget in widgets() if widget.label == label)
+    current = next(widget for widget in widgets() if widget.label == {"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label))
     assert current.key != old_key and current.id != old_id
     before = deepcopy(app.session_state.to_dict())
     remounted_frame = WidgetStates()
@@ -285,7 +285,7 @@ def test_uat24_reload_retires_widget_before_and_after_remount(phase, label, valu
     for field in ("hole_size", "hole_size_customized", "doc_control", "placement_config", *DOC_KEYS):
         assert state.get(field) == expected.get(field)
 
-    next(widget for widget in widgets() if widget.label == label).set_value(value).run()
+    next(widget for widget in widgets() if widget.label == {"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).set_value(value).run()
     CASE.healthy(app)
     restored = audit.round_trip(app.session_state.to_dict())
     assert "_hole_size_widget_owner" not in restored and "_placement_widget_owner" not in restored
@@ -299,7 +299,7 @@ def test_uat24_reload_retires_widget_before_and_after_remount(phase, label, valu
     app.button(key="_confirm_clear_yes").click().run()
     CASE.healthy(app)
     CASE.phase(app, phase)
-    fresh = next(widget for widget in widgets() if widget.label == label)
+    fresh = next(widget for widget in widgets() if widget.label == {"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label))
     assert fresh.id not in (old_id, current.id)
 
 
@@ -308,7 +308,7 @@ def test_m5_visited_intermediate_job_cannot_reuse_old_excess(other_job):
     app = CASE.app({'job_type':'CSG 9 5/8"'})
     CASE.phase(app, 'phase2_3')
     for _,label,_ in EXCESS_FIELDS:
-        next(w for w in app.number_input if w.label==label).set_value(25.).run()
+        next(w for w in app.number_input if w.label=={"Mud type":"Mud Type", "Target shoe / treatment depth source":"Target Depth Source", "Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label,label)).set_value(25.).run()
     CASE.phase(app, 'phase1')
     app.selectbox(key='_w_job_type').set_value(other_job).run()
     CASE.phase(app, 'phase2_3')

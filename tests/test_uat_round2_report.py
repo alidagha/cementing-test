@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 2 Batch 5: report order is independent of engineering traversal."""
 from copy import deepcopy
 from io import BytesIO
@@ -52,10 +53,10 @@ class Round2ReportUAT(unittest.TestCase):
         for phase in ('phase2_3', 'phase4', 'phase5', 'phase6', 'phase7'):
             case.phase(app, phase)
         for button in list(app.button):
-            if button.label == 'Sync with Phase V':
+            if button.label == 'Sync With Phase V':
                 app.button(key=button.key).click().run()
-        for _ in ORDER:
-            next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+        for fluid in ORDER:
+            legacy_lab_button(app, fluid=fluid).click().run()
         case.export(app, build_timeout=120)
         cls.state = app.session_state.to_dict()
 
@@ -237,10 +238,10 @@ def r17_lab_context():
         frame.loc[2,'User Input'] = .15 + i*.05
     case.phase(app,'phase5'); case.phase(app,'phase7')
     for button in list(app.button):
-        if button.label == 'Sync with Phase V':
+        if button.label == 'Sync With Phase V':
             app.button(key=button.key).click().run()
-    for _ in ORDER:
-        next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+    for fluid in ORDER:
+        legacy_lab_button(app, fluid=fluid).click().run()
     case.healthy(app)
     return Round2ReportUAT().context(app.session_state.to_dict())
 
@@ -655,8 +656,8 @@ def test_r17_bug03_dq19_real_word_and_prior_source_comparison(r17_lab_context,tm
     case=audit.AuditRegressions();app=case.app(audit.round_trip(state))
     for phase in ('phase2_3','phase4','phase5','phase7'):case.phase(app,phase)
     for button in list(app.button):
-        if button.label=='Sync with Phase V':app.button(key=button.key).click().run()
-    next(b for b in app.button if b.label=='Confirm measured lab results' and not b.disabled).click().run()
+        if button.label=='Sync With Phase V':app.button(key=button.key).click().run()
+    legacy_lab_button(app).click().run()
     case.phase(app,'phase10');case.healthy(app)
     build=next(b for b in app.button if b.label=='Build Word Document')
     assert not build.disabled

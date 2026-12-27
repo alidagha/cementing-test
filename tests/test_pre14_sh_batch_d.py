@@ -480,7 +480,7 @@ def test_explicit_lab_source_acknowledgment_is_not_an_initialization_default(dow
     readings = deepcopy(app.session_state['lab_qc_params']['Main'])
     grid = app.session_state['lab_grid_dfs']['Main'].copy(deep=True)
     CASE.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Keep reviewed lab entries').click().run()
+    next(b for b in app.button if b.label == 'Keep Existing Lab Entries').click().run()
     assert app.session_state['lab_qc_params']['Main'] == readings
     assert app.session_state['lab_grid_dfs']['Main'].equals(grid)
     assert app.session_state['lab_source_signatures']['Main']

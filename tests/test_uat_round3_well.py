@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 3 Batch 1: upper mud range for automatic BHSP; lower pump rate."""
 from io import BytesIO
 import unittest
@@ -78,11 +79,11 @@ class Round3WellUAT(unittest.TestCase):
         for raw in ('80-82','80/82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
             text='\n'.join(c.value for c in app.markdown)
-            self.assertIn('Effective density: **81.0 pcf** (range mean)',text)
-            self.assertIn('BHSP density basis: **82.0 pcf** (upper end)',text)
+            self.assertIn('↳ Effective Mud Weight: **81.0 pcf** (range mean); BHSP Density Basis: **82.0 pcf** (upper end)',text)
+            self.assertIn('BHSP Density Basis: **82.0 pcf** (upper end)',text)
         for raw in ('81','-80-82','0-82','80--82'):
             app.text_input(key='_w_mud_density').set_value(raw).run()
-            self.assertFalse(any('BHSP density basis' in c.value for c in app.markdown))
+            self.assertFalse(any('BHSP Density Basis' in c.value for c in app.markdown))
         app.text_input(key='_w_mud_density').set_value('80-82').run()
         for field,value in (('geo_md',3500.),('geo_tvd',3000.),('bhst',200)):
             self.assertEqual(app.session_state[field],value)
@@ -128,9 +129,9 @@ class Round3WellUAT(unittest.TestCase):
                 app.text_input(key='_w_mud_density').set_value('80-82').run()
                 self.assertAlmostEqual(float(app.session_state['bhsp']),5603.88)
                 self.phase(app,'phase4');self.phase(app,'phase7')
-                self.assertTrue(any('Formulation Drift' in w.value for w in app.warning))
-                next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                self.assertTrue(any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in w.value for w in app.warning))
+                next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+                legacy_lab_button(app).click().run()
                 if job not in ("CMT PLUG", "CMT SQUEEZE"):
                     case.review_measured_lab(app, "Displacement Fluid")
                 case.export(app)

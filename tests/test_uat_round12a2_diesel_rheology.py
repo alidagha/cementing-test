@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 12A-2: Diesel uses shared rheology, never the cement-lab pipeline."""
 from copy import deepcopy
@@ -78,7 +79,7 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     labels = [item.label for group in (app.checkbox, app.number_input, app.text_input, app.selectbox, app.button)
               for item in group]
     forbidden = ("Cement SG", "Base cement", "Mix water", "Filtrate", "Free water collected", "Thickening",
-                 "UCA", "Crush", "Sync with Phase V", "Keep reviewed lab entries")
+                 "UCA", "Crush", "Sync With Phase V", "Keep Existing Lab Entries")
     # Predicate controls only: current forbidden wording cannot slip through the exclusion.
     assert all(any(word in current for word in forbidden) for current in
                ("Base cement", "Free water collected (90° angle) (mL)", "Filtrate at 30 min (mL)"))
@@ -86,8 +87,8 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
     assert not app.dataframe
     assert_no_cement_diesel(app.session_state.to_dict())
     if cement_only:
-        assert not any(b.label == "Confirm measured lab results" for b in app.button)
-        assert any("No cement slurries were selected in Phase IV." in warning.value for warning in app.warning)
+        assert not any((b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_")) for b in app.button)
+        assert any('No applicable Lab fluids were selected in Phase IV.' in warning.value for warning in app.warning)
         assert not any(word in item.value for item in app.markdown
                        for word in ("Blend & additives", "Rheology test"))
         assert app.session_state["lab_qc_params"]["Diesel"] == readings_before
@@ -96,7 +97,7 @@ def test_active_diesel_tab_reuses_renderer_without_any_cement_lab_path(job):
         assert not any(word in item.value for item in app.markdown
                        for word in ("Blend & additives", "600 mL", "cement lab"))
         assert status(app.session_state)["level"] == "warning"
-        confirm = next(b for b in app.button if b.label == "Confirm measured lab results")
+        confirm = legacy_lab_button(app)
         assert not confirm.disabled
         confirm.click().run()
         ps.require_measured_lab_review(app.session_state, "Diesel")
@@ -251,7 +252,7 @@ def test_mixed_diesel_scavenger_and_main_keep_separate_ui_and_source_paths():
     assert [tab.label for tab in app.tabs] == ["Diesel", "Scavenger", "Main"]
     diesel, scavenger, main = app.tabs
     assert not diesel.dataframe and not diesel.number_input
-    assert [button.label for button in diesel.button] == ["Confirm measured lab results"]
+    assert [button.label for button in diesel.button] == ["Confirm Measured Lab Results"]
     diesel.button[0].click().run()
     assert not any("600 mL" in item.value for item in diesel.markdown)
     assert scavenger.dataframe and main.dataframe
@@ -272,7 +273,7 @@ def test_active_first_edit_navigation_invalidates_and_survives_roundtrip(field, 
     elif field == "readings":
         widget, value = keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_300_', '300 RPM'), "170"
     else:
-        widget, value = keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_gel_10_min_', '10 Min Gel'), "14"
+        widget, value = keyed_lab_widget(app, 'text_input', f'_rheo_diesel_{dataset}_gel_10_min_', '10 min Gel'), "14"
     mark_document(app.session_state)
     widget.set_value(value)
     CASE.phase(app, "phase1")
@@ -311,7 +312,7 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     assert [tab.label for tab in restored.tabs] == ["Diesel", "Displacement Fluid (Mud)"]
     assert restored.session_state["lab_qc_params"]["Diesel"] == before
     assert status(restored.session_state)["level"] == "warning"
-    assert any(b.label == "Confirm measured lab results" and not b.disabled for b in restored.button)
+    assert any((b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_")) and not b.disabled for b in restored.button)
     assert_no_cement_diesel(restored.session_state.to_dict())
 
 
@@ -377,20 +378,20 @@ def test_r16a_existing_gel_text_survives_navigation_restore_and_validation(value
     CASE.phase(app, 'phase7')
     # Use the live dataset label from the registered renderer, never guessed keys.
     label = '10 Min Gel - ' + dict(rheology.RHEOLOGY_DATASETS)['bhct_down'] + ' - Diesel'
-    keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').set_value(value).run()
+    keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 min Gel').set_value(value).run()
     assert app.session_state['lab_qc_params']['Diesel']['rheology']['bhct_down']['gel_10_min'] == value
     CASE.phase(app, 'phase1')
     if value in ('bad', 'inf'):
         with pytest.raises(ValueError, match='Rheology readings must be finite'):
             audit.round_trip(app.session_state.to_dict())
         CASE.phase(app, 'phase7')
-        assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == value
+        assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 min Gel').value == value
         with pytest.raises(ValueError, match='Rheology readings must be finite'):
             et.validate_lab_rheology(app.session_state['lab_qc_params']['Diesel'], 'Diesel')
         return
     app = CASE.app(audit.round_trip(app.session_state.to_dict()))
     CASE.phase(app, 'phase7')
-    assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 Min Gel').value == ('' if value == '-' else value)
+    assert keyed_lab_widget(app, 'text_input', '_rheo_diesel_bhct_down_gel_10_min_', '10 min Gel').value == ('' if value == '-' else value)
     row = app.session_state['lab_qc_params']['Diesel']['rheology']['bhct_down']
     assert row['gel_10_min'] == value
     if value in ('2.75', '0'):

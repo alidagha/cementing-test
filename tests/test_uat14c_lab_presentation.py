@@ -411,13 +411,13 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
 
 
 def assert_b10_guidance(app):
-    summaries = 'Salt: % BWOW, always in mix water. Listed brands reset material type and physical state to catalog values.'
+    summaries = 'Powder: % BWOC · Liquid: gal/sk · Salt: % BWOW'
     expected = ["**Mix method:** Use **'Dry Blend'** for powders pre-blended with bulk cement (no dead volume penalty) and **'In Mix Water'** for chemicals dissolved in the mixing tank.",
                 "**NaCl / Salt:** Enter % BWOW (weight of water). Salt is always included in mix water; its totals include the selected water volume and, in the last column, dead volume.",
                 "**Material selection:** Listed commercial brands automatically set Material Type and Physical State from the catalog. Manual edits to these fields reset to catalog values on the next edit.",
                 "For an unlisted material, select **'Other (Custom)'** in Name, then enter the custom name and material type below the table."]
     for tab in app.tabs:
-        disclosures = [x for x in tab.get('expander') if x.label == 'Materials & additives guidance']
+        disclosures = [x for x in tab.get('expander') if x.label == 'Mixing & Material Guidance']
         assert len(disclosures) == 1 and not disclosures[0].proto.expanded
         assert [m.value for m in disclosures[0].get('markdown')] == expected
         markdown = [m.value for m in tab.get('markdown')]

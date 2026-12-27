@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 3 Batch 4: Tail top initialization uses the existing placement target."""
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
@@ -39,7 +40,7 @@ class TailPlacementUAT(unittest.TestCase):
         return presentation_widget(app, 'selectbox', phase5_owner_key(app, slurry, 'top_mode'), 'Top of cement', prefix=False)
 
     def depth(self, app):
-        return presentation_widget(app, 'number_input', phase5_owner_key(app, 'Tail', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
+        return presentation_widget(app, 'number_input', phase5_owner_key(app, 'Tail', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False)
 
     def start(self, project=None):
         app = self.app(audit.round_trip(deepcopy(project or self.project)))
@@ -72,7 +73,7 @@ class TailPlacementUAT(unittest.TestCase):
         self.depth(app).set_value(2800.)
         app.radio(key='_app_mode_key').set_value('phase2_3').run()
         self.healthy(app)
-        next(w for w in app.number_input if w.label == 'Measured target depth (m MD)').set_value(3200.).run()
+        next(w for w in app.number_input if w.label == 'Measured Target Depth (m MD)').set_value(3200.).run()
         self.phase(app, 'phase5')
         self.assertEqual(self.depth(app).value, 2800.)
         app.run(); self.assertEqual(self.depth(app).value, 2800.)
@@ -142,7 +143,7 @@ class TailPlacementUAT(unittest.TestCase):
                 app = self.start(project)
                 self.assertEqual(self.mode(app, slurry).options, ['Not entered', 'Depth (m MD)', 'Surface'])
                 self.mode(app, slurry).set_value('Depth (m MD)').run()
-                self.assertEqual(presentation_widget(app, 'number_input', phase5_owner_key(app, slurry, 'top_depth'), 'Top of cement depth (m MD)', prefix=False).value, None)
+                self.assertEqual(presentation_widget(app, 'number_input', phase5_owner_key(app, slurry, 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False).value, None)
                 self.mode(app, slurry).set_value('Surface').run()
                 self.assertEqual(app.session_state['cement_params'][slurry]['top_depth'], 0.)
 
@@ -155,9 +156,9 @@ class TailPlacementUAT(unittest.TestCase):
         self.depth(app).set_value(2800.).run()
         self.phase(app, 'phase7')
         for b in list(app.button):
-            if b.label == 'Sync with Phase V':
+            if b.label == 'Sync With Phase V':
                 app.button(key=b.key).click().run()
-        next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.healthy(app)
         self.export(app)
         state = app.session_state.to_dict()

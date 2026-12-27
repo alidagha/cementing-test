@@ -765,7 +765,7 @@ def test_existing_app_depth_and_unique_target_do_not_expose_redundant_controls()
     case = audit.AuditRegressions()
     app = case.app({"job_type": "CMT SQUEEZE", **audit.chart_fixture("CMT SQUEEZE")})
     case.phase(app, "phase2_3")
-    assert "Target shoe / treatment depth source" in [widget.label for widget in app.selectbox]
+    assert 'Target Depth Source' in [widget.label for widget in app.selectbox]
     assert "Squeeze Target for Well Schematic" not in [widget.label for widget in app.selectbox]
     assert "Squeeze Depth (m MD)" not in [widget.label for widget in app.number_input]
 
@@ -1310,7 +1310,7 @@ def test_invalid_schematic_depth_blocks_actual_word_and_retires_prior_document(m
         return original(*args, **kwargs)
     monkeypatch.setattr(engine, 'render_well_schematic', observe)
     case.phase(app, 'phase2_3')
-    next(w for w in app.number_input if w.label == 'Measured target depth (m MD)').set_value(3500.).run()
+    next(w for w in app.number_input if w.label == 'Measured Target Depth (m MD)').set_value(3500.).run()
     case.phase(app, 'phase10')
     assert '_compiled_doc_bytes' not in app.session_state
     assert next(b for b in app.button if b.label == 'Build Word Document').disabled

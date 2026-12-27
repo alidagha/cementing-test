@@ -771,9 +771,11 @@ def test_cent_b2_operational_dynamic_admission(catalog):
         assert app.button(key='_centralizer_optimize').disabled
         assert not any(b.key == '_centralizer_execute' for b in app.button)
         nr = state['centralizer_config']['zones'][0]['product_nr']
-        next(box for box in app.selectbox if box.label == 'Active string Product').set_value(f'official:{nr}').run()
+        choices = [box for box in app.selectbox if box.label == 'Centralizer' and (box.key or '').startswith('_centralizer_opt_') and box.key.endswith('_product')]
+        assert len(choices) == 1
+        choices[0].set_value(f'official:{nr}').run()
         assert app.button(key='_centralizer_optimize').disabled
-        next(entry for entry in app.number_input if entry.label == 'Active string Target Standoff (%)').set_value(1.).run()
+        next(entry for entry in app.number_input if entry.label == 'Target Standoff (%)' and (entry.key or '').startswith('_centralizer_opt_')).set_value(1.).run()
         assert not app.button(key='_centralizer_optimize').disabled
         app.button(key='_centralizer_optimize').click().run()
         assert not app.exception and not app.error

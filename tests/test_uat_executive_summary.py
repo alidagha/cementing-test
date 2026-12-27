@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Owner-reference coverage for the report-only NIDC operational summary."""
 from copy import deepcopy
 from io import BytesIO
@@ -344,8 +345,8 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         self.assertEqual(choices[0].options, ['Client Request', 'Actual Calculation'])
         self.assertIsNone(choices[0].value)
         self.assertNotIn('volume_basis', app.session_state.get('executive_summary_config', {}))
-        self.assertTrue(any(w.label == 'Target shoe / treatment depth source' for w in app.selectbox))
-        for label in ('Excess CSG-OH %', 'Excess CSG-CSG %'):
+        self.assertTrue(any(w.label == 'Target Depth Source' for w in app.selectbox))
+        for label in ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)'):
             self.assertTrue(any(w.label == label for w in app.number_input))
         self.assertTrue(any(w.label == 'Chart Capacity Excess Mode' for w in app.selectbox))
 
@@ -435,7 +436,7 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
             self.assertTrue(phase9.result_is_current(app.session_state))
             self.assertEqual('based on client request' in app.session_state['exec_summary_text'], basis == 'client_request')
             self.case.phase(app, 'phase2_3')
-            for label in ('Excess CSG-OH %', 'Excess CSG-CSG %'):
+            for label in ('Excess CSG-OH (%)', 'Excess CSG-CSG (%)'):
                 self.assertTrue(any(w.label == label for w in app.number_input))
             self.assertEqual(next(w for w in app.selectbox if w.label == 'Chart Capacity Excess Mode').value,
                              app.session_state['placement_config']['chart_excess_mode'])
@@ -533,10 +534,10 @@ class ExecutiveSummaryStateAndWord(unittest.TestCase):
         for phase in ('phase4', 'phase5', 'phase7'):
             self.case.phase(app, phase)
         for button in list(app.button):
-            if button.label == 'Sync with Phase V':
+            if button.label == 'Sync With Phase V':
                 app.button(key=button.key).click().run()
-        for _ in names:
-            next(b for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled).click().run()
+        for fluid in names:
+            legacy_lab_button(app, fluid=fluid).click().run()
         self.case.export(app)
         word = Document(BytesIO(app.session_state['_compiled_doc_bytes']))
         with patch.object(report.st, 'session_state', deepcopy(app.session_state.to_dict())):

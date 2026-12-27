@@ -94,7 +94,7 @@ def test_phase9_has_no_spacer_editor_but_keeps_preflush():
     before = ca._dynamic_fann(ca.preflush_readings(app.session_state), "Pre Flush")
     historical = deepcopy(app.session_state["centralizer_config"]["aux_rheology"]["Pre Flush"])
     audit.AuditRegressions().phase(app, "phase7")
-    assert "Pre Flush" in [tab.label for tab in app.tabs]
+    assert 'Pre-flush' in [tab.label for tab in app.tabs]
     row = app.session_state["lab_qc_params"]["Pre Flush"]["rheology"]["bhct_down"]
     assert row["selected"] and row["readings"] == historical
     assert len([w for w in app.text_input if w.key in {lab_widget_key(app, f'_rheo_pre_flush_bhct_down_{rpm}_') for rpm in (300,200,100,60,30,6,3)} and w.label in {f'{rpm} RPM' for rpm in (300,200,100,60,30,6,3)}]) == 7

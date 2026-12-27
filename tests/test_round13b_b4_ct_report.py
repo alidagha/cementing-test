@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
@@ -33,8 +34,8 @@ def valid_ct():
     CASE.phase(app,'phase7')
     for prefix,label,value in [('_qc_fw45_in_main_', 'Free Water Collected (45° angle) (ml)',0.),('_qc_surface_hours_in_main_', 'Surface Sample Hardening Time (h)',8.)]:
         keyed_lab_widget(app, 'number_input', prefix, label).set_value(value).run()
-    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == '70 Bc (HH:MM)').set_value('03:30').run()
-    button=next(w for w in app.button if w.label=='Confirm measured lab results')
+    next(w for w in app.text_input if w.key == lab_widget_key(app, '_qc_thickening_time_in_main_') and w.label == 'Time to 70 Bc (HH:MM)').set_value('03:30').run()
+    button=legacy_lab_button(app)
     assert not button.disabled, [w.value for w in app.warning]+[w.value for w in app.error]+[w.value for w in app.caption]
     button.click().run()
     source=app.session_state.to_dict()

@@ -171,7 +171,7 @@ def test_repeated_slurry_archive_navigation_restore_and_explicit_reactivation(co
         assert eng.compute_phase_status(app.session_state)["phase7"]["level"] != "ok"
         CASE.phase(app, "phase5")
         CASE.phase(app, "phase7")
-        assert any("Formulation Drift" in item.value for item in app.warning)
+        assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in item.value for item in app.warning)
         review(app, slurry)
         assert app.session_state["lab_grid_dfs"][slurry].to_dict("records") == grid
         qc = deepcopy(app.session_state["lab_qc_params"][slurry])
@@ -398,7 +398,7 @@ def test_last_phase5_editor_and_phase7_reading_edits_survive_unusual_navigation(
     app = restore_project(saved(app.session_state.to_dict()))
     assert app.session_state["cement_additives_dfs"]["Main"].at[0, "User Input"] == 0.75
     CASE.phase(app, "phase7")
-    assert any("Formulation Drift" in item.value for item in app.warning)
+    assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in item.value for item in app.warning)
     reading = next(w for w in app.text_input if w.key.startswith("_rheo_main_bhct_down_300_"))
     reading.set_value("169")
     CASE.phase(app, "phase2_3")
@@ -408,7 +408,7 @@ def test_last_phase5_editor_and_phase7_reading_edits_survive_unusual_navigation(
     assert app.session_state["lab_qc_params"]["Main"]["rheology"]["bhct_down"]["readings"]["300"] == "169"
     app = restore_project(saved(app.session_state.to_dict()))
     CASE.phase(app, "phase7")
-    assert any("Formulation Drift" in item.value for item in app.warning)
+    assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in item.value for item in app.warning)
     assert eng.compute_phase_status(app.session_state)["phase7"]["level"] != "ok"
 
 

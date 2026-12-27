@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """B3: adversarial edits between real Word builds, reviews and checkpoints."""
 from copy import deepcopy
@@ -57,10 +58,10 @@ def r17b2_sources(r17_filename_source):
                 app = CASE.app(audit.round_trip(state))
                 for phase in ('phase4', 'phase5', 'phase7'):
                     CASE.phase(app, phase)
-                for key in [b.key for b in app.button if b.label == 'Sync with Phase V']:
+                for key in [b.key for b in app.button if b.label == 'Sync With Phase V']:
                     app.button(key=key).click().run()
-                for _ in ('Lead', 'Tail'):
-                    next(b for b in app.button if b.label == 'Confirm measured lab results' and not b.disabled).click().run()
+                for fluid in ('Lead', 'Tail'):
+                    legacy_lab_button(app, fluid=fluid).click().run()
                 execute_centralizer(app.session_state)
                 state = app.session_state.to_dict()
             cache[job] = state
@@ -127,7 +128,7 @@ def test_r17b2_real_word_toggle_download_and_uploaded_restore(r17b2_sources, job
                'excess_csg_csg_pct': 10.5 if i == 0 else 20.} for i, name in enumerate(names)}}
     CASE.phase(app, 'phase2_3')
     for label, value in [('Excess CSG-OH %', 25.), ('Excess CSG-CSG %', 10.5)]:
-        next(w for w in app.number_input if w.label == label).set_value(value).run()
+        next(w for w in app.number_input if w.label == {"Excess CSG-OH %":"Excess CSG-OH (%)", "Excess CSG-CSG %":"Excess CSG-CSG (%)"}.get(label, label)).set_value(value).run()
     control = next(w for w in app.selectbox if w.label == 'Chart Capacity Excess Mode')
     control.set_value('ignore').run()
     ignored = chart.resolve_cement_placement(app.session_state)
@@ -235,10 +236,10 @@ def test_r17b2_basis_never_bypasses_independent_admission(r17b2_sources, fault, 
         qc = app.session_state['lab_qc_params']['Main']
         assert qc['surface_hardened_hours'] == 8.25
         assert qc['review_signature'] != eng.lab_review_signature(qc, app.session_state['lab_grid_dfs']['Main'])
-        assert any(b.label == 'Confirm measured lab results' for b in app.button)
+        assert any((b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_")) for b in app.button)
     else:
         CASE.phase(app, 'phase2_3')
-        next(w for w in app.selectbox if w.label == 'Target shoe / treatment depth source').set_value('').run()
+        next(w for w in app.selectbox if w.label == 'Target Depth Source').set_value('').run()
     CASE.phase(app, 'phase2_3')
     next(w for w in app.selectbox if w.label == 'Volume Basis').set_value('excess').run()
     blocked(app)
@@ -1009,7 +1010,7 @@ def r16c_document_source():
         next(w for w in app.text_input if w.label==label).set_value("2026-10-03").run()
     CASE.phase(app,"phase7")
     next(w for w in app.number_input if w.key == lab_widget_key(app, '_qc_surface_hours_in_main_') and w.label == 'Surface Sample Hardening Time (h)').set_value(8.25).run()
-    next(b for b in app.button if b.label=="Confirm measured lab results").click().run()
+    legacy_lab_button(app).click().run()
     CASE.phase(app,"phase10")
     return app.session_state.to_dict()
 

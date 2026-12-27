@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 2 Batch 4: one editable g/cm³ contract for formulation and lab."""
 import json
 import unittest
@@ -235,8 +236,8 @@ class Round2DensityUAT(unittest.TestCase):
                 app.session_state['cement_additives_dfs']['Main'] = pd.DataFrame([
                     row('O-uniFLC5', density=1.5), row('Micro Silica', 'Dry Blend', 2.3), row('O-GAS BLOCK', density=1.2)])
                 self.phase(app, 'phase5'); self.phase(app, 'phase7')
-                next(b for b in app.button if b.label == 'Sync with Phase V').click().run()
-                next(b for b in app.button if b.label == 'Confirm measured lab results').click().run()
+                next(b for b in app.button if b.label == 'Sync With Phase V').click().run()
+                legacy_lab_button(app).click().run()
                 restored = self.app(audit.round_trip(app.session_state.to_dict()))
                 self.phase(restored, 'phase5'); self.phase(restored, 'phase7')
                 self.assertEqual(restored.session_state['cement_additives_dfs']['Main']['Density'].tolist(), [1.5, 2.3, 1.2])

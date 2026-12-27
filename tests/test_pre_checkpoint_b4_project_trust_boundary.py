@@ -578,7 +578,7 @@ def test_stale_persisted_derived_data_cannot_outrank_sources_or_resurrect_word(p
     CASE.phase(app, "phase5")
     assert app.session_state["cement_calc_Main"].iloc[0]["Name"] == "Sodium Silicate"
     CASE.phase(app, "phase7")
-    assert any("Formulation Drift" in message.value for message in app.warning)
+    assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in message.value for message in app.warning)
     assert eng.compute_phase_status(app.session_state)["phase7"]["level"] != "ok"
     blocked(app)
     review_main(app, sync=True)

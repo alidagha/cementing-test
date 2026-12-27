@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """A-5: Diesel uses existing Procedure, Word, persistence and review authorities."""
 from tests.hpna03c_compatibility import uat26_a_accepted_source
 
@@ -358,13 +359,13 @@ def test_real_inactive_wbm_restore_obm_selection_and_export_do_not_reactivate_di
         expected = state[key]['params'] if key == 'fluids_config' else state[key]
         assert source['Diesel'] == expected['Diesel']
     CASE.phase(app, 'phase2_3')
-    next(w for w in app.selectbox if w.label == 'Mud type').set_value('OBM').run()
+    next(w for w in app.selectbox if w.label == 'Mud Type').set_value('OBM').run()
     CASE.phase(app, 'phase4')
     assert not app.checkbox(key='chk_fluid_Diesel').value
     assert app.session_state['fluids_config']['params']['Diesel'] == state['fluids_config']['params']['Diesel']
     assert app.session_state['lab_qc_params']['Diesel'] == state['lab_qc_params']['Diesel']
     CASE.phase(app, 'phase7')
-    next(b for b in app.button if b.label == 'Confirm measured Mud lab results').click().run()
+    legacy_lab_button(app, fluid='Displacement Fluid').click().run()
     execute_centralizer(app.session_state)
     data = build(app)
     assert_diesel_word_scope(Document(BytesIO(data)), False)

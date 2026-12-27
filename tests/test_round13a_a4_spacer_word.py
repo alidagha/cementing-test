@@ -537,7 +537,11 @@ def test_spacer_field_ui_uses_cement_liquid_and_dosage_precision(source):
     case = audit.AuditRegressions()
     app = case.app(deepcopy(source))
     case.phase(app, "phase6")
-    table = next(t.value for t in app.table if "Name" in t.value.columns)
+    visible = next(t.value for t in app.table if "Material" in t.value.columns)
+    aliases = {"Material":"Name", "Target Batch":"lbs or gal", "Dosage (per bbl Fresh Water)":"lbs / bbl or gal / bbl", "Including Dead Volume":"lbs or gal\n(with dead Vol.)"}
+    assert set(aliases) <= set(visible.columns)
+    table = visible.rename(columns=aliases).copy()
+    table['Name'] = table['Name'].replace({'Spacer':'O-Spacer'})
     row = table.loc[table["Name"] == "Defoamer"].iloc[0]
     assert row[sp.FIELD_COLUMNS[3]] == "6.8 lb"
     assert row[sp.FIELD_COLUMNS[4]] == "0.500 lb/bbl"
@@ -556,7 +560,8 @@ def test_spacer_lab_ui_formats_without_changing_reviewed_sources(source):
     assert grid.loc["Defoamer", "Mass"] == "0.58"
     assert grid.loc["Fresh Water", "Mass"] == "406.2"
     assert grid.loc["Salt", "Concentration"] == "126.00"
-    assert any("Total mass: 1057.2 g / 600 mL" in item.value for item in app.markdown)
+    assert "Total Sample Mass (g): **1057.2**" in [m.value for m in app.markdown]
+    assert any("Blend &amp; Additives (600 mL Cup)" in m.value for m in app.markdown)
     pd.testing.assert_frame_equal(app.session_state["lab_grid_dfs"]["Spacer"], canonical)
     current = app.session_state["lab_qc_params"]["Spacer"]
     assert current["reviewed"] == qc["reviewed"]

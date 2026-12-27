@@ -128,7 +128,7 @@ def test_uat20_water_lot_first_edit_and_distinct_manual_fresh_water(applicable_s
     restored = case.app(saved)
     case.phase(restored, 'phase7')
     assert tools.compute_phase_status(restored.session_state)['phase7']['level'] != 'ok'
-    assert any(button.label == 'Confirm measured lab results' for button in restored.button)
+    assert any((button.label == "Confirm Measured Lab Results" and (button.key or "").startswith("_confirm_lab_btn_")) for button in restored.button)
 
 
 def test_uat20_job_switch_keeps_hidden_drafts_and_restores_hydraulic_tabs():
@@ -386,7 +386,7 @@ def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch
     assert tools.compute_phase_status(app.session_state)['phase7']['level']!='ok'
     assert prepare_calculations(app.session_state.to_dict())
     for b in list(app.button):
-        if b.label=='Confirm measured lab results' and not b.disabled:app.button(key=b.key).click().run()
+        if (b.label == "Confirm Measured Lab Results" and (b.key or "").startswith("_confirm_lab_btn_")) and not b.disabled:app.button(key=b.key).click().run()
     restored=case.app(audit.round_trip(app.session_state.to_dict()))
     restored.session_state[pumping.SIMULATION_PREFERENCE]=False
     case.export(restored)

@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 from tests.hpna03c_compatibility import ux_b1_historical_source
 from test_round13b_b3_ct_schematic import before_typo02a_display, before_typo02ar_repair
 """Whole-psi Word presentation without changing measured/automatic state."""
@@ -60,15 +61,15 @@ def test_normal_review_fresh_restore_direct_export_all_pressure_consumers(manual
         case.phase(app, "phase2_3")
         app.text_input(key="_w_bhsp").set_value(manual).run()
         case.phase(app, "phase7")
-        next(b for b in app.button if b.label == "Sync with Phase V").click().run()
+        next(b for b in app.button if b.label == 'Sync With Phase V').click().run()
     case.phase(app, "phase7")
-    assert any(f"BHSP: {expected} psi" in paragraph.value for paragraph in app.markdown)
+    assert [m.value for m in app.metric if m.label == "BHSP (psi)"] == [str(expected)]
     audit.keyed_lab_widget(app, "checkbox", "_comp_main_uca_selected_", "UCA").check().run()
     for field, label in (("cs_8", "CS @ 08:00"), ("cs_12", "CS @ 12:00"), ("cs_24", "CS @ 24:00")):
         audit.keyed_lab_widget(app, "number_input", f"_comp_main_uca_{field}_", label).set_value(100.0).run()
     assert all(app.session_state["lab_qc_params"]["Main"]["compressive"]["uca"][field] == 100.0
                for field in ("cs_8", "cs_12", "cs_24"))
-    next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+    legacy_lab_button(app).click().run()
     saved = audit.round_trip(app.session_state.to_dict())
     raw = saved["well_data"]["bhsp"]
     assert raw == (manual if manual is not None else "5467.200000000001")

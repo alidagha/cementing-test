@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 12C: catalog registration through the existing cement additive paths."""
 from tests.hpna03c_compatibility import uat26_a_accepted_source
 
@@ -170,8 +171,8 @@ def project():
     app.session_state["cement_additives_dfs"]["Main"] = stale_row()
     CASE.phase(app, "phase5")
     CASE.phase(app, "phase7")
-    next(b for b in app.button if b.label == "Sync with Phase V").click().run()
-    next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+    next(b for b in app.button if b.label == 'Sync With Phase V').click().run()
+    legacy_lab_button(app).click().run()
     CASE.healthy(app)
     ensure_current_centralizer(app.session_state)
     state = app.session_state.to_dict()
@@ -194,9 +195,9 @@ def test_real_phase7_drift_and_sync_preserve_lot(project):
     after = ps.lab_source_signature(app.session_state, "Main")
     assert after != before
     assert app.session_state["lab_source_signatures"]["Main"] != after
-    assert any("Formulation Drift" in warning.value for warning in app.warning)
+    assert any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in warning.value for warning in app.warning)
     assert any("Phase VII" in issue for issue in ps.prepare_calculations(app.session_state.to_dict()))
-    next(b for b in app.button if b.label == "Sync with Phase V").click().run()
+    next(b for b in app.button if b.label == 'Sync With Phase V').click().run()
     CASE.healthy(app)
     row = app.session_state["lab_grid_dfs"]["Main"].loc[lambda df: df["Material"] == NAME].iloc[0]
     assert row["Concentration"] == "0.75"
@@ -204,7 +205,7 @@ def test_real_phase7_drift_and_sync_preserve_lot(project):
     assert row["Lot No"] == "SODIUM-LOT-12C"
     assert app.session_state["lab_source_signatures"]["Main"] == after
     assert not app.session_state["lab_qc_params"]["Main"]["reviewed"]
-    next(b for b in app.button if b.label == "Confirm measured lab results").click().run()
+    legacy_lab_button(app).click().run()
     assert eng.compute_phase_status(app.session_state)["phase7"]["level"] == "ok"
 
 

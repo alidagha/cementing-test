@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Round 4 Batch 2: formatted displays must not round canonical results."""
 from test_audit_regressions import presentation_widget, phase5_owner_key, lab_widget_key
 from copy import deepcopy
@@ -153,8 +154,8 @@ class Round4Precision(unittest.TestCase):
         self.assertEqual(restored.session_state['cement_params']['Main'], original)
         result = self.assert_auto_precision(restored.session_state.to_dict())
         self.phase(restored, 'phase7')
-        next(b for b in restored.button if b.label == 'Sync with Phase V').click().run()
-        next(b for b in restored.button if b.label == 'Confirm measured lab results').click().run()
+        next(b for b in restored.button if b.label == 'Sync With Phase V').click().run()
+        legacy_lab_button(restored).click().run()
         for field, key in [('base_fluid', METRICS[0]), ('mix_water', METRICS[1]), ('mix_fluid', METRICS[2])]:
             self.assertEqual(restored.session_state['lab_payload_Main'][field], result[key])
         self.export(restored, build_timeout=120)
@@ -177,7 +178,7 @@ class Round4Precision(unittest.TestCase):
 
     def test_manual_yield_remains_exact_entered_value_across_auto_and_restore(self):
         app = self.benchmark_app()
-        next(w for w in app.checkbox if w.label == 'Manual Override (Custom Yield/Water)').check().run()
+        next(w for w in app.checkbox if w.label == 'Manual Override (Yield & Fresh Water)').check().run()
         next(w for w in app.number_input if w.label == 'Custom Yield (cuft/sk)').set_value(1.321).run()
         next(w for w in app.number_input if w.label == 'Custom Fresh Water (bbl)').set_value(123.4).run()
         self.phase(app, 'phase2_3'); self.phase(app, 'phase5')
@@ -190,7 +191,7 @@ class Round4Precision(unittest.TestCase):
         self.assertEqual(refresh_cement_calculations(state), [])
         self.assertEqual((state['cement_params']['Main']['yield'], state['cement_params']['Main']['mix_water']),
                          (1.321, 123.4))
-        next(w for w in restored.checkbox if w.label == 'Manual Override (Custom Yield/Water)').uncheck().run()
+        next(w for w in restored.checkbox if w.label == 'Manual Override (Yield & Fresh Water)').uncheck().run()
         self.assert_auto_precision(restored.session_state.to_dict())
-        next(w for w in restored.checkbox if w.label == 'Manual Override (Custom Yield/Water)').check().run()
+        next(w for w in restored.checkbox if w.label == 'Manual Override (Yield & Fresh Water)').check().run()
         self.assertEqual(restored.session_state['cement_params']['Main']['yield'], 1.321)

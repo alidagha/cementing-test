@@ -169,7 +169,7 @@ class TerminalPrecision(unittest.TestCase):
         for field, key in (('yield', 'yield_ft3_per_sk'), ('mix_water', 'field_water_bbl'),
                            ('total_sacks', 'field_sacks'), ('solution', 'field_solution_bbl')):
             self.assertEqual(p[field], result[key])
-        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh water'),
+        self.assertEqual(next(m.value for m in app.metric if m.label == 'Fresh Water'),
                          f"{result['field_water_bbl']:.2f} bbl")
         self.assertEqual(source, lab_source_signature(app.session_state, 'Main'))
         self.assertEqual(reviewed, app.session_state['lab_qc_params']['Main'])

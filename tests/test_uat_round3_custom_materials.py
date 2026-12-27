@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """R3-06–09: real project custom identities use the existing Density/SG path."""
 from test_audit_regressions import presentation_widget, lab_widget_key
 from copy import deepcopy
@@ -167,8 +168,8 @@ class TrueCustomUAT(unittest.TestCase):
                                       custom(name='LQ-X',kind='Local Liquid',state='Liquid',sg=1.15)])
                 app.session_state['cement_additives_dfs']['Main'] = frame.copy()
                 self.phase(app,'phase5'); self.phase(app,'phase7')
-                next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+                legacy_lab_button(app).click().run()
                 self.assertEqual(compute_phase_status(app.session_state)['phase7']['level'],'ok')
                 before = lab_source_signature(app.session_state,'Main')
                 for field,value in [('Material Type','Another Type'),('Name','Another Name'),('Physical State','Liquid'),

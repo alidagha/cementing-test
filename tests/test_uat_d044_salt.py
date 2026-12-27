@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Owner-approved D044 60 F dissolved-salt authority and review propagation."""
 import unittest
 from copy import deepcopy
@@ -132,15 +133,15 @@ class D044SaltUAT(unittest.TestCase):
                 app.session_state['cement_additives_dfs']['Main'] = pd.concat([
                     app.session_state['cement_additives_dfs']['Main'], salt_frame(pct)], ignore_index=True)
                 self.phase(app, 'phase5'); self.phase(app, 'phase7')
-                next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+                legacy_lab_button(app).click().run()
             if manual:
                 draft = audit.round_trip(app.session_state.to_dict())
                 draft['lab_grid_dfs']['Main'].loc[0, 'Mass'] = '777.7'
                 draft['lab_grid_dfs']['Main'].loc[0, 'Lot No'] = 'D044-V1-MANUAL-LOT'
                 draft['lab_qc_params']['Main']['reviewed'] = False
                 app = self.app(draft); self.phase(app, 'phase7')
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                legacy_lab_button(app).click().run()
             state = audit.round_trip(app.session_state.to_dict())
             self.assertEqual(state['lab_source_signatures']['Main'], ps.lab_source_signature(state, 'Main'))
             self.assertTrue(state['lab_qc_params']['Main']['reviewed'])
@@ -153,8 +154,8 @@ class D044SaltUAT(unittest.TestCase):
             with self.subTest(action=action):
                 app = self.app(deepcopy(state)); self.assert_export_blocked(app)
                 self.phase(app, 'phase7')
-                self.assertTrue(any('Formulation Drift' in w.value for w in app.warning))
-                next(b for b in app.button if b.label==action).click().run()
+                self.assertTrue(any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in w.value for w in app.warning))
+                next(b for b in app.button if b.label=={'Sync with Phase V':'Sync With Phase V', 'Keep reviewed lab entries':'Keep Existing Lab Entries'}.get(action,action)).click().run()
                 current = app.session_state.to_dict()
                 self.assertFalse(current['lab_qc_params']['Main']['reviewed'])
                 self.assertEqual(current['material_property_schema'], 1)
@@ -168,7 +169,7 @@ class D044SaltUAT(unittest.TestCase):
                 pd.testing.assert_frame_equal(current['lab_grid_dfs']['Main'], expected)
                 self.assertEqual(expected.iloc[0]['Lot No'], 'D044-V1-MANUAL-LOT')
                 self.assert_export_blocked(app); self.phase(app, 'phase7')
-                next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+                legacy_lab_button(app).click().run()
                 restored = self.app(audit.round_trip(app.session_state.to_dict())); self.export(restored)
                 doc = Document(BytesIO(restored.session_state['_compiled_doc_bytes']))
                 text = '\n'.join(c.text for t in doc.tables for r in t.rows for c in r.cells)
@@ -184,7 +185,7 @@ class D044SaltUAT(unittest.TestCase):
                 self.assertEqual(signature, ps.lab_source_signature(state, 'Main'))
                 self.assertEqual(ps.prepare_calculations(state), [])
                 restored = self.app(audit.round_trip(state)); self.phase(restored, 'phase7')
-                self.assertFalse(any('Formulation Drift' in w.value for w in restored.warning))
+                self.assertFalse(any('Formulation review required: quantities or well references changed. Sync quantities, or keep existing Lab entries and review the measurements.' in w.value for w in restored.warning))
                 self.assertEqual(restored.session_state['lab_qc_params']['Main'], qc)
                 pd.testing.assert_frame_equal(restored.session_state['lab_grid_dfs']['Main'], grid)
                 self.export(restored)
@@ -194,8 +195,8 @@ class D044SaltUAT(unittest.TestCase):
         app.session_state['cement_additives_dfs']['Main'] = pd.concat([
             app.session_state['cement_additives_dfs']['Main'], salt_frame(18.)], ignore_index=True)
         self.phase(app, 'phase5'); self.phase(app, 'phase7')
-        next(b for b in app.button if b.label=='Sync with Phase V').click().run()
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        next(b for b in app.button if b.label=='Sync With Phase V').click().run()
+        legacy_lab_button(app).click().run()
         state = deepcopy(app.session_state.to_dict())
         state['lab_grid_dfs']['Main'].loc[0,'Mass'] = '777.7'
         state['lab_grid_dfs']['Main'].loc[0,'Lot No'] = 'D044-MANUAL-LOT'
@@ -212,11 +213,11 @@ class D044SaltUAT(unittest.TestCase):
         app = self.app(audit.round_trip(state)); self.assert_export_blocked(app)
         self.phase(app,'phase7')
         old = app.session_state['lab_grid_dfs']['Main'].copy(deep=True)
-        next(b for b in app.button if b.label=='Keep reviewed lab entries').click().run()
+        next(b for b in app.button if b.label=='Keep Existing Lab Entries').click().run()
         pd.testing.assert_frame_equal(app.session_state['lab_grid_dfs']['Main'], old)
         self.assertFalse(app.session_state['lab_qc_params']['Main']['reviewed'])
         self.assert_export_blocked(app); self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.export(app)
         text = '\n'.join(c.text for t in Document(BytesIO(app.session_state['_compiled_doc_bytes'])).tables for r in t.rows for c in r.cells)
         self.assertIn('777.7', text); self.assertIn('D044-MANUAL-LOT', text)
@@ -225,7 +226,7 @@ class D044SaltUAT(unittest.TestCase):
     def test_old_salt_review_sync_confirm_fresh_direct_word_and_full_precision(self):
         state = self.old_review_app(); app = self.app(audit.round_trip(state)); self.assert_export_blocked(app)
         self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Sync with Phase V').click().run()
+        next(b for b in app.button if b.label=='Sync With Phase V').click().run()
         s=app.session_state.to_dict(); p=s['cement_params']['Main']
         expected=build_lab_df_from_phase5(s['cement_additives_dfs']['Main'], slurry_weight_pcf=118., slurry_volume_bbl=50., cmt_sg=p['cmt_sg'], existing_df=state['lab_grid_dfs']['Main'], recalculate_mass=True)
         pd.testing.assert_frame_equal(s['lab_grid_dfs']['Main'], expected)
@@ -233,7 +234,7 @@ class D044SaltUAT(unittest.TestCase):
         self.assertNotEqual(expected.iloc[0]['Mass'],'777.7')
         self.assertFalse(s['lab_qc_params']['Main']['reviewed'])
         self.assert_export_blocked(app); self.phase(app,'phase7')
-        next(b for b in app.button if b.label=='Confirm measured lab results').click().run()
+        legacy_lab_button(app).click().run()
         self.export(app)
         restored=self.app(audit.round_trip(app.session_state.to_dict())); self.export(restored)
         s=restored.session_state.to_dict()

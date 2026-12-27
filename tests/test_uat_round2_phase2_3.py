@@ -39,13 +39,9 @@ class Round2Phase23UAT(unittest.TestCase):
 
     def confirm_lab(self, app):
         self.phase(app, 'phase7')
-        keep = next((b for b in app.button if b.label == 'Keep reviewed lab entries'), None)
-        if keep:
-            keep.click().run()
-        confirm = next((b for b in app.button if b.label == 'Confirm measured lab results'), None)
-        if confirm:
-            self.assertFalse(confirm.disabled)
-            confirm.click().run()
+        for fluid in ('Main', 'Displacement Fluid'):
+            audit.keep_existing_lab_entries(app, fluid)
+            audit.AuditRegressions().review_measured_lab(app, fluid)
         self.healthy(app)
 
     def word_excess(self, doc):

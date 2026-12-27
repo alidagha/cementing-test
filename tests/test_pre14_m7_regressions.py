@@ -54,7 +54,7 @@ def test_legacy_top_requires_explicit_repair_before_mount(reviewed_plug, depth, 
     assert app.session_state["cement_params"]["Main"]["top_depth"] == depth
     next(b for b in app.button if b.label == "Apply corrected values").click().run()
     case.healthy(app)
-    assert presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False).value == 1250.25
+    assert presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False).value == 1250.25
     assert app.session_state["cement_params"]["Main"]["top_depth"] == 1250.25
     case.phase(app, "phase2_3")
     case.phase(app, "phase5")

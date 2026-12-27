@@ -217,16 +217,16 @@ def test_direct_report_consumers_cannot_generate_ordinary_plug_text(consumer):
 def test_live_navigation_main_toc_and_save_restore():
     app = CASE.app(state())
     CASE.phase(app, "phase2_3")
-    assert not any(w.label == "Target shoe / treatment depth source" for w in app.selectbox)
+    assert not any(w.label == 'Target Depth Source' for w in app.selectbox)
     assert any("3527 m MD" in w.value for w in app.caption)
     assert not any("Unsupported" in w.value for w in app.warning)
     table = app.session_state["hardware_table"]
     assert pd.isna(table.iloc[0]["ID (in)"])
     CASE.phase(app, "phase4")
-    assert {w.label for w in app.checkbox} >= {"Main", "Pre Flush", "Spacer Ahead"}
+    assert {w.label for w in app.checkbox} >= {"Main", 'Pre-flush', "Spacer Ahead"}
     assert not {w.label for w in app.checkbox} & {"Lead", "Lead #1", "Lead #2", "Tail", "Scavenger"}
     CASE.phase(app, "phase5")
-    top = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of cement depth (m MD)', prefix=False)
+    top = presentation_widget(app, 'number_input', phase5_owner_key(app, 'Main', 'top_depth'), 'Top of Cement Depth (m MD)', prefix=False)
     top.set_value(3460.).run()
     CASE.phase(app, "phase7")
     restored = CASE.app(audit.round_trip(app.session_state.to_dict()))

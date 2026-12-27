@@ -1,3 +1,4 @@
+from test_audit_regressions import legacy_lab_button
 """Final Round-9 certification through real execution, restore and Word boundaries."""
 from copy import deepcopy
 from io import BytesIO
@@ -318,7 +319,7 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
         app.session_state["lab_qc_params"]["Main"]["rheology"]["bhct_down"] = {
             "selected": True, "readings": readings(), "gel_10_sec": "8", "gel_10_min": "12"}
         case.phase(app, "phase7")
-        next(button for button in app.button if button.label == "Confirm measured lab results").click().run()
+        legacy_lab_button(app).click().run()
         assert not app.exception and not app.error
     state = app.session_state.to_dict()
     if zones:
