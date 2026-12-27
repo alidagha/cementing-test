@@ -769,10 +769,13 @@ def render():
         def reference(value):
             return "—" if value is None or (isinstance(value, str) and not value.strip()) else value
 
-        st.markdown(f"BHCT (°F): {reference(bhct)} | BHST (°F): {reference(bhst)}")
-        if any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries):
+        cement_references = any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries)
+        reference_columns = st.columns(3 if cement_references else 2)
+        reference_columns[0].metric("BHCT (°F)", str(reference(bhct)))
+        reference_columns[1].metric("BHST (°F)", str(reference(bhst)))
+        if cement_references:
             pressure = _bhsp_display(st.session_state.get("well_data", {}).get("bhsp", ""))
-            st.markdown(f"BHSP (psi): {reference(pressure)}")
+            reference_columns[2].metric("BHSP (psi)", str(reference(pressure)))
         st.caption("Source: Phase II & III")
     tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else
                     "Pre-flush" if s == "Pre Flush" else
@@ -865,7 +868,7 @@ def render():
                         f"slurry density {slurry_den:.1f} pcf is outside the realistic "
                         "75-180 pcf range for a cement slurry")
             except ValueError as exc:
-                st.error(f"{slurry}: invalid Phase IV/V input ({exc}). Correct it before syncing lab quantities.")
+                st.error(f"{slurry}: invalid input from Phase IV or Phase V ({exc}). Correct it before syncing lab quantities.")
                 continue
             
             phase5_df = st.session_state.get("cement_additives_dfs", {}).get(slurry, pd.DataFrame())

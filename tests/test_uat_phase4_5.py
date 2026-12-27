@@ -231,6 +231,30 @@ def test_u23_b3_preflush_preparation_is_separate_from_pumped(kind,salt,wash):
     assert p['base_wash_gal']==(150. if wash else 0.)
     assert p['base_nacl_lbs']==(6300. if salt else 0.)
     assert (cfg,info)==before
+    case = audit.AuditRegressions()
+    app = case.app({"job_type": 'CSG 9 5/8"', "mud_density": "90",
+        "fluids_config": {"active": ["Pre Flush", "Displacement Fluid"], "params": {
+            "Pre Flush": {"volume": 50., "density": "75", "pump_rate": "4"},
+            "Displacement Fluid": {"volume": 5., "pump_rate": "4"}}},
+        "preflush_config": deepcopy(cfg)})
+    case.phase(app, "phase4")  # Commit the authoritative projected fluid_data before consuming it.
+    case.phase(app, "phase6"); case.healthy(app)
+    expected = {"Programmed Volume (bbl)": "50.0", "Target Density (pcf)": "75.0",
+                "Preparation Water (Including Dead Volume)": "60.0 bbl"}
+    if salt: expected["NaCl (lb)"] = f"{salt:.1f}"
+    if wash: expected["Chemical Wash (gal)"] = f"{wash:.1f}"
+    assert {m.label: m.value for m in app.metric} == expected
+    assert len(app.metric) == len(expected)
+    if kind == "Fresh Water Only":
+        note = "**Generated Note:** Pump **50.0 bbl** Fresh Water ahead as mechanical wash."
+    elif not salt:
+        note = "**Generated Note:** Mix **180.0 gal** Chemical Wash in **60.0 bbl** Fresh Water."
+    elif not wash:
+        note = "**Generated Note:** Dissolve **7560.0 lbs** NaCl in **60.0 bbl** Fresh Water."
+    else:
+        note = "**Generated Note:** Dissolve **7560.0 lbs** NaCl and mix **180.0 gal** Chemical Wash in **60.0 bbl** Fresh Water."
+    assert [i.value for i in app.info if "**Generated Note:**" in i.value] == [note]
+    assert app.session_state["fluids_config"]["params"]["Pre Flush"]["volume"] == 50.
 
 
 @pytest.mark.parametrize('dead',[None,'',True,-1.,float('nan'),float('inf'),'bad'])

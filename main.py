@@ -309,11 +309,11 @@ def _header_caption_text(value, fallback):
 _summary_rig = _header_caption_text(st.session_state.get("rig_name"), "Rig not set")
 _summary_well = _header_caption_text(st.session_state.get("well_name"), "Untitled Well")
 _summary_job = _header_caption_text(st.session_state.get("job_type"), "Job Type not set")
-_app_header_slot.caption(f"📍 **{_summary_rig} — {_summary_well} — {_summary_job}**")
+_app_header_slot.caption(f"**{_summary_rig} — {_summary_well} — {_summary_job}**")
 
 _app_header_slot.markdown("---")
 
-_project_manager_slot.title("Project manager")
+_project_manager_slot.title("Project Manager")
 
 # 1. Export / Download Project
 project_filename = cementing_program_basename(st.session_state.get("doc_control", {})) + ".json"
@@ -635,14 +635,13 @@ else:
                             != _project_comparison_signature(json.dumps(
                                 serialize_item({"report_date": date.today()}))))
 if _has_unsaved_changes:
-    _project_manager_slot.warning("⚠️ You have unsaved changes.")
-    _project_manager_slot.caption("Prepare, then download to save.")
+    _project_manager_slot.warning("You have unsaved changes. Prepare, then download to save.")
 elif st.session_state.get("_saved_from_upload"):
-    _project_manager_slot.caption("💾 Project loaded. Download again after editing.")
+    _project_manager_slot.caption("Project loaded. Download again after editing.")
 elif st.session_state.get("_saved_at"):
-    _project_manager_slot.caption(f"💾 All changes saved at {st.session_state['_saved_at']}.")
+    _project_manager_slot.caption(f"All changes saved at {st.session_state['_saved_at']}.")
 else:
-    _project_manager_slot.caption("💾 No autosave. Download your project before closing.")
+    _project_manager_slot.caption("No autosave. Download your project before closing.")
 
 def _clear_all_session_data(preserved_keys=None):
     """Wipes all well/project data from session_state, keeping only the

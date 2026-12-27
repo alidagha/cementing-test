@@ -152,9 +152,14 @@ def test_b10_effective_pv_yp_and_fluid_density_remain_visible():
         app.text_input(key='_w_plastic_viscosity').set_value(pv).run()
         app.text_input(key='_w_yield_point').set_value(yp).run()
         text = [m.value for m in app.markdown]
-        suffix = ' (range mean)' if '-' in pv else ''
-        assert f'↳ Effective: **{expected_pv:.1f} cP**'+suffix in text
-        assert f'↳ Effective: **{expected_yp:.1f} lb/100ft²**'+suffix in text
+        assert app.text_input(key='_w_plastic_viscosity').value == pv
+        assert app.text_input(key='_w_yield_point').value == yp
+        if '-' in pv:
+            assert f'↳ Effective: **{expected_pv:.1f} cP** (range mean)' in text
+            assert f'↳ Effective: **{expected_yp:.1f} lb/100 ft²** (range mean)' in text
+        else:
+            assert not any(t.startswith('↳ Effective:') and ' cP**' in t for t in text)
+            assert not any(t.startswith('↳ Effective:') and ' lb/100 ft²**' in t for t in text)
         assert app.session_state['effective_pv'] == expected_pv
         assert app.session_state['effective_yp'] == expected_yp
     case.phase(app,'phase4'); app.checkbox(key='chk_fluid_Main').check().run()

@@ -2371,7 +2371,7 @@ def render():
     # warnings contradicted each other on the same screen. Reuse the export
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
-        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
+        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II & III and the slurry tops in Phase V.")
     with summary_editor_slot:
         _render_report_editor("exec_summary_text", specs["exec_summary_text"],
                               "Executive Summary Text", 240,

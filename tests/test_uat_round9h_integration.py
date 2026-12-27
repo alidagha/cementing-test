@@ -81,7 +81,7 @@ def test_all_jobs_navigate_without_implicit_execution_or_false_completion(job):
                     adapter.geometry_for_zones(app.session_state)
                 assert [warning.value for warning in app.warning
                         if str(geometry_fault.value) in warning.value] == [
-                    f"Complete current geometry in Phase II/III: {geometry_fault.value}"]
+                    f"Complete current geometry in Phase II & III: {geometry_fault.value}"]
                 assert not any(button.key in ("_centralizer_execute", "_centralizer_optimize")
                                for button in app.button)
             assert not app.session_state.get("_centralizer_result")

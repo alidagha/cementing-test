@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat28_i
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 9F project-owned Phase IX inputs; Word readiness remains advisory."""
 from copy import deepcopy
@@ -1370,7 +1371,7 @@ def test_uat28_f_strict_display_inverse_rejects_mutation_and_preserves_older_lay
     import subprocess
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat28_h, before_uat28_f, UAT28_F_PARENT, UAT28_F_PHASE9_PINS, before_gux_r4
-    name='phase_9_centralizer.py';source=before_uat28_h(Path(name).read_bytes(), name);parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
+    name='phase_9_centralizer.py';source=before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name);parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest()==UAT28_F_PHASE9_PINS[0]
     assert before_uat28_f(source,name)==parent
     assert before_gux_r4(parent,name)

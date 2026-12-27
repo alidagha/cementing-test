@@ -193,13 +193,19 @@ def _render_spacer_system(load_sig):
     volume = safe_float(source.get("volume"), None)
     programmed = "Not set" if volume is None else f"{volume:.1f}"
     with ui_sections.section_panel("phase6_mud_design", "Fluid Design"):
-        st.markdown(f"Programmed Volume (bbl): **{programmed}**")
-        try:
-            weight = mud_system_spacer_density(state)
-        except ValueError:
-            st.warning("Enter valid Mud Weight in Phase II & III.")
-        else:
-            st.markdown(f"Mud Weight (pcf): **{weight:.1f}**")
+        volume_column, weight_column = st.columns(2)
+        with volume_column:
+            if programmed == "Not set":
+                st.markdown(f"Programmed Volume (bbl): **{programmed}**")
+            else:
+                st.metric("Programmed Volume (bbl)", programmed)
+        with weight_column:
+            try:
+                weight = mud_system_spacer_density(state)
+            except ValueError:
+                st.warning("Enter valid Mud Weight in Phase II & III.")
+            else:
+                st.metric("Mud Weight (pcf)", f"{weight:.1f}")
         st.caption("Programmed volume: Phase IV. Mud Weight: Phase II & III.")
     with ui_sections.section_panel("phase6_mud_preparation", "Preparation & Dosage"):
         for column, field, label, default in zip(
@@ -223,8 +229,9 @@ def _render_spacer_system(load_sig):
         st.warning(str(exc))
     else:
         with ui_sections.section_panel("phase6_mud_requirements", "Material Requirements"):
-            st.markdown(f"Required Mud (Including Dead Volume): **{round_half_up(recipe['required_mud_bbl'], 1):,.1f} bbl**")
-            st.markdown(f"Required Magneset Thinner: **{round_half_up(recipe['required_thinner_lb'], 1):,.1f} lb**")
+            mud_column, thinner_column = st.columns(2)
+            mud_column.metric("Required Mud (Including Dead Volume)", f"{round_half_up(recipe['required_mud_bbl'], 1):,.1f} bbl")
+            thinner_column.metric("Required Magneset Thinner", f"{round_half_up(recipe['required_thinner_lb'], 1):,.1f} lb")
 
 
 def _standalone_field_display(recipe):
@@ -249,8 +256,17 @@ def _render_conventional_design():
     except ValueError:
         density = "Not set or invalid"
     with ui_sections.section_panel("phase6_conventional_design", "Fluid Design"):
-        st.markdown(f"Programmed Volume (bbl): **{programmed}**")
-        st.markdown(f"Target Density (pcf): **{density}**")
+        volume_column, density_column = st.columns(2)
+        with volume_column:
+            if programmed == "Not set or invalid":
+                st.markdown(f"Programmed Volume (bbl): **{programmed}**")
+            else:
+                st.metric("Programmed Volume (bbl)", programmed)
+        with density_column:
+            if density == "Not set or invalid":
+                st.markdown(f"Target Density (pcf): **{density}**")
+            else:
+                st.metric("Target Density (pcf)", density)
         st.caption("Source: Phase IV")
 
 
@@ -300,8 +316,9 @@ def _render_standalone_spacer(load_sig):
         st.warning(str(exc))
         return
     with ui_sections.section_panel("phase6_conventional_requirements", "Material Requirements"):
-        st.markdown(f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**")
-        st.markdown(f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**")
+        target_column, gross_column = st.columns(2)
+        target_column.metric("Fresh Water (Target Batch)", f"{recipe['water_base_bbl']:.2f} bbl")
+        gross_column.metric("Fresh Water (Including Dead Volume)", f"{recipe['water_total_bbl']:.2f} bbl")
         with st.container(key="b8_static_spacer_additives", border=False, gap=None):
             display = pd.DataFrame(_standalone_field_display(recipe)).rename(columns={
                 "Name": "Material", "lbs or gal": "Target Batch",
@@ -349,10 +366,11 @@ def _render_preflush(load_sig, fluid_data):
         pf_info["effective_density"] = pf_eff_density
         pf_density_str = str(pf_info["density"])
         render_preflush_material_name(title_case=True)
-        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f}**")
+        volume_column, density_column = st.columns(2)
+        volume_column.metric("Programmed Volume (bbl)", f"{pf_vol:.1f}")
         is_range = any(c in pf_density_str for c in "-/")
         density_display = pf_density_str if is_range else f"{pf_eff_density:.1f}"
-        st.markdown(f"Target Density (pcf): **{density_display}**")
+        density_column.metric("Target Density (pcf)", density_display)
         st.caption("Source: Phase IV")
         if is_range:
             st.caption(f"Effective density: {pf_eff_density:.1f} pcf (range mean).")
@@ -426,11 +444,15 @@ def _render_preflush(load_sig, fluid_data):
             pf_cfg["wash_multiplier"] = wash_mult
     if payload is not None:
         with ui_sections.section_panel("phase6_preflush_requirements", "Material Requirements"):
-            st.info(f"Preparation Water (Including Dead Volume): **{water_amt:.1f} bbl**")
-            if selected_type in ("Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"):
-                st.info(f"NaCl (lb): **{nacl_amt:.1f}**")
-            if selected_type in ("Water + Chemical Wash", "Combined (Water + NaCl + Wash)"):
-                st.info(f"Chemical Wash (gal): **{wash_amt:.1f}**")
+            st.metric("Preparation Water (Including Dead Volume)", f"{water_amt:.1f} bbl")
+            if selected_type == "Combined (Water + NaCl + Wash)":
+                salt_column, wash_column = st.columns(2)
+                salt_column.metric("NaCl (lb)", f"{nacl_amt:.1f}")
+                wash_column.metric("Chemical Wash (gal)", f"{wash_amt:.1f}")
+            elif selected_type == "Brine (Water + NaCl)":
+                st.metric("NaCl (lb)", f"{nacl_amt:.1f}")
+            elif selected_type == "Water + Chemical Wash":
+                st.metric("Chemical Wash (gal)", f"{wash_amt:.1f}")
             if selected_type == "Fresh Water Only":
                 st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
             elif selected_type == "Water + Chemical Wash":

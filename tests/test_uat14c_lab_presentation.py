@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat28_i
 from tests.hpna03c_compatibility import before_uat28_h
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Owner-approved 14C presentation and retained measured-source boundaries."""
@@ -70,6 +71,15 @@ def test_original_cement_qc_controls_and_visual_order(cement):
         assert len(direct) == {"Main": 7, "Displacement Fluid (Mud)": 0}[tab.label]
     result = eng.validate_lab_rheology(cement['lab_qc_params']['Main'], 'Main')
     assert result['bhct_down']['iod'] is not None
+    # The existing density rejection keeps its exact cause/severity; only its
+    # human-facing phase reference is restated by I05.
+    CASE.phase(app, 'phase4')
+    app.text_input(key='den_Main').set_value('70').run()
+    CASE.phase(app, 'phase7')
+    assert 'Main: invalid input from Phase IV or Phase V (slurry density 70.0 pcf is outside the realistic 75-180 pcf range for a cement slurry). Correct it before syncing lab quantities.' in [e.value for e in app.error]
+    main_tab = next(tab for tab in app.tabs if tab.label == 'Main')
+    assert not [b for b in main_tab.button if b.label == 'Confirm Measured Lab Results']
+    assert app.session_state['fluids_config']['params']['Main']['density'] == '70'
 
 
 def test_phase6_neutral_original_heading():
@@ -423,8 +433,8 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
     state = spacer_state(job='CSG 9 5/8"'); app = CASE.app(state); CASE.phase(app,'phase6')
     recipe = formulation_from_state(app.session_state)
     values = [m.value for m in app.markdown]
-    assert f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**" in values
-    assert f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**" in values
+    assert [m.value for m in app.metric if m.label == "Fresh Water (Target Batch)"] == [f"{recipe['water_base_bbl']:.2f} bbl"]
+    assert [m.value for m in app.metric if m.label == "Fresh Water (Including Dead Volume)"] == [f"{recipe['water_total_bbl']:.2f} bbl"]
     assert 'Doses per bbl fresh water, including Defoamer; final column includes dead volume for every material.' not in values
     closure = f"Mixed volume: {recipe['mixed_volume_bbl']:.1f} bbl; programmed pumped volume: {recipe['pumped_volume_bbl']:.1f} bbl. Closure residuals — mass: {recipe['closure']['mass_lb']:.3g} lb; volume: {recipe['closure']['volume_bbl']:.3g} bbl; density: {recipe['closure']['density_pcf']:.3g} pcf."
     assert closure not in values
@@ -437,6 +447,28 @@ def test_b10_spacer_and_lab_copy_retains_real_source_and_closure():
     assert sum('Blend &amp; Additives (600 mL Cup)</h3>' in m.value for m in app.markdown) == 1
     CASE.healthy(app)
 
+    assert [m.label for m in app.metric if m.label.startswith("BH")] == ["BHCT (°F)", "BHST (°F)"]
+    assert [m.value for m in app.metric if m.label == "BHCT (°F)"] == [str(app.session_state["well_data"]["bhct"])]
+    assert [m.value for m in app.metric if m.label == "BHST (°F)"] == [str(app.session_state["well_data"]["bhst"])]
+    # Pure render fixture: unfinished references and actual zero stay distinct;
+    # no Lab review or export admission is forged by this display control.
+    from streamlit.testing.v1 import AppTest
+    for bhct, bhst, shown in ((None, " ", ["—", "—"]), (0, 0, ["0", "0"])):
+        source = app.session_state.to_dict()
+        source["well_data"] = {**source["well_data"], "bhct": bhct, "bhst": bhst}
+        view = AppTest.from_string("import phase_7_lab; phase_7_lab.render()")
+        from project_state import is_project_key
+        for key, value in source.items():
+            if is_project_key(key):
+                view.session_state[key] = value
+        view.run()
+        assert not view.exception
+        assert [m.value for m in view.metric if m.label in ("BHCT (°F)", "BHST (°F)")] == shown
+        assert not [m for m in view.metric if m.label == "BHSP (psi)"]
+        assert [c.value for c in view.caption].count("Source: Phase II & III") == 1
+        assert view.session_state["well_data"]["bhct"] == bhct
+        assert view.session_state["well_data"]["bhst"] == bhst
+
 
 def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     import ast
@@ -447,7 +479,7 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name), name), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -459,14 +491,14 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name), name)
+        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
             with pytest.raises(AssertionError):
                 before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
-        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name))
+        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name))
         if name == "main.py":
             # GUX-R4: the two inline style blocks moved verbatim (tokenized)
             # into ui_sections.install_styles(); main.py itself now carries
@@ -649,7 +681,7 @@ def test_uat28_d_exact_parent_projection_and_mutation_negatives():
     from subprocess import check_output
     import pytest
     filename = "phase_6_spacer.py"
-    source = before_uat28_h(Path(filename).read_bytes(), filename)
+    source = before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename)
     parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
     assert before_uat28_d(source, filename) == parent
     assert before_gux_r4(parent, filename)
@@ -685,7 +717,7 @@ def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete()
 def test_uat28_e_strict_parent_projection_and_original_negative_boundaries():
     from tests.hpna03c_compatibility import before_uat28_e, UAT28_E_PARENT, UAT28_E_PHASE7_PINS, before_gux_r4
     name = 'phase_7_lab.py'
-    current = before_uat28_h(Path(name).read_bytes(), name)
+    current = before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name)
     parent = subprocess.check_output(['git', 'show', f'{UAT28_E_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest() == UAT28_E_PHASE7_PINS[0]
     assert before_uat28_e(current, name) == parent

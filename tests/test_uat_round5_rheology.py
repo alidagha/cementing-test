@@ -160,7 +160,7 @@ def test_first_edit_navigation_drafts_and_review_invalidation():
     case.phase(restored,'phase2_3')
     next(w for w in restored.number_input if w.label=='BHCT (°F)').set_value(155.0).run()
     case.phase(restored,'phase7')
-    assert sum(f"BHCT (°F): {restored.session_state['bhct']}" in c.value for c in restored.markdown)==1
+    assert [m.value for m in restored.metric if m.label == 'BHCT (°F)'] == [str(restored.session_state['bhct'])]
     for field in ('gel_10_sec','gel_10_min'):
         changed=deepcopy(saved['lab_qc_params']['Main']);changed['rheology']['surface_down'][field]='9'
         assert lab_review_signature(changed,saved['lab_grid_dfs']['Main']) != lab_review_signature(saved['lab_qc_params']['Main'],saved['lab_grid_dfs']['Main'])

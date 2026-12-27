@@ -296,7 +296,7 @@ def test_u23_metric_auto_manual_and_caption_authority():
     assert next(m.value for m in app.metric if m.label=='Equivalent Slurry Volume')==_equivalent_slurry_volume(vol,60,p['dead_vol'])
     assert 'Total Solution' not in [m.label for m in app.metric]
     app.session_state['rig_name']='Rig **45**';case.phase(app,'phase2_3')
-    caption=next(c.value for c in app.caption if c.value.startswith('📍'))
+    caption=next(c.value for c in app.caption if c.value.startswith('**Rig '))
     assert 'Rig \\*\\*45\\*\\*' in caption
 
 

@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat28_i
 """Round 2 Batch 3: explicit operational inputs and nullable slurry drafts."""
 
 from tests.hpna03c_compatibility import before_uat28_h
@@ -320,7 +321,7 @@ def test_uat28_b_fixed_phase4_inverse_preserves_historical_mutation_boundaries()
     import pytest
     from tests.hpna03c_compatibility import before_uat28_b, UAT28_B_PARENT, before_gux_r4, GUX_R4_BASE, before_uat28_c
     filename = "phase_4_fluids.py"
-    live = before_uat28_c(before_uat28_h(Path(filename).read_bytes(), filename), filename)
+    live = before_uat28_c(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename)
     parent = check_output(["git", "show", f"{UAT28_B_PARENT}:{filename}"])
     assert before_uat28_b(live, filename) == parent
     assert before_gux_r4(parent, filename) == check_output(["git", "show", f"{GUX_R4_BASE}:{filename}"])
@@ -341,7 +342,7 @@ def test_uat28_c_fixed_parent_inverse_and_mutation_boundaries():
     from tests.hpna03c_compatibility import before_uat28_c, UAT28_C_PARENT, UAT28_C_SOURCE_PINS
     import pytest
     for filename in UAT28_C_SOURCE_PINS:
-        live = before_uat28_h(Path(filename).read_bytes(), filename)
+        live = before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename)
         parent = check_output(["git", "show", f"{UAT28_C_PARENT}:{filename}"])
         assert before_uat28_c(live, filename) == parent
         for bad in (parent, live[:-1], live + b"# unauthorized\n", bytes([live[0] ^ 1]) + live[1:], live + live):

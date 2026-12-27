@@ -361,7 +361,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert app.session_state[sp.CONFIG_KEY]["barite_available_lb"] == 10000.
     assert app.session_state["cement_params"]["Main"]["dead_vol"] == 99.
     assert app.session_state["cement_params"]["Main"]["tank_name"] == "Cement Unit Tanks"
-    assert any(text.value == "Programmed Volume (bbl): **21.0**" for text in app.markdown)
+    assert [m.value for m in app.metric if m.label == "Programmed Volume (bbl)"] == ["21.0"]
 
 
 def test_phase4_invalid_scalar_callback_and_phase6_invalid_valid_invalid():
@@ -583,10 +583,13 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
     assert sp.formulation_from_state(app.session_state) == recipe
     assert source == original
     markdown = [item.value for item in app.markdown]
-    assert f"Programmed Volume (bbl): **{recipe['volume_bbl']:.1f}**" in markdown
-    assert f"Target Density (pcf): **{density:.1f}**" in markdown
-    assert f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**" in markdown
-    assert f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**" in markdown
+    for label, expected in (
+        ("Programmed Volume (bbl)", f"{recipe['volume_bbl']:.1f}"),
+        ("Target Density (pcf)", f"{density:.1f}"),
+        ("Fresh Water (Target Batch)", f"{recipe['water_base_bbl']:.2f} bbl"),
+        ("Fresh Water (Including Dead Volume)", f"{recipe['water_total_bbl']:.2f} bbl"),
+    ):
+        assert [m.value for m in app.metric if m.label == label] == [expected]
     assert recipe["water_total_bbl"] > recipe["water_base_bbl"]
     assert not any("Doses per bbl fresh water" in text or "Mixed volume:" in text
                    or "Closure residuals" in text for text in markdown)

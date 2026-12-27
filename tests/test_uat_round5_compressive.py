@@ -390,7 +390,7 @@ def test_r17_compressive_captions_share_basic_pressure_without_state_drift(valid
         case.healthy(app)
         captions = [c.value for c in app.markdown]
         (tmp_path/f'{label}-captions.json').write_text(json.dumps(captions,indent=2))
-        assert captions.count(f'BHSP (psi): {expected}') == 1
+        assert [m.value for m in app.metric if m.label == 'BHSP (psi)'] == [expected]
         bhst = app.session_state['well_data']['bhst']
         for title in ('UCA','Crush Test'):
             assert not any(c.startswith(title + ': Temperature = ') for c in captions)

@@ -232,7 +232,7 @@ def test_b6_one_application_title_and_same_interaction_well_identity(phase):
 def test_b10_compact_shell_keeps_unique_doc_facts_and_no_autosave():
     app = CASE.app()
     assert 'NIDC program metadata.' not in [x.value for x in app.caption]
-    assert '💾 No autosave. Download your project before closing.' in [x.value for x in app.caption]
+    assert 'No autosave. Download your project before closing.' in [x.value for x in app.caption]
     for key,value in [('_w_well_name','B10 Well'),('_w_rig_name','B10 Rig')]:
         app.text_input(key=key).set_value(value).run()
     summaries = [x.value for x in app.info if x.value.startswith('**Summary:**')]
@@ -242,8 +242,8 @@ def test_b10_compact_shell_keeps_unique_doc_facts_and_no_autosave():
     assert app.session_state['hole_size'] == next(x for x in app.text_input if x.label == 'Hole Size (in)').value
     assert app.session_state['cementing_method'] == next(x for x in app.selectbox if x.label == 'Cementing Method').value
     assert any('B10 Well' in x.value for x in app.caption)
-    assert any(x.value == 'You have unsaved changes.' for x in app.warning), [x.value for x in app.warning]
-    assert 'Prepare, then download to save.' in [x.value for x in app.caption]
+    assert [x.value for x in app.warning if 'unsaved changes' in x.value] == ['You have unsaved changes. Prepare, then download to save.']
+    assert 'Prepare, then download to save.' not in [x.value for x in app.caption]
 
 
 @pytest.mark.parametrize("active,rate,expected", [

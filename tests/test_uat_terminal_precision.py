@@ -112,8 +112,9 @@ class TerminalPrecision(unittest.TestCase):
         app.session_state['cement_params']['Main'].pop('total_sacks')
         with patch.object(report, 'prepare_calculations', return_value=[]):
             self.phase(app, 'phase10')
-        info = next(i.value for i in app.info if 'Total Cement Sacks' in i.value)
-        self.assertIn(f'{expected:.1f} sacks', info)
+        metrics = [m for m in app.metric if m.label == 'Total Cement Sacks']
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(metrics[0].value, f'{expected:.1f}')
         # Two raw counts round to 10.0 individually but must total 20.1.
         state['cement_params']['Main']['total_sacks'] = 10.04
         state['cement_params']['Lead'] = dict(p, total_sacks=10.04, top_mode='Surface')
@@ -125,8 +126,9 @@ class TerminalPrecision(unittest.TestCase):
         app = self.app(state)
         with patch.object(report, 'prepare_calculations', return_value=[]):
             self.phase(app, 'phase10')
-        info = next(i.value for i in app.info if 'Total Cement Sacks' in i.value)
-        self.assertIn('20.1 sacks', info)
+        metrics = [m for m in app.metric if m.label == 'Total Cement Sacks']
+        self.assertEqual(len(metrics), 1)
+        self.assertEqual(metrics[0].value, '20.1')
 
     def test_word_formatting_is_a_terminal_copy(self):
         context = {'slurries': [{'yield_cuft_sk': 1.811171284123,

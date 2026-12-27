@@ -185,7 +185,7 @@ def _render_schematic_inputs(load_sig):
     try:
         inputs = additional_drawing_inputs(st.session_state)
     except ValueError as exc:
-        st.warning(f"Well schematic: {exc}")
+        st.warning(f"Well Schematic: {exc}")
         if st.session_state.get("schematic_config"):
             st.button("Clear conflicting schematic drawing data", key="_schematic_clear_conflict",
                       on_click=_commit_schematic, args=("clear",))
@@ -658,7 +658,7 @@ def render():
         if job_type == materials_db.CT_JOB:
             from placement import ct_setting_depth
             try:
-                st.caption(f"CT Setting Depth / RIH / circulation / Main Plug Bottom: {ct_setting_depth(st.session_state['hardware_table']):g} m MD")
+                st.caption(f"CT Setting Depth / RIH / Circulation / Main Plug Bottom: {ct_setting_depth(st.session_state['hardware_table']):g} m MD")
             except ValueError as exc:
                 st.warning(str(exc))
         else:
@@ -838,7 +838,7 @@ def render():
             st.text_input("BHSP (psi)", key="_w_bhsp", on_change=_commit_well_widget, args=("bhsp",),
                           help="Automatic pressure uses canonical TVD and the upper Mud Weight range value. A manual entry remains authoritative.")
         if st.session_state["bhst"] is not None and st.session_state["bhst"] < 80:
-            st.warning("⚠ **Thermal Alert:** BHST appears unusually low for deep well operations.")
+            st.warning("**Thermal Alert:** BHST appears unusually low for deep well operations.")
 
         st.session_state["well_data"] = get_well_data()
 

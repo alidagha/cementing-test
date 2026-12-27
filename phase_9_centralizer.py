@@ -797,7 +797,7 @@ def render():
     except (ValueError, TypeError, KeyError, OverflowError) as exc:
         candidates = []
         geometry_error = str(exc)
-        reference_slot.warning(f"Complete current geometry in Phase II/III: {exc}")
+        reference_slot.warning(f"Complete current geometry in Phase II & III: {exc}")
     with selection_slot:
         if config["placement_mode"] == "direct":
             _render_zones(config, candidates, geometry_ready)
