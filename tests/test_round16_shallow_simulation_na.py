@@ -360,7 +360,7 @@ def test_r4a_b2_shallow_review_restore_word_and_preferences(tmp_path,monkeypatch
     case=audit.AuditRegressions()
     app=case.configured_app('CSG 24"',optional_fluids=True,include_standalone_spacer=True)
     case.phase(app,'phase7')
-    assert {'Main','Spacer','Pre Flush','Spacer Ahead','Spacer Behind','Displacement Fluid (Mud)'}.issubset({t.label for t in app.tabs})
+    assert {'Main','Spacer','Pre-flush','Spacer Ahead','Spacer Behind','Displacement Fluid (Mud)'}.issubset({t.label for t in app.tabs})
     for value in (False,True):
         app.session_state[pumping.SIMULATION_PREFERENCE]=value
         case.phase(app,'phase7')

@@ -122,7 +122,7 @@ _render_rheology("Scavenger", st.session_state["lab_qc_params"]["Scavenger"], "c
     app.run()
     assert not app.exception and not app.warning
     assert len(app.metric) == 4
-    assert [metric.label for metric in app.metric] == ["PV (cP)", "Ty (lbf/100ft²)"] * 2
+    assert [metric.label for metric in app.metric] == ["PV (cP)", "Ty (lbf/100 ft²)"] * 2
     assert app.session_state["lab_qc_params"]["Scavenger"] == before
     from phase_10_procedure import _word_rheology
     for key in ("surface_down", "bhct_down"):
@@ -154,15 +154,20 @@ def test_exact_existing_datasets_rpms_gels_and_math_are_used():
     expected = [(rpm, float(qc_source()["rheology"]["bhct_down"]["readings"][str(rpm)]))
                 for rpm in rheology.RPM_ORDER]
     assert observed and all(points == expected for points in observed)
-    assert len(app.metric) == 4
-    assert [metric.label for metric in app.metric] == ["PV (cP)", "Ty (lbf/100ft²)"] * 2
+    diesel_tabs = [tab for tab in app.tabs if tab.label == "Diesel"]
+    assert len(diesel_tabs) == 1
+    metrics = diesel_tabs[0].metric
+    assert len(metrics) == 4
+    assert len(app.metric) == len(metrics) + 2
+    assert [metric.label for metric in app.metric if metric.label not in ("PV (cP)", "Ty (lbf/100 ft²)")] == ["BHCT (°F)", "BHST (°F)"]
+    assert [metric.label for metric in metrics] == ["PV (cP)", "Ty (lbf/100 ft²)"] * 2
     assert app.session_state["lab_qc_params"]["Diesel"] == qc_source()
     result = et.validate_lab_rheology(app.session_state["lab_qc_params"]["Diesel"], "Diesel")
     from phase_10_procedure import _word_rheology
     for key in ("surface_down", "bhct_down"):
         assert result[key]["iod"] is not None
         assert _word_rheology(result)[key]["iod"] == f"{result[key]['iod']:.3f}"
-    assert [metric.value for metric in app.metric] == [
+    assert [metric.value for metric in metrics] == [
         text for key in ("surface_down", "bhct_down")
         for text in (f"{result[key]['pv_cp']:.3f}", f"{result[key]['ty_lbf_100ft2']:.2f}")]
     assert_no_cement_diesel(app.session_state.to_dict())
@@ -294,7 +299,7 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     CASE.phase(app, "phase7")
     before = deepcopy(app.session_state["lab_qc_params"]["Diesel"])
     CASE.phase(app, "phase2_3")
-    element(app, "selectbox", "Mud type").set_value("WBM")
+    element(app, "selectbox", "Mud Type").set_value("WBM")
     CASE.phase(app, "phase1")
     saved = audit.round_trip(app.session_state.to_dict())
     assert saved["lab_qc_params"]["Diesel"] == before
@@ -304,7 +309,7 @@ def test_obm_wbm_roundtrip_preserves_exact_draft_and_does_not_reactivate():
     assert "Displacement Fluid" in saved["fluids_config"]["active"]
     assert [tab.label for tab in restored.tabs] == ["Displacement Fluid (Mud)"]
     CASE.phase(restored, "phase2_3")
-    element(restored, "selectbox", "Mud type").set_value("OBM").run()
+    element(restored, "selectbox", "Mud Type").set_value("OBM").run()
     CASE.phase(restored, "phase4")
     assert not restored.checkbox(key="chk_fluid_Diesel").value
     restored.checkbox(key="chk_fluid_Diesel").check().run()

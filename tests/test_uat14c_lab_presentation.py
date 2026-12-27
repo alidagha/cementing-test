@@ -354,7 +354,7 @@ def test_b8_static_keys_frames_and_genuine_correction_source(tmp_path):
     assert len(corrections) == 1
     assert corrections[0].iloc[0]['You selected'] == 'Dry Blend'
     assert corrections[0].iloc[0]['System uses'] == 'In Mix Water'
-    assert any('lbs or gal' in t.value.columns and len(t.value) for t in app.table)
+    assert any('Target Batch (lb or gal)' in t.value.columns and len(t.value) for t in app.table)
     raw = save_project(app)
     assert b'b8_static_' not in raw
     folder = Path(os.environ.get('B8_EVIDENCE', tmp_path))

@@ -360,7 +360,7 @@ def test_u23_b3_preflush_selected_gel_and_legacy_dial_authorities_are_distinct()
     app = CASE.app(audit.round_trip(state))
     CASE.phase(app, 'phase7')
     preflush = next(tab for tab in app.tabs if tab.label == 'Pre-flush')
-    assert legacy_lab_button(preflush).disabled
+    assert legacy_lab_button(app, fluid='Pre Flush').disabled
     next(w for w in preflush.text_input if 'bhct_down_gel_10_sec' in w.key).set_value('8').run()
     preflush = next(tab for tab in app.tabs if tab.label == 'Pre-flush')
     next(w for w in preflush.text_input if 'bhct_down_gel_10_min' in w.key).set_value('12').run()

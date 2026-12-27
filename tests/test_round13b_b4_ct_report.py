@@ -344,7 +344,7 @@ def test_uat21_b_repeated_word_and_source_edits_retire_stale_note(valid_ct):
     CASE.phase(app, 'phase5')
     before = ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                              app.session_state['lab_qc_params']])
-    presentation_widget(app, 'selectbox', '_ct_stage_count_', 'Stage count', prefix=True).set_value('3 stages').run()
+    presentation_widget(app, 'selectbox', '_ct_stage_count_', 'Stage Count', prefix=True).set_value('3 stages').run()
     assert '_compiled_doc_bytes' not in app.session_state
     assert ps.fingerprint([app.session_state['cement_params'], app.session_state['fluids_config'],
                            app.session_state['lab_qc_params']]) == before

@@ -568,7 +568,7 @@ def test_uat25_b_reset_keeps_other_inputs_and_cannot_reinstate_review():
     assert app.session_state["lab_qc_params"]["Spacer"] == before
     assert app.session_state[sp.CONFIG_KEY] == config
     app.session_state["_compiled_doc_bytes"] = b"reviewed Word"
-    dose = widget(app, "number_input", "Defoamer (lb/US bbl Fresh Water)")
+    dose = widget(app, "number_input", "Defoamer (lb/bbl Fresh Water)")
     dose.set_value(.678)
     CASE.phase(app, "phase1")
     assert app.session_state[sp.CONFIG_KEY]["defoamer_dose"] == .678

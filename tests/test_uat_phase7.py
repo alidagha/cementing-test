@@ -81,7 +81,9 @@ class Phase7UAT(unittest.TestCase):
         self.phase(app, "phase7")
         self.assertIsNone(app.session_state["bhct"])
         self.assertNotEqual(compute_phase_status(app.session_state)["phase7"]["level"], "ok")
-        self.assertTrue(legacy_lab_button(app).disabled)
+        with self.assertRaises(AssertionError):
+            legacy_lab_button(app)  # Multiple cement owners must stay ambiguous.
+        self.assertTrue(legacy_lab_button(app, fluid="Main").disabled)
         self.phase(app, "phase2_3")
         self.input(app, "BHCT (°F)").set_value(155.0).run()
         self.phase(app, "phase1")
