@@ -1,4 +1,6 @@
 """Manual UAT Round 1: document-control presentation and persistence."""
+
+from tests.hpna03c_compatibility import before_uat28_h
 from datetime import date, datetime
 import unittest
 
@@ -118,7 +120,7 @@ def test_uat28_a_fixed_parent_reconstruction_and_mutation_negatives():
     import pytest
     from tests.hpna03c_compatibility import before_uat28_a, UAT28_A_PARENT, UAT28_A_SOURCE_PINS
     for filename, (parent_pin, candidate_pin) in UAT28_A_SOURCE_PINS.items():
-        source = Path(filename).read_bytes()
+        source = before_uat28_h(Path(filename).read_bytes(), filename)
         parent = subprocess.check_output(["git", "show", f"{UAT28_A_PARENT}:{filename}"])
         assert hashlib.sha256(parent).hexdigest() == parent_pin
         assert hashlib.sha256(source).hexdigest() == candidate_pin

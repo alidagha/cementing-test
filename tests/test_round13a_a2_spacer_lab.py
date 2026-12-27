@@ -262,7 +262,7 @@ def test_first_manual_edits_navigation_confirmation_and_actual_project_restore()
     assert et.compute_phase_status(app.session_state)["phase7"]["level"] == "ok"
     expected = deepcopy(app.session_state["lab_qc_params"]["Spacer"])
     # UI-01's real snapshot preparation remains available after lab edits.
-    widget(app, "button", "Prepare project download").click().run()
+    widget(app, "button", "Prepare Project Download").click().run()
     assert app.get("download_button")
     raw = save_project(app)
     restored = restore_project(raw)

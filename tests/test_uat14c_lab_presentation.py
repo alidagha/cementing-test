@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat28_h
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Owner-approved 14C presentation and retained measured-source boundaries."""
 from copy import deepcopy
@@ -276,6 +277,7 @@ def test_b7_native_alignment_keeps_source_values_and_column_contract(kind, tmp_p
             names = ('Material', 'Concentration', 'Mass', 'Lot No')
             configs = json.loads(frame.proto.columns)
             assert configs['Unit']['type_config']['type'] == 'selectbox'
+            assert configs['Unit']['alignment'] == 'center'
         else:
             app = CASE.app(deepcopy(cement))
             CASE.phase(app, 'phase2_3' if kind == 'hardware' else 'phase5')
@@ -445,7 +447,7 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name), name), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -457,14 +459,14 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name), name)
+        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
             with pytest.raises(AssertionError):
                 before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
-        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(Path(name).read_bytes(), name), name), name))
+        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(Path(name).read_bytes(), name), name), name), name))
         if name == "main.py":
             # GUX-R4: the two inline style blocks moved verbatim (tokenized)
             # into ui_sections.install_styles(); main.py itself now carries
@@ -647,7 +649,7 @@ def test_uat28_d_exact_parent_projection_and_mutation_negatives():
     from subprocess import check_output
     import pytest
     filename = "phase_6_spacer.py"
-    source = Path(filename).read_bytes()
+    source = before_uat28_h(Path(filename).read_bytes(), filename)
     parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
     assert before_uat28_d(source, filename) == parent
     assert before_gux_r4(parent, filename)
@@ -667,7 +669,7 @@ def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete()
     s=state(job='CSG 9 5/8"');s['fluids_config']['active'].insert(0,'Pre Flush')
     s['fluids_config']['params']['Pre Flush']={'volume':5.,'density':'bad','pump_rate':'4','material_name':'Fresh Water'}
     app=CASE.app(s);CASE.phase(app,'phase6');CASE.healthy(app)
-    assert any('Review the Pre Flush source' in e.value for e in app.error)
+    assert any('Review the Pre-flush source' in e.value for e in app.error)
     assert app.table  # the independently valid Spacer still has its own projection
     assert compute_phase_status(app.session_state)['phase6']['level']!='ok'
     assert [t.label for t in app.tabs]==['Pre-flush','Spacer']
@@ -683,7 +685,7 @@ def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete()
 def test_uat28_e_strict_parent_projection_and_original_negative_boundaries():
     from tests.hpna03c_compatibility import before_uat28_e, UAT28_E_PARENT, UAT28_E_PHASE7_PINS, before_gux_r4
     name = 'phase_7_lab.py'
-    current = Path(name).read_bytes()
+    current = before_uat28_h(Path(name).read_bytes(), name)
     parent = subprocess.check_output(['git', 'show', f'{UAT28_E_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest() == UAT28_E_PHASE7_PINS[0]
     assert before_uat28_e(current, name) == parent

@@ -252,7 +252,7 @@ def test_phase6_all_modes_prepare_download_restore_and_mix_draft_retention(mode,
     CASE.phase(app, "phase6")
     presentation_widget(app, 'selectbox', lab_widget_key(app, '_standalone_spacer_tank_name_'), 'Mixing Tank', prefix=False).set_value("Cement Unit Tanks").run()
     presentation_widget(app, 'number_input', lab_widget_key(app, '_standalone_spacer_dead_vol_'), 'Dead Volume (bbl)', prefix=False).set_value(2.)
-    widget(app, "button", "Prepare project download").click().run()
+    widget(app, "button", "Prepare Project Download").click().run()
     assert offered
     raw = offered[-1]["data"].encode()
     decoded = decode_project(raw, audit.namespace["deserialize_item"])
@@ -361,7 +361,7 @@ def test_phase6_callbacks_navigation_rebuild_and_independent_cement_sources():
     assert app.session_state[sp.CONFIG_KEY]["barite_available_lb"] == 10000.
     assert app.session_state["cement_params"]["Main"]["dead_vol"] == 99.
     assert app.session_state["cement_params"]["Main"]["tank_name"] == "Cement Unit Tanks"
-    assert any(text.value == "Programmed Volume (bbl): **21.0 bbl**" for text in app.markdown)
+    assert any(text.value == "Programmed Volume (bbl): **21.0**" for text in app.markdown)
 
 
 def test_phase4_invalid_scalar_callback_and_phase6_invalid_valid_invalid():
@@ -583,8 +583,8 @@ def test_typo01br_actual_table_is_only_a_header_projection(mode, density):
     assert sp.formulation_from_state(app.session_state) == recipe
     assert source == original
     markdown = [item.value for item in app.markdown]
-    assert f"Programmed Volume (bbl): **{recipe['volume_bbl']:.1f} bbl**" in markdown
-    assert f"Target Density (pcf): **{density:g} pcf**" in markdown
+    assert f"Programmed Volume (bbl): **{recipe['volume_bbl']:.1f}**" in markdown
+    assert f"Target Density (pcf): **{density:.1f}**" in markdown
     assert f"Fresh Water (Target Batch): **{recipe['water_base_bbl']:.2f} bbl**" in markdown
     assert f"Fresh Water (Including Dead Volume): **{recipe['water_total_bbl']:.2f} bbl**" in markdown
     assert recipe["water_total_bbl"] > recipe["water_base_bbl"]

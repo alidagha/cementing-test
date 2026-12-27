@@ -191,7 +191,7 @@ def _render_spacer_system(load_sig):
     config = fluids[SYSTEM_CONFIG_KEY]
     source = fluids.get("params", {}).get("Spacer", state.get("fluid_data", {}).get("Spacer", {}))
     volume = safe_float(source.get("volume"), None)
-    programmed = "Not set" if volume is None else f"{round_half_up(volume, 1):,.1f} bbl"
+    programmed = "Not set" if volume is None else f"{volume:.1f}"
     with ui_sections.section_panel("phase6_mud_design", "Fluid Design"):
         st.markdown(f"Programmed Volume (bbl): **{programmed}**")
         try:
@@ -199,7 +199,7 @@ def _render_spacer_system(load_sig):
         except ValueError:
             st.warning("Enter valid Mud Weight in Phase II & III.")
         else:
-            st.markdown(f"Mud Weight (pcf): **{weight:g} pcf**")
+            st.markdown(f"Mud Weight (pcf): **{weight:.1f}**")
         st.caption("Programmed volume: Phase IV. Mud Weight: Phase II & III.")
     with ui_sections.section_panel("phase6_mud_preparation", "Preparation & Dosage"):
         for column, field, label, default in zip(
@@ -223,7 +223,7 @@ def _render_spacer_system(load_sig):
         st.warning(str(exc))
     else:
         with ui_sections.section_panel("phase6_mud_requirements", "Material Requirements"):
-            st.markdown(f"Required Mud: **{round_half_up(recipe['required_mud_bbl'], 1):,.1f} bbl**")
+            st.markdown(f"Required Mud (Including Dead Volume): **{round_half_up(recipe['required_mud_bbl'], 1):,.1f} bbl**")
             st.markdown(f"Required Magneset Thinner: **{round_half_up(recipe['required_thinner_lb'], 1):,.1f} lb**")
 
 
@@ -243,9 +243,9 @@ def _render_conventional_design():
     source = st.session_state.get("fluids_config", {}).get("params", {}).get(
         "Spacer", st.session_state.get("fluid_data", {}).get("Spacer", {}))
     volume = safe_float(source.get("volume"), None)
-    programmed = "Not set or invalid" if volume is None or volume <= 0 else f"{volume:.1f} bbl"
+    programmed = "Not set or invalid" if volume is None or volume <= 0 else f"{volume:.1f}"
     try:
-        density = f"{require_fluid_density('Spacer', source.get('density')):g} pcf"
+        density = f"{require_fluid_density('Spacer', source.get('density')):.1f}"
     except ValueError:
         density = "Not set or invalid"
     with ui_sections.section_panel("phase6_conventional_design", "Fluid Design"):
@@ -342,17 +342,19 @@ def _render_preflush(load_sig, fluid_data):
             pf_eff_density = require_fluid_density("Pre Flush", pf_info.get("density"))
         except (TypeError, ValueError, OverflowError) as exc:
             invalidate_document(st.session_state)
-            st.error(f"Phase IV: {exc} Review the Pre Flush source before formulation.")
+            st.error(f"Phase IV: {exc} Review the Pre-flush source before formulation.")
             st.button("Go to Phase IV to Repair Pre-flush", on_click=_go_to_fluid_configuration)
             return
         # Effective density is a projection, never a second measured source.
         pf_info["effective_density"] = pf_eff_density
         pf_density_str = str(pf_info["density"])
         render_preflush_material_name(title_case=True)
-        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f} bbl**")
-        st.markdown(f"Target Density (pcf): **{pf_density_str} pcf**")
+        st.markdown(f"Programmed Volume (bbl): **{pf_vol:.1f}**")
+        is_range = any(c in pf_density_str for c in "-/")
+        density_display = pf_density_str if is_range else f"{pf_eff_density:.1f}"
+        st.markdown(f"Target Density (pcf): **{density_display}**")
         st.caption("Source: Phase IV")
-        if any(c in pf_density_str for c in "-/"):
+        if is_range:
             st.caption(f"Effective density: {pf_eff_density:.1f} pcf (range mean).")
     with ui_sections.section_panel("phase6_preflush_preparation", "Preparation & Dosage"):
         pf_cfg = st.session_state["preflush_config"]
@@ -424,19 +426,19 @@ def _render_preflush(load_sig, fluid_data):
             pf_cfg["wash_multiplier"] = wash_mult
     if payload is not None:
         with ui_sections.section_panel("phase6_preflush_requirements", "Material Requirements"):
-            st.info(f"Preparation Water (bbl): **{water_amt:.1f}**")
+            st.info(f"Preparation Water (Including Dead Volume): **{water_amt:.1f} bbl**")
             if selected_type in ("Brine (Water + NaCl)", "Combined (Water + NaCl + Wash)"):
                 st.info(f"NaCl (lb): **{nacl_amt:.1f}**")
             if selected_type in ("Water + Chemical Wash", "Combined (Water + NaCl + Wash)"):
                 st.info(f"Chemical Wash (gal): **{wash_amt:.1f}**")
-        if selected_type == "Fresh Water Only":
-            st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
-        elif selected_type == "Water + Chemical Wash":
-            st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
-        elif selected_type == "Brine (Water + NaCl)":
-            st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
-        else:
-            st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
+            if selected_type == "Fresh Water Only":
+                st.info(f"**Generated Note:** Pump **{pf_vol:.1f} bbl** Fresh Water ahead as mechanical wash.")
+            elif selected_type == "Water + Chemical Wash":
+                st.info(f"**Generated Note:** Mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
+            elif selected_type == "Brine (Water + NaCl)":
+                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl in **{water_amt:.1f} bbl** Fresh Water.")
+            else:
+                st.info(f"**Generated Note:** Dissolve **{nacl_amt:.1f} lbs** NaCl and mix **{wash_amt:.1f} gal** Chemical Wash in **{water_amt:.1f} bbl** Fresh Water.")
     st.session_state["preflush_calc"] = payload
 
 
@@ -458,10 +460,16 @@ def render():
         st.session_state["preflush_calc"] = None
 
     if not has_preflush and not active_spacers:
+        from engineering_tools import compute_phase_status
+        phase4_complete = compute_phase_status(st.session_state)["phase4"]["level"] == "ok"
         if any(name in active_pipeline for name in ("Spacer Ahead", "Spacer Behind")):
-            st.info("Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.")
+            prefix = "Not Applicable: " if phase4_complete else ""
+            st.info(prefix + "Spacer Ahead/Behind are operational fluids configured in Phase IV; no chemical formulation is required.")
             return
-        st.warning("Neither Pre-flush nor Spacer was selected in Phase IV.")
+        if phase4_complete:
+            st.info("Not Applicable: No Pre-flush or Spacer is selected in Phase IV.")
+        else:
+            st.warning("Complete Fluid Selection in Phase IV to determine whether Pre-flush or Spacer formulation is required.")
         st.button("Go to Phase IV", type="primary",
                   on_click=_go_to_fluid_configuration)
         return

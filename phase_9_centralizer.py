@@ -757,11 +757,11 @@ def render():
     ui_sections.phase_heading("Phase IX: Centralizer")
     job = st.session_state.get("job_type")
     if job in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB):
-        st.info("Not applicable: Centralizer calculation is not required for this CT job." if job == materials_db.CT_JOB else
-                "Not applicable: Centralizer calculation is not required for Plug or Squeeze.")
+        st.info("Not Applicable: Centralizer calculation is not required for this CT job." if job == materials_db.CT_JOB else
+                "Not Applicable: Centralizer calculation is not required for Plug or Squeeze.")
         return
     if job in adapter.SHALLOW_CASING_JOBS:
-        st.info("Not applicable: Centralizer calculation is not required for this shallow casing job.")
+        st.info("Not Applicable: Centralizer calculation is not required for this shallow casing job.")
         return
     if not adapter.centralizer_applicable(job):
         st.warning("Select a supported Casing, Liner or Tie Back job in Phase I.")
@@ -833,7 +833,8 @@ def render():
             if zone_mds != whole_mds:
                 raise ValueError("Zone and whole-string placement disagree.")
         except (KeyError, TypeError, ValueError, OverflowError):
-            st.error("Installation MD is unavailable because the result could not be verified. Execute Centralizer again.")
+            action = "Calculate Placement" if config["placement_mode"] == "direct" else "Optimize Placement"
+            st.error(f"Installation MD is unavailable because the result could not be verified. Click {action} again.")
             return
         with ui_sections.section_panel("phase9_results", "Placement Results"):
             count = len(profile_mds)
@@ -894,4 +895,7 @@ def render():
     elif _render_diagnostic(st.session_state, candidates):
         pass
     elif not geometry_error and not st.session_state.get("_centralizer_error"):
-        st.info("Needs review: Execute the current Centralizer design. Saved projects require a fresh execution after load.")
+        if config["placement_mode"] == "direct":
+            st.info("Needs Review: Click Calculate Placement. Loaded projects require a fresh calculation.")
+        else:
+            st.info("Needs Review: Click Optimize Placement. Loaded projects require a fresh optimization.")

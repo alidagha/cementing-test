@@ -766,9 +766,13 @@ def render():
     if repair_invalid_inputs(bounded, f"phase7_{load_sig}"):
         return
     with ui_sections.section_panel("phase7_well_references", "Well References"):
-        st.markdown(f"BHCT (°F): {bhct} | BHST (°F): {bhst}")
+        def reference(value):
+            return "—" if value is None or (isinstance(value, str) and not value.strip()) else value
+
+        st.markdown(f"BHCT (°F): {reference(bhct)} | BHST (°F): {reference(bhst)}")
         if any(s in materials_db.CEMENT_FORMULATION_FLUIDS for s in active_slurries):
-            st.markdown(f"BHSP (psi): {_bhsp_display(st.session_state.get('well_data', {}).get('bhsp', ''))}")
+            pressure = _bhsp_display(st.session_state.get("well_data", {}).get("bhsp", ""))
+            st.markdown(f"BHSP (psi): {reference(pressure)}")
         st.caption("Source: Phase II & III")
     tabs = st.tabs(["Displacement Fluid (Mud)" if s == materials_db.MUD_LAB_FLUID else
                     "Pre-flush" if s == "Pre Flush" else
@@ -947,7 +951,9 @@ def render():
                         # phase status and export guard when the user is done.
                         "Material": st.column_config.TextColumn("Material", alignment="center"),
                         "Concentration": st.column_config.TextColumn("Concentration", alignment="center"),
-                        "Unit": st.column_config.SelectboxColumn("Unit / Basis", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"], default="% BWOC"),
+                        "Unit": dict(st.column_config.SelectboxColumn(
+                            "Unit / Basis", options=["BWOW", "% BWOW", "BWOB", "% BWOC", "gal/sk", "VBWOC"],
+                            default="% BWOC"), alignment="center"),
                         "Mass": st.column_config.TextColumn("Mass (g)", default="", alignment="center"),
                         "Lot No": st.column_config.TextColumn("Lot No.", default="", alignment="center")
                     },

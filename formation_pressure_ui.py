@@ -141,7 +141,8 @@ def render_static_security(state, *, compact=False):
     if not compact:
         st.subheader('Static well security')
     if state.get('job_type') in ('CMT PLUG', 'CMT SQUEEZE', 'CMT PLUG WITH CT'):
-        st.info('Not applicable for Plug/Squeeze.' if compact else 'Static Well Security: Not applicable for Plug/Squeeze.')
+        reason = "Not applicable for CT." if state.get("job_type") == "CMT PLUG WITH CT" else "Not applicable for Plug/Squeeze."
+        st.info(reason if compact else f"Static Well Security: {reason}")
         return
     domain_resolved = False
     try:

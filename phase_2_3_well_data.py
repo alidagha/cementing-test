@@ -291,7 +291,6 @@ def _render_well_profile(geometry_slot=None):
     with geometry_slot if geometry_slot is not None else st.container():
         with ui_sections.section_panel("phase2_geometry", "Well Geometry & Trajectory"):
             st.session_state["_w_geometry_type"] = geometry.get("type")
-            ui_sections.subsection_heading("Well Geometry")
             st.selectbox("Well Geometry", ["Vertical", "Directional"], index=None,
                          key="_w_geometry_type", on_change=_commit_profile_widget,
                          args=("well_geometry", "type", "_w_geometry_type"))
@@ -335,9 +334,9 @@ def _render_well_profile(geometry_slot=None):
     if source == "BHST":
         _profile_number("BHST (°F)", "geothermal_config", "value", "_w_geothermal_bhst",
                         step=1.0, format="%.2f")
-        field, label = "geo_gradient", "Gradient (°F/100ft)"
+        field, label = "geo_gradient", "Gradient (°F/100 ft)"
     elif source == "Temperature Gradient":
-        _profile_number("Gradient (°F/100ft)", "geothermal_config", "value", "_w_geothermal_gradient",
+        _profile_number("Gradient (°F/100 ft)", "geothermal_config", "value", "_w_geothermal_gradient",
                         step=0.01, format="%.3f")
         field, label = "bhst", "BHST (°F)"
     else:
@@ -791,13 +790,13 @@ def render():
         
         with col_m4:
             st.text_input(
-                "Yield Point (lb/100ft²)", 
+                "Yield Point (lb/100 ft²)",
                 value=st.session_state["yield_point"], key="_w_yield_point", on_change=_commit_well_widget, args=("yield_point",),
                 help="e.g. 15 or 10-20"
             )
             _eff_yp = parse_effective_numeric(st.session_state["yield_point"], default=None)
             if _eff_yp is not None and any(c in st.session_state["yield_point"] for c in "-/"):
-                st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
+                st.markdown(f"↳ Effective: **{_eff_yp:.1f} lb/100 ft²**" + (" (range mean)" if any(c in st.session_state["yield_point"] for c in "-/") else ""))
 
         # Clean bridge for mathematical models downstream
         st.session_state["effective_mud_density"] = parse_effective_numeric(st.session_state["mud_density"], default=None)

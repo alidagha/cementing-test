@@ -25,7 +25,7 @@ from test_uat_round9g_centralizer_word import BODY, IX, X, ix_region
 TARGETS = ('CSG 30"', 'CSG 24"', 'CSG 20"', 'CSG 18 5/8"')
 PRIVATE = ('_centralizer_result', '_centralizer_signature', '_centralizer_error')
 NA = 'Not applicable (shallow casing).'
-UI_NA = 'Not applicable: Centralizer calculation is not required for this shallow casing job.'
+UI_NA = 'Not Applicable: Centralizer calculation is not required for this shallow casing job.'
 
 
 @pytest.fixture(scope='module')

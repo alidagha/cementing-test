@@ -109,7 +109,7 @@ def r17b2_build(app, sentence, path):
 def r17b2_project_download(app):
     from streamlit.elements.widgets import button as buttons
     with patch.object(buttons, 'marshall_file', wraps=buttons.marshall_file) as served:
-        next(b for b in app.button if b.label == 'Prepare project download').click().run()
+        next(b for b in app.button if b.label == 'Prepare Project Download').click().run()
     matches = [c.args for c in served.call_args_list if c.args[2].label == 'Download Project (.json)']
     assert matches
     data = matches[-1][1]
@@ -299,7 +299,7 @@ def test_r17_download_filename_real_build_and_navigation(r17_filename_source, fi
     for field, value in fields.items():
         app.text_input(key="_w_" + field).set_value(value).run()
     with patch.object(buttons, "marshall_file", wraps=buttons.marshall_file) as served_project:
-        next(b for b in app.button if b.label == "Prepare project download").click().run()
+        next(b for b in app.button if b.label == "Prepare Project Download").click().run()
     project = [call.args for call in served_project.call_args_list
                if call.args[2].label == "Download Project (.json)"]
     assert project and project[-1][4] == expected.removesuffix(".docx") + ".json"

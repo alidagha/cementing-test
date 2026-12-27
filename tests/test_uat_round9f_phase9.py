@@ -653,7 +653,7 @@ def test_na_ui_has_no_centralizer_controls_or_solver(catalog, job):
     with patch.object(adapter,"solve_static",side_effect=AssertionError("N/A solver")), \
          patch.object(adapter,"solve_dynamic",side_effect=AssertionError("N/A solver")):
         app = ui_app(state)
-    assert any("Not applicable" in item.value for item in app.info)
+    assert any("Not Applicable" in item.value for item in app.info)
     assert not any(button.key == "_centralizer_execute" for button in app.button)
     assert "centralizer_config" not in app.session_state
 
@@ -1230,13 +1230,13 @@ def test_typo02c_two_zone_control_keys_labels_and_source_isolation(catalog):
 
 def test_b6_applicable_current_and_stale_caption_are_not_na(catalog):
     app=ui_app(configured(catalog))
-    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs review'
+    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs Review'
     app.button(key='_centralizer_execute').click().run()
     assert tools.compute_phase_status(app.session_state)['phase9']['level']=='ok'
     assert app.radio(key='_app_mode_key').proto.captions[6]=='✅ Complete'
     next(w for w in app.number_input if w.label=='Bottom MD (m)').set_value(2999.).run()
     assert tools.compute_phase_status(app.session_state)['phase9']['level']=='warning'
-    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs review'
+    assert app.radio(key='_app_mode_key').proto.captions[6]=='⚠️ Needs Review'
 
 
 def _agco_app_state(mode="single", target=25.):
@@ -1369,8 +1369,8 @@ def test_uat28_f_strict_display_inverse_rejects_mutation_and_preserves_older_lay
     import hashlib
     import subprocess
     from pathlib import Path
-    from tests.hpna03c_compatibility import before_uat28_f, UAT28_F_PARENT, UAT28_F_PHASE9_PINS, before_gux_r4
-    name='phase_9_centralizer.py';source=Path(name).read_bytes();parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
+    from tests.hpna03c_compatibility import before_uat28_h, before_uat28_f, UAT28_F_PARENT, UAT28_F_PHASE9_PINS, before_gux_r4
+    name='phase_9_centralizer.py';source=before_uat28_h(Path(name).read_bytes(), name);parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest()==UAT28_F_PHASE9_PINS[0]
     assert before_uat28_f(source,name)==parent
     assert before_gux_r4(parent,name)

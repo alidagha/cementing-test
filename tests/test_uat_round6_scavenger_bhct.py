@@ -203,7 +203,7 @@ def test_scavenger_is_unselected_by_default_and_has_normal_fluid_widgets():
     case.phase(app, "phase4")
     assert not app.checkbox(key="chk_fluid_Scavenger").value
     app.checkbox(key="chk_fluid_Scavenger").check().run()
-    assert presentation_widget(app, "number_input", "vol_Scavenger", "Volume (bbl)") is not None
+    assert presentation_widget(app, "number_input", "vol_Scavenger", "Programmed Volume (bbl)") is not None
     assert presentation_widget(app, "text_input", "rate_Scavenger", "Rate (bpm)") is not None
     assert presentation_widget(app, "text_input", "den_Scavenger", "Density (pcf)") is not None
     assert app.session_state["fluids_config"]["params"]["Scavenger"]["material_name"] == "Cement Slurry"

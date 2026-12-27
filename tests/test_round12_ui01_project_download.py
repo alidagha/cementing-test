@@ -27,7 +27,7 @@ def downloads(monkeypatch):
 
 
 def prepare(app):
-    next(b for b in app.button if b.label == "Prepare project download").click().run()
+    next(b for b in app.button if b.label == "Prepare Project Download").click().run()
     CASE.healthy(app)
 
 

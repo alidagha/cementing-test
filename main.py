@@ -212,11 +212,15 @@ def _phase_caption(key):
     level = _phase_status.get(key, {}).get("level", "empty")
     if (key == "phase9" and level == "ok"
             and _phase_status.get(key, {}).get("message", "").startswith("Not applicable (")):
-        return "➖ Not applicable"
+        return "➖ Not Applicable"
+    if (key == "phase6" and _phase_status.get("phase4", {}).get("level") == "ok"
+            and not any(name in st.session_state.get("fluids_config", {}).get("active", [])
+                        for name in ("Pre Flush", "Spacer"))):
+        return "➖ Not Applicable"
     if level == "warning" and key in ("phase2_3", "phase9") and _navigation_sources_not_started(st.session_state):
         level = "empty"
-    description = {"ok": "Complete", "warning": "Needs review", "empty": "Not started"}
-    return f"{_PHASE_ICONS.get(level, '⚪')} {description.get(level, 'Not started')}"
+    description = {"ok": "Complete", "warning": "Needs Review", "empty": "Not Started"}
+    return f"{_PHASE_ICONS.get(level, '⚪')} {description.get(level, 'Not Started')}"
 
 def _reset_navigation_after_project_replace(state):
     """Reset the radio before mounting it after Start New or project load.
@@ -592,7 +596,7 @@ if _incomplete_additive_rows:
         + ". You can save this draft; complete the cells before Word export."
     )
 
-@st.dialog("Download current project", on_dismiss="rerun")
+@st.dialog("Download Current Project", on_dismiss="rerun")
 def _download_project(project_json, filename):
     # A download starts before a pending editor blur/rerun can finish. Prepare
     # with a regular button first; the modal prevents further source edits
@@ -609,7 +613,7 @@ def _download_project(project_json, filename):
         st.rerun()
 
 if _project_manager_slot.button(
-    "Prepare project download",
+    "Prepare Project Download",
     help="Commit current inputs, then download the prepared JSON file in the dialog.",
     disabled=not bool(current_project_json)
 ):
@@ -665,7 +669,7 @@ if uploaded_project is not None:
     upload_sig = content_signature(file_bytes)
     already_loaded = st.session_state.get("last_loaded_hash") == upload_sig
     reload_requested = already_loaded and _project_manager_slot.button(
-        "Reload uploaded project and discard current changes", key="_reload_uploaded_project",
+        "Reload Uploaded Project and Discard Current Changes", key="_reload_uploaded_project",
         help="Replace current edits with the data in the attached JSON file."
     )
     pending_changes = _has_unsaved_changes
@@ -679,9 +683,9 @@ if uploaded_project is not None:
                     "The open project has unsaved changes. Loading another file will discard those edits."
                 )
                 replace_confirmed = _project_manager_slot.button(
-                    "Replace current project and discard unsaved changes", key="_confirm_upload_replacement"
+                    "Replace Current Project and Discard Unsaved Changes", key="_confirm_upload_replacement"
                 )
-                if not replace_confirmed and _project_manager_slot.button("Cancel loading project", key="_cancel_upload_replacement"):
+                if not replace_confirmed and _project_manager_slot.button("Cancel Loading Project", key="_cancel_upload_replacement"):
                     st.session_state["_uploader_revision"] = uploader_revision + 1
                     st.rerun()
             if reload_requested or not pending_changes or replace_confirmed:
@@ -736,7 +740,7 @@ else:
     _project_manager_slot.error("⚠️ This permanently erases all current well data and cannot be undone. Download your project first if you want to keep it.")
     col_confirm_yes, col_confirm_no = _project_manager_slot.columns(2)
     with col_confirm_yes:
-        if st.button("Yes, clear everything", key="_confirm_clear_yes", type="primary"):
+        if st.button("Yes, Clear Everything", key="_confirm_clear_yes", type="primary"):
             # Retire the uploader widget itself. A fresh key on the next run
             # prevents the still-attached file from silently reloading later.
             next_revision = uploader_revision + 1

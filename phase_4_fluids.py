@@ -347,7 +347,7 @@ def render():
         # Volume Input
         with col1:
             p["volume"] = st.number_input(
-                "Volume (bbl)",
+                "Programmed Volume (bbl)",
                 min_value=0.0,
                 step=1.0,
                 value=float(p.get("volume", 0.0)),
@@ -360,7 +360,7 @@ def render():
         with col2:
             if mud_spacer:
                 st.text_input("Density (pcf)",
-                              value="Not set or invalid" if mud_spacer_density is None else str(mud_spacer_density),
+                              value="Not set or invalid" if mud_spacer_density is None else f"{mud_spacer_density:.1f}",
                               disabled=True, help="Follows Mud Weight in Phase II & III.")
                 if mud_spacer_density is None:
                     st.warning("Enter valid Mud Weight in Phase II & III for Mud System Spacer.")
@@ -369,7 +369,7 @@ def render():
                     "Density (pcf)",
                     value=disp_density_text if _mud_density_set else "Not set in Phase II & III",
                     disabled=True,
-                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.2f} pcf)"
+                    help=(f"Dynamic reference to Phase II & III (Effective: {disp_effective_density:.1f} pcf)"
                           if _mud_density_set
                           else "Dynamic reference to Phase II & III — set Mud Weight there first."),
                     key="den_disp_live"

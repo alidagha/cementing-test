@@ -311,7 +311,7 @@ def test_real_prepare_download_serialization_and_transactional_restore(monkeypat
     monkeypatch.setattr(st,'download_button',observe)
     app = CASE.app(state(20)); CASE.phase(app,'phase5')
     selector(app).set_value('3 stages').run()
-    next(b for b in app.button if b.label == 'Prepare project download').click().run()
+    next(b for b in app.button if b.label == 'Prepare Project Download').click().run()
     CASE.healthy(app); assert len(app.get('download_button')) == 1
     raw = offered[-1]['data'].encode()
     project = project_io.decode_project(raw,audit.namespace['deserialize_item'])

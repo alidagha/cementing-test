@@ -2230,7 +2230,7 @@ def render():
                 ui_sections.subsection_heading("Pumping Simulation")
                 selected = st.toggle('Include Pumping Simulation', key='_include_simulation_widget',
                                      on_change=_commit_simulation_selection)
-                st.caption('Three pumping simulation charts included in Word.' if selected else
+                st.caption('Three pumping simulation charts will be included in the generated Word document.' if selected else
                            'Pumping simulation charts: Not included.')
                 word_build_slot = st.container()
     if st.session_state.get("job_type") == materials_db.CT_JOB:
@@ -2270,18 +2270,42 @@ def render():
     _icon = "✅" if not (_not_ok or issues) else ("⚠️" if issues or any(v["level"] == "warning" for _, v in _not_ok) else "⚪")
     with readiness_slot:
         ui_sections.section_heading("Export Readiness")
-        with st.expander(f"{_icon} Export Readiness Checklist", expanded=bool(_not_ok or issues)):
+        with st.expander(f"{_icon} Phase Readiness Checklist", expanded=bool(_not_ok or issues)):
             for key, name in _phase_names.items():
                 v = _status[key]
                 optional = key == "phase6" and _phase6_optional
                 not_applicable = key == "phase9" and v["level"] == "ok" and v["message"].startswith("Not applicable (")
-                label = ("Not Applicable" if not_applicable or optional else
+                label = ("Not Applicable" if not_applicable else
                          "Complete" if v["level"] == "ok" else
                          "Advisory / Needs Review" if key == "phase9" else
-                         "Needs Review" if v["level"] == "warning" else "Incomplete")
+                         "Needs Review" if v["level"] == "warning" else "Not Started")
                 reason = v["message"]
-                if not_applicable and st.session_state.get("job_type") == materials_db.CT_JOB:
-                    reason = reason.replace("Plug/Squeeze", "CT")
+                if optional:
+                    if _status["phase4"]["level"] == "ok":
+                        label = "Not Applicable"
+                        reason = "No Pre-flush or Spacer is selected in Phase IV."
+                    else:
+                        label = "Not Started"
+                        reason = "Complete Fluid Selection in Phase IV to determine applicability."
+                elif not_applicable:
+                    if reason == "Not applicable (Plug/Squeeze).":
+                        job = st.session_state.get("job_type")
+                        if job == materials_db.CT_JOB:
+                            reason = "CT job."
+                        elif job in ("CMT PLUG", "CMT SQUEEZE"):
+                            reason = "Plug or Squeeze job."
+                    elif reason == "Not applicable (shallow casing).":
+                        reason = "Shallow casing job."
+                elif key == "phase9" and reason == "Needs Review: Centralizer is not executed, incomplete or stale. Execute current inputs in Phase IX.":
+                    config = st.session_state.get("centralizer_config")
+                    mode = config.get("placement_mode") if isinstance(config, dict) else None
+                    action = ("click Calculate Placement" if mode == "direct" else
+                              "click Optimize Placement" if mode == "optimize" else "run the current placement mode")
+                    reason = f"Centralizer placement is not calculated, incomplete or stale. Open Phase IX and {action}."
+                elif label == "Advisory / Needs Review":
+                    reason = reason.removeprefix("Needs Review: ")
+                else:
+                    reason = reason.removeprefix(f"{label}: ")
                 line = f"**Phase {name}** — {label}: {reason}"
                 if v["level"] == "warning" and not (optional or not_applicable):
                     st.warning(line)
@@ -2347,7 +2371,7 @@ def render():
     # warnings contradicted each other on the same screen. Reuse the export
     # gate's own pattern so they can never disagree again.
     if any(UNRESOLVED_INPUT_TOKEN.search(spec["generated"]) for spec in specs.values()):
-        st.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
+        readiness_slot.warning("Some operational inputs are missing or inconsistent. Review the marked fields in the generated text, especially the target and tie-back host in Phase II/III and the slurry tops in Phase V.")
     with summary_editor_slot:
         _render_report_editor("exec_summary_text", specs["exec_summary_text"],
                               "Executive Summary Text", 240,
@@ -2398,11 +2422,11 @@ def render():
                 total_well_sacks += sacks
             summary_cards.append({
                 "Slurry": s,
-                "Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",
+                "Programmed Volume (bbl)": f"{vol:.1f}" if vol is not None else "N/A",
                 "Cement Sacks": f"{sacks:.1f}" if sacks is not None else "N/A",
-                "Mix Water (bbl)": f"{float(p.get('mix_water', 0.0)):.1f}",
+                "Fresh Water (bbl)": f"{float(p.get('mix_water', 0.0)):.2f}",
                 "Dead Volume (bbl)": f"{float(p['dead_vol']):.1f}" if p.get("dead_vol") is not None else "N/A",
-                "Tank": p.get("tank_name", "-")
+                "Mixing Tank": p.get("tank_name", "-")
             })
 
         if unreadable_card_volumes:
@@ -2422,7 +2446,7 @@ def render():
                 columns[1].metric("Total Cement Sacks", f"{total_well_sacks:.1f}")
                 columns[2].metric("Total Cement Mass (MT)", f"{total_well_sacks * 0.05:.1f}")
         else:
-            st.warning("⚠ No cement slurries are active in the fluid train.")
+            st.warning("No cement slurries are active in the fluid train.")
 
     # FIX (requested): the full checklist expander lives at the top of this
     # page, which can be scrolled past by the time the operator reaches the

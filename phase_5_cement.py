@@ -876,7 +876,9 @@ def render():
                                     else "Forced dry-blend per material database")
                         })
                 if _override_rows:
-                    with st.expander(f"{len(_override_rows)} row(s) auto-corrected by the material database", expanded=True):
+                    count = len(_override_rows)
+                    rows_label = "row" if count == 1 else "rows"
+                    with st.expander(f"{count} {rows_label} auto-corrected by the material database", expanded=False):
                         with st.container(key=get_slurry_key(slurry, "b8_static_cement_auto"), border=False, gap=None):
                             st.table(pd.DataFrame(_override_rows))
 
@@ -1017,12 +1019,19 @@ def render():
                 # UI Display
                 ui_sections.subsection_heading("Blend Data (Bulk & Dry Powders)")
                 with st.container(key=get_slurry_key(slurry, "b8_static_cement_blend"), border=False, gap=None):
-                    st.table(blend_df)
+                    st.table(blend_df.rename(columns={
+                        "Name": "Material", "sks or lbs": "Quantity", "lbs / sk": "Dosage (lb/sk)",
+                    }))
             
                 ui_sections.subsection_heading("Additives Data (Mix Water Solution)")
                 if not adds_df.empty:
                     with st.container(key=get_slurry_key(slurry, "b8_static_cement_additives"), border=False, gap=None):
-                        st.table(adds_df)
+                        st.table(adds_df.rename(columns={
+                            "Name": "Material", "lbs or gal": "Target Batch (lb or gal)",
+                            "(lbs or gal)/sk": "Dosage (lb/sk or gal/sk)",
+                            "(lbs or gal)/bbl": "Dosage (lb/bbl or gal/bbl)",
+                            "lbs or gal (with dead Vol.)": "Including Dead Volume (lb or gal)",
+                        }))
                 else:
                     st.info("No chemical additives configured in mix water.")
 

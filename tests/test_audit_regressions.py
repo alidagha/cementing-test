@@ -493,7 +493,7 @@ class AuditRegressions(unittest.TestCase):
             self.assertNotIn(key, app.session_state)
         self.assertFalse(any(b.proto.label == 'Download Word Document (.docx)'
                              for b in app.get("download_button")))
-        readiness = next(e for e in app.expander if 'Export Readiness Checklist' in e.label)
+        readiness = next(e for e in app.expander if 'Phase Readiness Checklist' in e.label)
         self.assertFalse(readiness.label.startswith("✅"))
         self.assertEqual(len(app.text_area), 2)  # Repairable report editors stay mounted.
 
