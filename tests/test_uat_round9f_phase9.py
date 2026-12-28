@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat29_a
 from tests.hpna03c_compatibility import before_uat28_i
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
 """Round 9F project-owned Phase IX inputs; Word readiness remains advisory."""
@@ -1371,7 +1372,7 @@ def test_uat28_f_strict_display_inverse_rejects_mutation_and_preserves_older_lay
     import subprocess
     from pathlib import Path
     from tests.hpna03c_compatibility import before_uat28_h, before_uat28_f, UAT28_F_PARENT, UAT28_F_PHASE9_PINS, before_gux_r4
-    name='phase_9_centralizer.py';source=before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name);parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
+    name='phase_9_centralizer.py';source=before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name);parent=subprocess.check_output(['git','show',f'{UAT28_F_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest()==UAT28_F_PHASE9_PINS[0]
     assert before_uat28_f(source,name)==parent
     assert before_gux_r4(parent,name)
@@ -1402,3 +1403,60 @@ def test_uat28_f_native_fixture_and_exact_current_result_projection(mode,catalog
         assert row['Count']==zone['count'] and row['Computed Density']==zone['density_computed']
         assert row['Min Standoff (%)']==(None if zone['achieved_min_stdf'] is None else zone['achieved_min_stdf']*100)
     assert len(next(e for e in app.expander if e.label=='Installation Positions').get('table')[0].value)==len(result['profile']['centralizer_md'])
+
+
+def test_uat29_a_full_catalog_labels_and_custom_identity(catalog):
+    from collections import Counter
+    from decimal import Decimal, ROUND_HALF_UP
+    import phase_9_centralizer as p9
+    rows = [{"product_nr": p["nr"], "custom_product_id": None, "product": p} for p in catalog]
+    before = pickle.dumps(catalog)
+    labels = p9.catalog_option_labels(rows)
+    assert len(labels) == len(catalog) == 4692
+    assert list(labels) == [f"official:{p['nr']}" for p in catalog]
+    def fixed(value, places):
+        return "—" if value is None else format(Decimal(str(value)).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP), f".{places}f")
+    bases = {f"official:{p['nr']}": " – ".join([p['manufacturer'],p['kind'].capitalize(),
+        "—" if p.get('restoring_force_lbf') is None else fixed(p['restoring_force_lbf'],0)+' lbf',
+        *[fixed(p.get(k),3) for k in ('pipe_size_in','hole_size_in','max_od_in','min_od_in')]]) for p in catalog}
+    counts = Counter(bases.values())
+    identified = {f"official:{p['nr']}": bases[f"official:{p['nr']}"] + (' – '+p['identification'] if counts[bases[f"official:{p['nr']}"]]>1 else '') for p in catalog}
+    remaining = Counter(identified.values())
+    for p in catalog:
+        token=f"official:{p['nr']}"
+        assert labels[token] == identified[token] + (f" – Catalog No. {p['nr']}" if remaining[identified[token]]>1 else '')
+    assert len(set(labels.values())) == 4692
+    assert labels['official:3432'] == 'CaseTech – Rigid – 0 lbf – 9.625 – 11.500 – 11.250 – 9.875 – CT_3F09881125R508C'
+    assert labels['official:850'].endswith(' – Catalog No. 850')
+    assert labels['official:851'].endswith(' – Catalog No. 851')
+    assert all('official:' not in v and 'OFFICIAL-CENT-' not in v for v in labels.values())
+    assert pickle.dumps(catalog) == before
+    for size in {p['pipe_size_in'] for p in catalog}:
+        candidates=p9.product_candidates(catalog,[],size)
+        subset=p9.catalog_option_labels(candidates)
+        assert list(subset)==[f"official:{p['nr']}" for p in catalog if p['pipe_size_in']==size]
+        assert len(set(subset.values()))==len(subset)
+    custom=[]
+    for i,force in enumerate((0.,None,650.125,650.125)):
+        product=deepcopy(catalog[0]);product.update(manufacturer='Synthetic',kind='spring',restoring_force_lbf=force,identification='Same measured product')
+        custom.append({'product_nr':None,'custom_product_id':f'opaque-{i}','product':product})
+    projected=p9.catalog_option_labels(custom)
+    assert '0 lbf' in projected['custom:opaque-0'] and ' – — – ' in projected['custom:opaque-1']
+    assert projected['custom:opaque-2'].endswith(' – Custom 3') and projected['custom:opaque-3'].endswith(' – Custom 4')
+    assert len(set(projected.values()))==4 and all('opaque-' not in v and '[Custom]' in v for v in projected.values())
+    assert set(p9.catalog_option_labels(list(reversed(custom))))==set(projected)
+
+
+def test_uat29_a_strict_outer_inverse_fixed_parent_and_mutation_negatives():
+    from pathlib import Path
+    import subprocess,hashlib
+    from tests.hpna03c_compatibility import before_uat29_a,UAT29_A_REVERSE,UAT29_A_BASE
+    for name,(parent_pin,candidate_pin,_) in UAT29_A_REVERSE.items():
+        current=Path(name).read_bytes();parent=subprocess.check_output(['git','show',UAT29_A_BASE+':'+name])
+        assert hashlib.sha256(parent).hexdigest()==parent_pin
+        assert hashlib.sha256(current).hexdigest()==candidate_pin
+        assert before_uat29_a(current,name)==parent
+        for bad in (bytes([current[0]^1])+current[1:],current+b'\n# unapproved\n',current[:-1]):
+            with pytest.raises(AssertionError):before_uat29_a(bad,name)
+    untouched=Path('master_template.docx').read_bytes()
+    assert before_uat29_a(untouched,'master_template.docx')==untouched

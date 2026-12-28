@@ -11775,3 +11775,58 @@ def test_uat28_g_runtime_display_and_off_recovery(bug01_reviewed_report_base, mo
     raw = 'CFW128: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
     assert word._pumping_ui_text(raw) == 'Pumping Simulation: SOURCE_SIGNATURE_INVALID; scipy 1.17.1; Phase VII'
     assert raw.startswith('CFW128:')
+
+
+@pytest.mark.parametrize("job,size", [('TIE BACK LNR 4 1/2"','4 1/2"'), ('TIE BACK LNR 5"','5"'), ('TIE BACK LNR 7"','7"')])
+def test_uat29_a_j16_reviewed_word_and_exact_size_reference(tmp_path, job, size):
+    """Owner-approved J16 defect: real reviewed project and existing Word route."""
+    import os, ast, subprocess, hashlib
+    from pathlib import Path
+    from unittest.mock import patch
+    import test_audit_regressions as audit
+    import phase_10_procedure as report
+    from test_uat_round10c_integration import save_project
+    from docx import Document
+    from io import BytesIO
+    case = audit.AuditRegressions()
+    app = case.configured_app(job)
+    case.phase(app, 'phase10')
+    app.toggle(key='_include_simulation_widget').set_value(False).run()
+    case.export(app)
+    raw = save_project(app)
+    output = Path(os.environ.get('UAT29_EVIDENCE', tmp_path)) / size.replace('"','').replace(' ','').replace('/','-')
+    output.mkdir(parents=True, exist_ok=True)
+    (output/'j16-project.json').write_bytes(raw)
+    data = app.session_state['_compiled_doc_bytes']
+    (output/'j16-word.docx').write_bytes(data)
+    state = app.session_state.to_dict()
+    with patch.object(report.st, 'session_state', deepcopy(state)):
+        context = report.build_master_context()
+    text = context['procedure_text']
+    with patch.object(report.st, 'session_state', deepcopy(state)):
+        generated = report.synchronize_report_texts()['procedure_text']['generated']
+    assert text == report._escape_xml_special_chars(generated)
+    (output/'j16-procedure.txt').write_text(text)
+    paragraphs = '\n'.join(p.text for p in Document(BytesIO(data)).paragraphs)
+    for phrase in (f'Before finished running {size} Tie Back with Co.man approval,',
+                   f'After Tie Back assembly reach {size} liner lap,',
+                   f'When the Tie Back assembly reached {size} liner lap,'):
+        assert text.count(phrase) == paragraphs.count(phrase) == 1
+    baseline = subprocess.check_output(['git','show','a7f356118ac3e633cf2c891c5423f32e42308ab4:phase_10_procedure.py'])
+    assert hashlib.sha256(baseline).hexdigest() == '58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2'
+    node = next(n for n in ast.parse(baseline).body if isinstance(n,ast.FunctionDef) and n.name=='generate_official_procedure')
+    namespace = dict(vars(report))
+    exec(compile(ast.Module(body=[node],type_ignores=[]),'exact accepted J16 baseline','exec'),namespace)
+    with patch.object(report.st,'session_state',deepcopy(state)), patch.object(report,'generate_official_procedure',wraps=namespace['generate_official_procedure']) as original:
+        old = report.synchronize_report_texts()['procedure_text']['generated']
+        assert original.call_count == 1
+    if size == '4 1/2"':
+        expected = old
+        for before, after in [('Before finished running 5" Tie Back','Before finished running 4 1/2" Tie Back'),
+                              ('After Tie Back assembly reach 5" liner lap','After Tie Back assembly reach 4 1/2" liner lap'),
+                              ('When the Tie Back assembly reached 5" liner lap','When the Tie Back assembly reached 4 1/2" liner lap')]:
+            assert expected.count(before)==1
+            expected=expected.replace(before,after,1)
+        assert generated == expected
+    else:
+        assert generated == old

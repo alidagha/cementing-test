@@ -146,6 +146,22 @@ def _build_stylesheet(*, native_primary, native_sidebar_bg):
   --gux-attention: #A04E0A;
 }}
 
+/* UAT29-A: only read-only Phase IV timing surfaces, not editable controls or other alerts. */
+[class*="st-key-phase4_time_"] {{container-type:inline-size;}}
+[class*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child [data-testid="stMarkdown"] {{height:1.75rem;}}
+[class*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child [data-testid="stMarkdown"] > div {{height:100%;}}
+[class*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child p {{
+  font-size:14px; line-height:1.3; margin:0; white-space:nowrap;
+}}
+@container (max-width:120px) {{
+  [class*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child [data-testid="stMarkdown"] {{height:3.05rem;}}
+}}
+[class*="st-key-phase4_time_"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) {{
+  box-sizing:border-box; height:2.5rem; min-height:2.5rem; padding:0.375rem 0.75rem;
+  display:flex; align-items:center;
+}}
+[class*="st-key-phase4_time_"] [data-testid="stAlertContentInfo"] p {{margin:0;}}
+
 /* ---------- B8 static dataset tables: exact keyed numeric alignment ---------- */
 :is([class^="st-key-b8_static_"], [class*=" st-key-b8_static_"])
   [data-testid="stTable"] table :is(th, td) {{

@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat29_a
 from tests.hpna03c_compatibility import before_uat28_i
 from tests.hpna03c_compatibility import before_uat28_h
 from test_audit_regressions import lab_widget_key, keyed_lab_widget
@@ -479,7 +480,7 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # genuine normalized base feeds the untouched historical equality and the
     # original negative set at the original UAT27-A boundary.
     for name in UAT27_A_SOURCE_PINS:
-        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name), name), name)  # current -> GUX-R4 base
+        base = before_gux_r4(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name), name), name), name), name), name)  # current -> GUX-R4 base
         parent = subprocess.check_output(["git", "show", f"{UAT27_A_PARENT}:{name}"])
         assert before_uat27_a(base, name) == parent
         for bad in (parent, base[:-1], base + b"# unauthorized\n",
@@ -491,14 +492,14 @@ def test_uat27_a_only_approved_display_source_changes_and_mutation_guards():
     # these negatives cannot mask or replace the historical UAT27-A ones above;
     # the helper-existence guard runs inside every before_gux_r4 call).
     for name in UAT27_A_SOURCE_PINS:
-        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name), name)
+        live = before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name), name), name), name), name)
         for bad in (live[:-1], live + b"# unauthorized\n",
                     live.splitlines(keepends=True)[0] + live, bytes([live[0] ^ 1]) + live[1:]):
             assert bad != live
             with pytest.raises(AssertionError):
                 before_gux_r4(bad, name)
     for name in ("main.py", "phase_7_lab.py"):
-        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name), name), name), name))
+        current = ast.parse(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name), name), name), name))
         if name == "main.py":
             # GUX-R4: the two inline style blocks moved verbatim (tokenized)
             # into ui_sections.install_styles(); main.py itself now carries
@@ -681,7 +682,7 @@ def test_uat28_d_exact_parent_projection_and_mutation_negatives():
     from subprocess import check_output
     import pytest
     filename = "phase_6_spacer.py"
-    source = before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename)
+    source = before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename)
     parent = check_output(["git", "show", f"{UAT28_D_PARENT}:{filename}"])
     assert before_uat28_d(source, filename) == parent
     assert before_gux_r4(parent, filename)
@@ -717,7 +718,7 @@ def test_uat28_d_ordinary_invalid_preflush_is_local_but_phase_stays_incomplete()
 def test_uat28_e_strict_parent_projection_and_original_negative_boundaries():
     from tests.hpna03c_compatibility import before_uat28_e, UAT28_E_PARENT, UAT28_E_PHASE7_PINS, before_gux_r4
     name = 'phase_7_lab.py'
-    current = before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name)
+    current = before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name)
     parent = subprocess.check_output(['git', 'show', f'{UAT28_E_PARENT}:{name}'])
     assert hashlib.sha256(parent).hexdigest() == UAT28_E_PHASE7_PINS[0]
     assert before_uat28_e(current, name) == parent

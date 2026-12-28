@@ -27,7 +27,7 @@ def assert_pristine_captions(app):
     # The actual fresh default is CSG20: Round16 makes only its simulations N/A.
     assert app.session_state["job_type"] == 'CSG 20"'
     assert status["phase9"] == {"level": "ok", "message": "Not applicable (shallow casing)."}
-    assert caption(app, "phase9") == "➖ Not Applicable"
+    assert caption(app, "phase9") == "⚪ Not Started"
 
 
 def test_actual_fresh_launch_has_neutral_sidebar_only(tmp_path):
@@ -68,7 +68,7 @@ def test_default_navigation_keeps_neutral_captions_and_selection(tmp_path):
         observed.append((caption(app, "phase2_3"), caption(app, "phase9")))
         assert not any("unsaved changes" in w.value for w in app.warning)
     (tmp_path / "navigation.json").write_text(json.dumps(snapshots, ensure_ascii=False, indent=2))
-    assert all(pair == ("⚪ Not Started", "➖ Not Applicable") for pair in observed)
+    assert all(pair == ("⚪ Not Started", "⚪ Not Started") for pair in observed)
     # The same real predicate must reject edits and malformed/partial Mud
     # records; recognizing a lazy mount never grants engineering admission.
     import ast

@@ -163,6 +163,44 @@ def product_option_labels(candidates):
             for token, label in options.items()}
 
 
+CATALOG_SELECTION_HELP = (
+    "Manufacturer – Type – Restoring Force (lbf) – Pipe Size (in) – Hole Size (in) – "
+    "Max OD (in) – Min OD (in). Dimensions have three decimal places. "
+    "Duplicate labels add Product Identification, then Catalog No. only if still needed. "
+    "Custom products are marked Custom; identical Custom entries use their list ordinal."
+)
+
+
+def catalog_option_labels(candidates):
+    """Catalog-only projection; result and installation labels keep their authority."""
+    from collections import Counter
+
+    labels = {}
+    entries = {}
+    custom_ordinals = {}
+    for candidate in candidates:
+        product = candidate["product"]
+        custom = candidate["custom_product_id"] is not None
+        token = (f"custom:{candidate['custom_product_id']}" if custom
+                 else f"official:{candidate['product_nr']}")
+        force = product.get("restoring_force_lbf")
+        force_text = "—" if force is None else f"{round_half_up(force, 0):.0f} lbf"
+        dimensions = ["—" if product.get(field) is None else f"{round_half_up(product[field], 3):.3f}"
+                      for field in ("pipe_size_in", "hole_size_in", "max_od_in", "min_od_in")]
+        labels[token] = " – ".join([product["manufacturer"], product["kind"].capitalize(),
+                                    force_text, *dimensions]) + (" [Custom]" if custom else "")
+        entries[token] = candidate
+        if custom:
+            custom_ordinals[token] = len(custom_ordinals) + 1
+    duplicates = Counter(labels.values())
+    labels = {token: label + " – " + entries[token]["product"]["identification"]
+              if duplicates[label] > 1 else label for token, label in labels.items()}
+    remaining = Counter(labels.values())
+    return {token: label + (f" – Custom {custom_ordinals[token]}" if token in custom_ordinals
+                           else f" – Catalog No. {entries[token]['product_nr']}")
+            if remaining[label] > 1 else label for token, label in labels.items()}
+
+
 def save_custom_product(state, draft, *, custom_id=None):
     """Validate before committing; allocate an opaque identity once on first Save."""
     config = state["centralizer_config"]
@@ -547,7 +585,7 @@ def _render_custom_manager(config):
 
 
 def _render_zones(config, candidates, geometry_ready):
-    options = product_option_labels(candidates)
+    options = catalog_option_labels(candidates)
     epoch = st.session_state.get("_centralizer_zone_epoch", 0)
     st.session_state["_centralizer_zone_numeric_owner"] = _zone_numeric_owner(st.session_state)
     direct = config["placement_mode"] == "direct"
@@ -580,12 +618,13 @@ def _render_zones(config, candidates, geometry_ready):
                     else f"custom:{zone['custom_product_id']}" if zone.get("custom_product_id") is not None else None)
         choices = dict(options)
         if selected is not None and selected not in choices:
-            choices[selected] = f"Unavailable in current candidates: {selected}; reselect a product"
+            choices[selected] = "Unavailable product — Reselect"
             st.warning(f"Zone {index + 1}: saved product is not in the current pipe-size candidate list.")
         key = f"{prefix}_product"
         st.session_state[key] = selected
         st.selectbox("Centralizer", [None, *choices], key=key,
             format_func=lambda token, choices=choices: "Select Centralizer" if token is None else choices[token],
+            help=CATALOG_SELECTION_HELP,
             on_change=_commit, args=("product", key, index), kwargs={"epoch":epoch})
         candidate = next((p for p in candidates if p["product_nr"] == zone.get("product_nr")
                           and p["custom_product_id"] == zone.get("custom_product_id")), None)
@@ -682,7 +721,7 @@ def _render_optimize(config, candidates, *, mode_slot=None, action_slot=None, ge
     if unavailable:
         st.warning("Dual requires a cased and an open-hole region. Select Single for the current geometry.")
         return False
-    options = product_option_labels(candidates)
+    options = catalog_option_labels(candidates)
     bounds = [(top, shoe, "Active string")] if draft["mode"] == "single" else [
         (top, seam, "Cased Hole"), (seam, shoe, "Open Hole")]
     ready = True
@@ -693,7 +732,7 @@ def _render_optimize(config, candidates, *, mode_slot=None, action_slot=None, ge
         chosen = _token(row["product"])
         choices = {None: "Select Centralizer", **options}
         if chosen is not None and chosen not in options:
-            choices[chosen] = f"Unavailable product [{chosen}]"
+            choices[chosen] = "Unavailable product — Reselect"
             st.warning(f"{name}: select a product compatible with the current pipe size.")
         product_key, target_key = f"{prefix}_{i}_product", f"{prefix}_{i}_target"
         if product_key not in state:
@@ -701,7 +740,8 @@ def _render_optimize(config, candidates, *, mode_slot=None, action_slot=None, ge
         if target_key not in state:
             state[target_key] = row["target_standoff_pct"]
         columns = st.columns(2)
-        columns[0].selectbox("Centralizer", list(choices), format_func=choices.get, key=product_key, index=None)
+        columns[0].selectbox("Centralizer", list(choices), format_func=choices.get, key=product_key, index=None,
+                            help=CATALOG_SELECTION_HELP)
         columns[1].number_input("Target Standoff (%)", value=None, key=target_key)
         target = row["target_standoff_pct"]
         if target is not None and not 0 < target <= 100:
@@ -766,6 +806,14 @@ def render():
     if not adapter.centralizer_applicable(job):
         st.warning("Select a supported Casing, Liner or Tie Back job in Phase I.")
         return
+    # The native portal follows its product owner; other dropdowns retain native sizing.
+    st.html("""<style>
+    body:has(:is([class*="st-key-_centralizer_zone_"], [class*="st-key-_centralizer_opt_"])[class*="_product"] [role="combobox"][aria-expanded="true"])
+      [data-testid="stSelectboxVirtualDropdown"] {
+      width:min(64rem, calc(100vw - 2rem)) !important;
+      max-width:calc(100vw - 2rem) !important;
+    }
+    </style>""")
     config = st.session_state.setdefault("centralizer_config", new_config())
     try:
         validate_config(config)

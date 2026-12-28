@@ -1178,7 +1178,9 @@ def generate_official_procedure(
         return sc.finalize("\n".join(lines))
 
     elif "TIE BACK" in job_upper:
-        tb_sz = '7"' if "7" in job_upper else '5"'
+        tb_sz = {'TIE BACK LNR 7"': '7"', 'TIE BACK LNR 5"': '5"',
+                 'TIE BACK LNR 4 1/2"': '4 1/2"'}.get(
+                     job_type, '7"' if "7" in job_upper else '5"')
         lines = [
             "X. Cementing Procedure",
             sc.next(cleanup_line),
