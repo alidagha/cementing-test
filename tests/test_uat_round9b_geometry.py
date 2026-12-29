@@ -120,8 +120,19 @@ def test_invalid_or_incomplete_survey_never_repaired(rows):
 def test_any_active_string_property_variation_is_blocked_without_tolerance(field, value):
     state = state_for()
     split_active(state, **{field: value})
-    with pytest.raises(ValueError, match="uniform|varying|Tapered"):
-        project(state)
+    if field == "Weight (ppf)":
+        before = state["hardware_table"].copy(deep=True)
+        result = project(state)
+        expected = (400. / 1000.) * 50. + (600. / 1000.) * value
+        assert result["casing"]["weight_kg_m"] == expected * .45359237 / .3048
+        assert {k:v for k,v in result["casing"].items() if k != "weight_kg_m"} == {
+            k:v for k,v in project(state_for())["casing"].items() if k != "weight_kg_m"}
+        pd.testing.assert_frame_equal(state["hardware_table"], before)
+        with pytest.raises(ValueError, match="Tapered"):
+            adapter.require_dynamic_geometry(state)
+    else:
+        with pytest.raises(ValueError, match="uniform|varying|Tapered"):
+            project(state)
 
 
 def test_equivalent_numeric_sizes_and_grade_variation_are_not_tapered():
@@ -191,8 +202,19 @@ def test_liner_active_variation_still_blocks(field, value):
     second[field] = value
     state["hardware_table"] = pd.DataFrame([frame.iloc[0].to_dict(), first, second,
                                             *frame.iloc[2:].to_dict("records")])
-    with pytest.raises(ValueError, match="uniform|varying|Tapered"):
-        project(state)
+    if field == "Weight (ppf)":
+        before = state["hardware_table"].copy(deep=True)
+        result = project(state)
+        expected = (300. / 600.) * 50. + (300. / 600.) * value
+        assert result["casing"]["weight_kg_m"] == expected * .45359237 / .3048
+        assert {k:v for k,v in result["casing"].items() if k != "weight_kg_m"} == {
+            k:v for k,v in project(state_for("liner"))["casing"].items() if k != "weight_kg_m"}
+        pd.testing.assert_frame_equal(state["hardware_table"], before)
+        with pytest.raises(ValueError, match="Tapered"):
+            adapter.require_dynamic_geometry(state)
+    else:
+        with pytest.raises(ValueError, match="uniform|varying|Tapered"):
+            project(state)
 
 
 @pytest.mark.parametrize("kind", ["casing", "liner"])
@@ -368,3 +390,120 @@ def test_every_exact_supported_job_maps_only_through_existing_authorities(job):
             assert cement_chart_model.resolve_chart_geometry(state)["kind"] == "casing"
         else:
             assert project(state)["job_type"] == kind
+
+
+def test_uat30_a_unequal_md_weight_only_equivalent_and_uniform_identity():
+    """Owner-approved homogeneous equivalent preserves mass, not its distribution."""
+    from fractions import Fraction
+    import pickle
+    state = state_for()
+    frame = state['hardware_table']
+    first, second = frame.iloc[0].to_dict(), frame.iloc[0].to_dict()
+    first.update({'MD (m)': '2000', 'Weight (ppf)': 47.})
+    second.update({'MD (m)': '3500', 'Weight (ppf)': 53.5})
+    frame.loc[frame['Description']=='Open Hole Size','MD (m)']='3500'
+    state['hardware_table']=pd.DataFrame([first,second,*frame.iloc[1:].to_dict('records')])
+    state['placement_config']['manual_depth_m']=3500.
+    state['well_geometry']['td_m']=3600.
+    original=pickle.dumps(state)
+    result=project(state)
+    expected=float(Fraction(697,14))
+    import math
+    # Normalized floating accumulation may differ by two representational ULPs
+    # after the unchanged two-step SI conversion; this is not an admission tolerance.
+    assert abs(result['casing']['weight_kg_m']-expected*.45359237/.3048) <= 2*math.ulp(expected*.45359237/.3048)
+    assert 47. < expected < 53.5 and expected != round(expected,3)
+    assert expected*3500. == 47.*2000.+53.5*1500.
+    assert pickle.dumps(state)==original
+    uniform=deepcopy(state);uniform['hardware_table']['Weight (ppf)']=47.
+    assert project(uniform)['casing']['weight_kg_m']==47.*.45359237/.3048
+    with pytest.raises(ValueError,match='Tapered'):
+        adapter.require_dynamic_geometry(state)
+    adapter.require_dynamic_geometry(uniform)
+
+
+@pytest.mark.parametrize('kind',['casing','liner','tieback'])
+def test_uat30_a_active_body_only_and_uniform_model_parity(kind):
+    import pickle
+    state=state_for(kind);frame=state['hardware_table'];role={'casing':'Casing','liner':'Liner Shoe','tieback':'Tie Back Liner Shoe'}[kind]
+    body=frame.loc[frame['Description']==role].iloc[0].to_dict()
+    if kind=='casing':top,mid,weights=0.,400.,(47.,52.)
+    elif kind=='liner':top,mid,weights=400.,700.,(47.,53.)
+    else:top,mid,weights=200.,600.,(47.,53.);state['placement_config']['tie_back_liner_lap_m']=top
+    first={**body,'MD (m)':f'{top:g}-{mid:g}','Weight (ppf)':weights[0]};last={**body,'MD (m)':f'{mid:g}-1000','Weight (ppf)':weights[1]}
+    rest=frame.loc[frame['Description']!=role].to_dict('records')
+    if kind=='tieback':rest.insert(0,{'Description':'Drill Pipes','MD (m)':'0-200','Size (in)':'5','ID (in)':4.,'Weight (ppf)':17.,'Joint (m)':9.})
+    state['hardware_table']=pd.DataFrame([first,last,*rest]);raw=pickle.dumps(state)
+    variable=project(state);uniform=deepcopy(state);uniform['hardware_table'].loc[uniform['hardware_table']['Description']==role,'Weight (ppf)']=50.
+    assert variable==project(uniform)
+    assert variable['casing']['weight_kg_m']==50.*.45359237/.3048
+    assert variable['wellbore']['string_top']==top and variable['wellbore']['string_shoe']==1000.
+    assert pickle.dumps(state)==raw
+    assert adapter.geometry_for_zones(state)[:2]==(top,1000.)
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_uat30_a_three_sections_and_clipped_last_section(reverse):
+    state=state_for();frame=state['hardware_table'];body=frame.iloc[0].to_dict()
+    pairs=[(200.,40.),(500.,50.),(1000.,54.)] if not reverse else [(500.,54.),(800.,50.),(1000.,40.)]
+    state['hardware_table']=pd.DataFrame([{**body,'MD (m)':str(end),'Weight (ppf)':w} for end,w in pairs]+frame.iloc[1:].to_dict('records'))
+    assert project(state)['casing']['weight_kg_m']==50.*.45359237/.3048
+    state=state_for();frame=state['hardware_table'];body=frame.iloc[0].to_dict()
+    state['hardware_table']=pd.DataFrame([{**body,'MD (m)':'400','Weight (ppf)':47.},{**body,'MD (m)':'1200','Weight (ppf)':52.},{**body,'MD (m)':'1200-1300','Weight (ppf)':99.,'Joint (m)':9.},*frame.iloc[1:].to_dict('records')])
+    assert project(state)['casing']['weight_kg_m']==50.*.45359237/.3048
+
+
+@pytest.mark.parametrize('field,value',[('Size (in)','10'),('ID (in)',8.536),('Joint (m)',12.3)])
+def test_uat30_a_weight_change_never_admits_other_tapers(field,value):
+    state=state_for();split_active(state,**{field:value,'Weight (ppf)':53.})
+    for consumer in (project,adapter.geometry_for_zones,adapter.require_dynamic_geometry):
+        with pytest.raises(ValueError,match='Tapered'):consumer(state)
+
+
+@pytest.mark.parametrize('bounds',[('400','399-1000'),('400','401-1000'),('400','400-400'),('400','nan'),('400','inf'),('400',True)])
+def test_uat30_a_invalid_active_lengths_fail_closed(bounds):
+    state=state_for();split_active(state,**{'Weight (ppf)':53.})
+    state['hardware_table']['MD (m)']=state['hardware_table']['MD (m)'].astype(object)
+    state['hardware_table'].at[0,'MD (m)']=bounds[0];state['hardware_table'].at[1,'MD (m)']=bounds[1]
+    with pytest.raises(ValueError):project(state)
+
+
+def test_uat30_a_exact_parent_inverse_and_mutation_rejections():
+    import subprocess
+    from tests.hpna03c_compatibility import before_uat30_a,UAT30_A_BASE,UAT30_A_ADAPTER_REVERSE
+    raw=Path('centralizer_adapter.py').read_bytes();parent=subprocess.check_output(['git','show',UAT30_A_BASE+':centralizer_adapter.py'])
+    assert hashlib.sha256(parent).hexdigest()==UAT30_A_ADAPTER_REVERSE[0]
+    assert before_uat30_a(raw,'centralizer_adapter.py')==parent
+    for bad in (bytes([raw[0]^1])+raw[1:],raw+b'\n# unauthorized\n',raw[:-1],raw.replace(b'0.45359237',b'0.45359238')):
+        assert bad!=raw
+        with pytest.raises(AssertionError):before_uat30_a(bad,'centralizer_adapter.py')
+    sibling=Path('centralizer_optimizer_engine.py').read_bytes()
+    assert before_uat30_a(sibling,'centralizer_optimizer_engine.py')==sibling
+
+
+@pytest.mark.parametrize('lengths',[(0.,1.),(-1.,1.),(float('nan'),1.),(float('inf'),1.),(1e308,1e308)])
+def test_uat30_a_internal_weight_projection_rejects_unrepresentable_lengths(lengths):
+    state=state_for();split_active(state,**{'Weight (ppf)':53.})
+    segments=[{'description':'Casing','od_in':9.625,'id_in':8.535,'top_md':0.,'bottom_md':length} for length in lengths]
+    with pytest.raises(ValueError):adapter._active_casing(state,{'kind':'casing','active_string':segments})
+
+
+def test_uat30_a_variable_overflow_and_dynamic_error_precedence():
+    state=state_for();split_active(state,**{'Weight (ppf)':1.6e308});state['hardware_table'].at[0,'Weight (ppf)']=1.7e308
+    with pytest.raises(ValueError,match='weight_kg_m.*finite'):project(state)
+    with pytest.raises(ValueError,match='Tapered'):adapter.build_dynamic_payload(state,[],[])
+
+
+@pytest.mark.parametrize('kind',['casing','liner','tieback'])
+def test_uat30_a_uniform_projection_exact_accepted_parent_authority(kind):
+    import subprocess
+    raw=subprocess.check_output(['git','show','52f94bebaf1e37571db075784e53ffc8845a8f93:centralizer_adapter.py'])
+    from tests.hpna03c_compatibility import UAT30_A_ADAPTER_REVERSE
+    assert hashlib.sha256(raw).hexdigest()==UAT30_A_ADAPTER_REVERSE[0]
+    original={'__name__':'uat30_accepted_adapter_reference','__file__':str(Path('centralizer_adapter.py').resolve())}
+    exec(compile(raw,'accepted centralizer adapter reference','exec'),original)
+    state=state_for(kind)
+    assert project(state)==original['to_engine_geometry'](state)
+    if kind=='casing':
+        split_active(state)
+        assert project(state)==original['to_engine_geometry'](state)

@@ -1460,3 +1460,37 @@ def test_uat29_a_strict_outer_inverse_fixed_parent_and_mutation_negatives():
             with pytest.raises(AssertionError):before_uat29_a(bad,name)
     untouched=Path('master_template.docx').read_bytes()
     assert before_uat29_a(untouched,'master_template.docx')==untouched
+
+
+@pytest.mark.parametrize('mode',['direct','single','dual'])
+def test_uat30_a_directional_real_routes_equivalent_payload_and_raw_snapshot(mode,catalog,tmp_path):
+    import os
+    from pathlib import Path
+    import agco_runtime
+    from test_uat_round9h_integration import directional
+    from test_uat_round9b_geometry import split_active
+    from test_uat_round10c_integration import save_project
+    state=_agco_app_state('dual' if mode=='dual' else 'single');directional(state)
+    split_active(state,**{'Weight (ppf)':52.});state['hardware_table'].at[0,'Weight (ppf)']=47.
+    cfg=state['centralizer_config']
+    if mode=='direct':
+        cfg['placement_mode']='direct';cfg['zones']=[dict(top_md=0.,bottom_md=1000.,density='1/3',target_standoff_pct=25.,product_nr=None,custom_product_id='shallow')]
+    for column in ('Grade','Collapse (psi)','Burst (psi)'):state['hardware_table'][column]=None
+    original=state['hardware_table'].copy(deep=True)
+    uniform=deepcopy(state);uniform['hardware_table'].loc[uniform['hardware_table']['Description']=='Casing','Weight (ppf)']=50.
+    assert adapter.to_engine_geometry(state)==adapter.to_engine_geometry(uniform)
+    folder=Path(os.environ.get('UAT30_NATIVE_EVIDENCE',tmp_path));folder.mkdir(parents=True,exist_ok=True)
+    app=ui_app(state);(folder/f'native-{mode}.json').write_bytes(save_project(app))
+    key='_centralizer_execute' if mode=='direct' else '_centralizer_optimize'
+    app.button(key=key).click().run(timeout=120);assert not app.exception and not app.error
+    live=app.session_state.to_dict();assert phase9().result_is_current(live)
+    result=live['_centralizer_result'];control=phase9().execute(uniform,catalog)
+    assert result['profile']==control['profile'] and result['zones']==control['zones']
+    pd.testing.assert_frame_equal(live['hardware_table'],original)
+    if mode!='direct':
+        plan,_=phase9()._optimize_source(live,live['centralizer_config']);a=agco_runtime._request(live,plan,cfg['custom_products']);b=agco_runtime._request(uniform,plan,cfg['custom_products'])
+        assert a['binding']==b['binding'] and a['native']['state']['hardware_table']!=b['native']['state']['hardware_table']
+    else:assert phase9().source_signature(live,catalog)==phase9().source_signature(uniform,catalog)
+    live['hardware_table'].at[1,'Weight (ppf)']=53.
+    assert not phase9().result_is_current(live,catalog)
+    (folder/f'{mode}-result.json').write_text(json.dumps(result,allow_nan=False,indent=2))

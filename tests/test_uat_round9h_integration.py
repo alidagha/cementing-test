@@ -395,3 +395,28 @@ def test_real_phase_x_build_and_section_ix_contract(word_projects, job, physics,
     if miss:
         assert text.index(bridge.WARNING) < text.index(context["note_centralizer"])
     assert not list(Path("/tmp").glob("round9g-standoff-*"))
+
+
+def test_uat30_a_reviewed_word_source_preserves_raw_weights_and_current_result(tmp_path,catalog):
+    import os
+    from pathlib import Path
+    from test_uat_round10c_integration import save_project
+    app=audit.AuditRegressions().configured_app('CSG 9 5/8"')
+    state=app.session_state.to_dict();frame=state['hardware_table'];body=frame.loc[frame['Description']=='Casing'].iloc[0].to_dict()
+    first={**body,'MD (m)':'1200','Weight (ppf)':47.};last={**body,'MD (m)':'3000','Weight (ppf)':52.}
+    state['hardware_table']=pd.DataFrame([first,last,*frame.loc[frame['Description']!='Casing'].to_dict('records')])
+    from placement import hardware_choices
+    state['placement_config']['target_row']=next(token for token,row in hardware_choices(state['hardware_table'],{'Casing'}).items() if row['depth']==3000.)
+    config=phase9.new_config();product=next(p for p in adapter.filter_official_products(catalog,9.625) if p['kind']=='rigid')
+    config['placement_mode']='direct';config['zones']=[dict(top_md=0.,bottom_md=3000.,density='1/3',target_standoff_pct=70.,product_nr=product['nr'],custom_product_id=None)];state['centralizer_config']=config
+    for col in ('Grade','Collapse (psi)','Burst (psi)'):state['hardware_table'][col]=None
+    for key,value in state.items():app.session_state[key]=value
+    audit.AuditRegressions().phase(app,'phase9');assert not app.exception
+    folder=Path(os.environ.get('UAT30_NATIVE_EVIDENCE',tmp_path));folder.mkdir(parents=True,exist_ok=True);(folder/'word-project.json').write_bytes(save_project(app))
+    app.button(key='_centralizer_execute').click().run();assert not app.exception and not app.error, [e.value for e in app.error]
+    live=app.session_state.to_dict();assert phase9.result_is_current(live,catalog)
+    expected=50.*.45359237/.3048;assert adapter.to_engine_geometry(live)['casing']['weight_kg_m']==expected
+    assert live['hardware_table'].loc[live['hardware_table']['Description']=='Casing','Weight (ppf)'].tolist()==[47.,52.]
+    from centralizer_report import prepare_report
+    prepared=prepare_report(live)
+    assert prepared['applicable'] and prepared['analysis'] is not None and prepared['view'] is not None
