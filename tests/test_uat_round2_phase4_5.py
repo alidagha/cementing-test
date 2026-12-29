@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat29_a
 from tests.hpna03c_compatibility import before_uat28_i
 """Round 2 Batch 3: explicit operational inputs and nullable slurry drafts."""
 
@@ -296,12 +297,22 @@ def test_b6_rate_results_neutral_valid_error_invalid_and_recovery():
         'Displacement Fluid':{'volume':20.,'pump_rate':'5'}}}})
     case.phase(app,'phase4')
     def counts(duration_errors,cumulative_errors,unavailable,valid_durations,valid_cumulative):
-        assert sum(x.value=='Duration (hr:mm):\n\n**INVALID RATE**' for x in app.error)==duration_errors
-        assert sum(x.value=='Cumulative Time (hr:mm):\n\n**INVALID RATE**' for x in app.error)==cumulative_errors
-        assert sum(x.value=='Cumulative Time (hr:mm):\n\n**UNAVAILABLE**\n\nAn earlier stage has an invalid pump rate.' for x in app.error)==unavailable
-        assert sum(x.value.startswith('Duration (hr:mm):') for x in app.info)==valid_durations
-        assert sum(x.value.startswith('Cumulative Time (hr:mm):') for x in app.info)==valid_cumulative
-        assert not any(x.value.startswith(('Duration (hr:mm):','Cumulative Time (hr:mm):')) for x in app.success)
+        owned = {}
+        for role, label in (("duration", "Duration (hr:mm)"), ("cumulative", "Cumulative Time (hr:mm)")):
+            owned[role] = []
+            for fluid in app.session_state['fluids_config']['active']:
+                matches = [block for block in app.get('flex_container')
+                           if block.proto.id.endswith(f'-phase4_time_{role}_{fluid}')]
+                assert len(matches) == 1
+                block = matches[0]
+                assert [item.value for item in block.markdown] == [label]
+                assert len(block.info) + len(block.error) == 1 and not block.success
+                owned[role].append(block)
+        assert sum(any(x.value=='**INVALID RATE**' for x in b.error) for b in owned['duration'])==duration_errors
+        assert sum(any(x.value=='**INVALID RATE**' for x in b.error) for b in owned['cumulative'])==cumulative_errors
+        assert sum(any(x.value=='**UNAVAILABLE**\n\nAn earlier stage has an invalid pump rate.' for x in b.error) for b in owned['cumulative'])==unavailable
+        assert sum(len(b.info) for b in owned['duration'])==valid_durations
+        assert sum(len(b.info) for b in owned['cumulative'])==valid_cumulative
     counts(1,1,2,2,0)
     assert app.session_state['fluid_data']['Main']['duration_str']=='INVALID RATE'
     assert app.session_state['fluid_data']['Tail']['duration_str']=='00:02'
@@ -321,7 +332,7 @@ def test_uat28_b_fixed_phase4_inverse_preserves_historical_mutation_boundaries()
     import pytest
     from tests.hpna03c_compatibility import before_uat28_b, UAT28_B_PARENT, before_gux_r4, GUX_R4_BASE, before_uat28_c
     filename = "phase_4_fluids.py"
-    live = before_uat28_c(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename)
+    live = before_uat28_c(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename)
     parent = check_output(["git", "show", f"{UAT28_B_PARENT}:{filename}"])
     assert before_uat28_b(live, filename) == parent
     assert before_gux_r4(parent, filename) == check_output(["git", "show", f"{GUX_R4_BASE}:{filename}"])
@@ -342,7 +353,7 @@ def test_uat28_c_fixed_parent_inverse_and_mutation_boundaries():
     from tests.hpna03c_compatibility import before_uat28_c, UAT28_C_PARENT, UAT28_C_SOURCE_PINS
     import pytest
     for filename in UAT28_C_SOURCE_PINS:
-        live = before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename)
+        live = before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename)
         parent = check_output(["git", "show", f"{UAT28_C_PARENT}:{filename}"])
         assert before_uat28_c(live, filename) == parent
         for bad in (parent, live[:-1], live + b"# unauthorized\n", bytes([live[0] ^ 1]) + live[1:], live + live):

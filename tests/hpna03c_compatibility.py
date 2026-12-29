@@ -2141,7 +2141,7 @@ def gux_r4_guar_helper():
 
     helper = Path("ui_sections.py")
     assert helper.exists(), "ui_sections.py"
-    assert sha256(helper.read_bytes()).hexdigest() == GUX_R4_HELPER_PIN, "ui_sections.py"
+    assert sha256(before_uat29_a(helper.read_bytes(), "ui_sections.py")).hexdigest() == GUX_R4_HELPER_PIN, "ui_sections.py"
 
 
 def before_gux_r4(source, filename):
@@ -2366,7 +2366,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 
@@ -2419,6 +2419,142 @@ def before_uat28_i(source, filename):
     if filename not in UAT28_I_REVERSE:
         return source
     parent_pin, candidate_pin, changes = UAT28_I_REVERSE[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    lines = source.splitlines(keepends=True)
+    for index, current, previous in reversed(changes):
+        count = len(current.splitlines(keepends=True))
+        assert b"".join(lines[index:index + count]) == current, filename
+        lines[index:index + count] = previous.splitlines(keepends=True)
+    parent = b"".join(lines)
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+# UAT29-A: one exact outer inverse; earlier fixed identities/negatives remain untouched.
+UAT29_A_BASE = 'a7f356118ac3e633cf2c891c5423f32e42308ab4'
+UAT29_A_REVERSE = {'main.py': ('ba3ccdb892b951e67c0f9ae3503bc701aed885c8e5030ee771f59c5ce53449c2',
+             '130e0ac149c3e3333e0760320c9b422b563973dbfb54c4939e46f4633b489182',
+             ((212,
+               b'    if key == "phase9" and _navigation_sources_not_started(st.session_state):\n        re'
+               b'turn "\xe2\x9a\xaa Not Started"\n',
+               b''),)),
+ 'phase_4_fluids.py': ('f65f8484be4eabd876c34803b6a8d93812aca2c6f5eaef89c670246b3e11e7cd',
+                       '463d2899a01725c625e48792896ea8106822a73d3c47a7b8aa9c9e410f6e980e',
+                       ((459,
+                         b'        with col4, st.container(key=f"phase4_time_duration_{fluid}", gap=None):\n'
+                         b'            st.markdown("Duration (hr:mm)")\n',
+                         b'        with col4:\n'),
+                        (462,
+                         b'                st.error("**INVALID RATE**")\n',
+                         b'                st.error("Duration (hr:mm):\\n\\n**INVALID RATE**")\n'),
+                        (464,
+                         b'                st.info(f"**{duration_str}**")\n        with col5, st.container(k'
+                         b'ey=f"phase4_time_cumulative_{fluid}", gap=None):\n            st.markdown("Cumula'
+                         b'tive Time (hr:mm)")\n',
+                         b'                st.info(f"Duration (hr:mm):\\n\\n**{duration_str}**")\n        '
+                         b'with col5:\n'),
+                        (469,
+                         b'                    st.error("**INVALID RATE**")\n',
+                         b'                    st.error("Cumulative Time (hr:mm):\\n\\n**INVALID RATE**")\n'),
+                        (471,
+                         b'                    st.error("**UNAVAILABLE**\\n\\nAn earlier stage has an invalid'
+                         b' pump rate.")\n',
+                         b'                    st.error("Cumulative Time (hr:mm):\\n\\n**UNAVAILABLE**\\n\\'
+                         b'nAn earlier stage has an invalid pump rate.")\n'),
+                        (473,
+                         b'                st.info(f"**{cumul_str}**")\n',
+                         b'                st.info(f"Cumulative Time (hr:mm):\\n\\n**{cumul_str}**")\n'))),
+ 'phase_9_centralizer.py': ('57bda4f642f6fa3d6eea7889fac82233b25e6e777a57a9de12721f8c5fdac29e',
+                            'e1c1ae6bf483023cd0965c1de342580cfd850e7466e0a7eb6e9b4d8ec35cf263',
+                            ((163,
+                              b'\n\nCATALOG_SELECTION_HELP = (\n    "Manufacturer \xe2\x80\x93 Type '
+                              b'\xe2\x80\x93 Restoring Force (lbf) \xe2\x80\x93 Pipe Size (in) \xe2\x80\x93'
+                              b' Hole Size (in) \xe2\x80\x93 "\n    "Max OD (in) \xe2\x80\x93 Min OD (in). '
+                              b'Dimensions have three decimal places. "\n    "Duplicate labels add Product Id'
+                              b'entification, then Catalog No. only if still needed. "\n    "Custom products '
+                              b'are marked Custom; identical Custom entries use their list ordinal."\n)\n\n'
+                              b'\ndef catalog_option_labels(candidates):\n    """Catalog-only projection; '
+                              b'result and installation labels keep their authority."""\n    from collections'
+                              b' import Counter\n\n    labels = {}\n    entries = {}\n    custom_ordinals = '
+                              b'{}\n    for candidate in candidates:\n        product = candidate["product'
+                              b'"]\n        custom = candidate["custom_product_id"] is not None\n        t'
+                              b'oken = (f"custom:{candidate[\'custom_product_id\']}" if custom\n           '
+                              b'      else f"official:{candidate[\'product_nr\']}")\n        force = produc'
+                              b't.get("restoring_force_lbf")\n        force_text = "\xe2\x80\x94" if force'
+                              b' is None else f"{round_half_up(force, 0):.0f} lbf"\n        dimensions = '
+                              b'["\xe2\x80\x94" if product.get(field) is None else f"{round_half_up(product[f'
+                              b'ield], 3):.3f}"\n                      for field in ("pipe_size_in", "hole_si'
+                              b'ze_in", "max_od_in", "min_od_in")]\n        labels[token] = " \xe2\x80\x93'
+                              b' ".join([product["manufacturer"], product["kind"].capitalize(),\n            '
+                              b'                        force_text, *dimensions]) + (" [Custom]" if custom e'
+                              b'lse "")\n        entries[token] = candidate\n        if custom:\n          '
+                              b'  custom_ordinals[token] = len(custom_ordinals) + 1\n    duplicates = Counter'
+                              b'(labels.values())\n    labels = {token: label + " \xe2\x80\x93 " + entries'
+                              b'[token]["product"]["identification"]\n              if duplicates[label] > 1 '
+                              b'else label for token, label in labels.items()}\n    remaining = Counter(label'
+                              b's.values())\n    return {token: label + (f" \xe2\x80\x93 Custom {custom_or'
+                              b'dinals[token]}" if token in custom_ordinals\n                           else '
+                              b'f" \xe2\x80\x93 Catalog No. {entries[token][\'product_nr\']}")\n            '
+                              b'if remaining[label] > 1 else label for token, label in labels.items()}\n',
+                              b''),
+                             (587,
+                              b'    options = catalog_option_labels(candidates)\n',
+                              b'    options = product_option_labels(candidates)\n'),
+                             (620,
+                              b'            choices[selected] = "Unavailable product \xe2\x80\x94 Reselec'
+                              b't"\n',
+                              b'            choices[selected] = f"Unavailable in current candidates: {select'
+                              b'ed}; reselect a product"\n'),
+                             (626, b'            help=CATALOG_SELECTION_HELP,\n', b''),
+                             (723,
+                              b'    options = catalog_option_labels(candidates)\n',
+                              b'    options = product_option_labels(candidates)\n'),
+                             (734,
+                              b'            choices[chosen] = "Unavailable product \xe2\x80\x94 Reselect"\n',
+                              b'            choices[chosen] = f"Unavailable product [{chosen}]"\n'),
+                             (742,
+                              b'        columns[0].selectbox("Centralizer", list(choices), format_func=choic'
+                              b'es.get, key=product_key, index=None,\n                            help=CATALO'
+                              b'G_SELECTION_HELP)\n',
+                              b'        columns[0].selectbox("Centralizer", list(choices), format_func=choic'
+                              b'es.get, key=product_key, index=None)\n'),
+                             (808,
+                              b'    # The native portal follows its product owner; other dropdowns retain na'
+                              b'tive sizing.\n    st.html("""<style>\n    body:has(:is([class*="st-key-_ce'
+                              b'ntralizer_zone_"], [class*="st-key-_centralizer_opt_"])[class*="_product"] ['
+                              b'role="combobox"][aria-expanded="true"])\n      [data-testid="stSelectboxVirtu'
+                              b'alDropdown"] {\n      width:min(64rem, calc(100vw - 2rem)) !important;\n  '
+                              b'    max-width:calc(100vw - 2rem) !important;\n    }\n    </style>""")\n',
+                              b''))),
+ 'phase_10_procedure.py': ('58b16a71a3f2c649c4e80db090599a74a6c275c8c7bbc207e310ba832b8e5ee2',
+                           'd9461916cbbb5ea664716364d2cd371353b17a34c496749ed8139873524fd64b',
+                           ((1180,
+                             b'        tb_sz = {\'TIE BACK LNR 7"\': \'7"\', \'TIE BACK LNR 5"\': \'5"\',\n '
+                             b'                \'TIE BACK LNR 4 1/2"\': \'4 1/2"\'}.get(\n                  '
+                             b'   job_type, \'7"\' if "7" in job_upper else \'5"\')\n',
+                             b'        tb_sz = \'7"\' if "7" in job_upper else \'5"\'\n'),)),
+ 'ui_sections.py': ('4c6b75d2273d8d89947e1d2e3a98ea6d6fdc9879150c5a1aa2d2749c684b8588',
+                    'c9b7b8f8c353dd5f29748fcc18dafc5ea1657d1c15d72edd13f32200de3315a9',
+                    ((147,
+                      b'\n/* UAT29-A: only read-only Phase IV timing surfaces, not editable controls or other'
+                      b' alerts. */\n[class*="st-key-phase4_time_"] {{container-type:inline-size;}}\n[clas'
+                      b's*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child [data-tes'
+                      b'tid="stMarkdown"] {{height:1.75rem;}}\n[class*="st-key-phase4_time_"] > [data-testid='
+                      b'"stElementContainer"]:first-child [data-testid="stMarkdown"] > div {{height:100%;}}\n'
+                      b'[class*="st-key-phase4_time_"] > [data-testid="stElementContainer"]:first-child p {{'
+                      b'\n  font-size:14px; line-height:1.3; margin:0; white-space:nowrap;\n}}\n@container '
+                      b'(max-width:120px) {{\n  [class*="st-key-phase4_time_"] > [data-testid="stElementConta'
+                      b'iner"]:first-child [data-testid="stMarkdown"] {{height:3.05rem;}}\n}}\n[class*="st'
+                      b'-key-phase4_time_"] [data-testid="stAlertContainer"]:has([data-testid="stAlertConten'
+                      b'tInfo"]) {{\n  box-sizing:border-box; height:2.5rem; min-height:2.5rem; padding:0.375'
+                      b'rem 0.75rem;\n  display:flex; align-items:center;\n}}\n[class*="st-key-phase4_time_'
+                      b'"] [data-testid="stAlertContentInfo"] p {{margin:0;}}\n',
+                      b''),))}
+
+def before_uat29_a(source, filename):
+    if filename not in UAT29_A_REVERSE:
+        return source
+    parent_pin, candidate_pin, changes = UAT29_A_REVERSE[filename]
     assert sha256(source).hexdigest() == candidate_pin, filename
     lines = source.splitlines(keepends=True)
     for index, current, previous in reversed(changes):

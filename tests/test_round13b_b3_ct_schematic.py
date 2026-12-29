@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat29_a
 from tests.hpna03c_compatibility import before_uat28_i
 """Truthful CT schematic presentation reuses the frozen Plug renderer."""
 
@@ -742,7 +743,7 @@ def test_cent_b2_projection_preserves_b10_pin_and_rejects_mutations():
     # GUX-R4 test-only seam: normalize the newest layer before the historical
     # inverse chain; the negatives below still mutate and reject at the
     # ORIGINAL historical boundaries (unchanged).
-    source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
+    source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
     parent = before_agco_b2_phase9(source)
     historical = before_cent_b2(parent)
     assert_b10_exact(historical, filename)
@@ -1909,7 +1910,7 @@ def test_uat26_b_scoped_projection_keeps_a_and_rejects_mutation():
     for filename in UAT26_B_SOURCE_PINS:
         # GUX-R4 test-only seam (same class as the hpna03c entry): newest-layer
         # normalization before the untouched historical chain and negatives.
-        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
+        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
         parent = subprocess.check_output(["git", "show", f"{UAT26_B_PARENT}:{filename}"])
         assert before_uat26_b(source, filename) == parent
         for bad in (parent, source[:-1], source + b"\n# unauthorized\n",
@@ -1924,7 +1925,7 @@ def test_uat28_g_strict_export_ui_inverse_preserves_historical_identity_and_nega
     import hashlib
     import subprocess
     name = "phase_10_procedure.py"
-    source = before_uat28_h(before_uat28_i(Path(name).read_bytes(), name), name)
+    source = before_uat28_h(before_uat28_i(before_uat29_a(Path(name).read_bytes(), name), name), name)
     parent = subprocess.check_output(["git", "show", f"{UAT28_G_PARENT}:{name}"])
     assert hashlib.sha256(parent).hexdigest() == UAT28_G_PHASE10_PINS[0]
     assert before_uat28_g(source, name) == parent
@@ -1944,14 +1945,14 @@ def test_uat28_h_reverse_preserves_exact_parent_and_rejects_mutations():
     from tests.hpna03c_compatibility import UAT28_H_REVERSE, UAT28_I_REVERSE
 
     for filename in UAT28_I_REVERSE:
-        candidate = Path(filename).read_bytes()
+        candidate = before_uat29_a(Path(filename).read_bytes(), filename)
         fixed_h = check_output(["git", "show", f"27d27c4bac746a05a82af3ffc7616b0109e85385:{filename}"])
         assert before_uat28_i(candidate, filename) == fixed_h
         for bad in (bytes([candidate[0] ^ 1]) + candidate[1:], candidate + b"# unauthorized\n", candidate[:-1]):
             with pytest.raises(AssertionError, match=filename):
                 before_uat28_i(bad, filename)
     for filename in UAT28_H_REVERSE:
-        live = before_uat28_i(Path(filename).read_bytes(), filename)
+        live = before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename)
         parent = check_output(["git", "show", f"b68581e5333f3217a974bb15fa98403eb398abb2:{filename}"])
         assert before_uat28_h(live, filename) == parent
         with pytest.raises(AssertionError, match=filename):

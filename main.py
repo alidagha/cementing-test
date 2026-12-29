@@ -210,6 +210,8 @@ def _phase_caption(key):
     if key == "phase10":
         return ""
     level = _phase_status.get(key, {}).get("level", "empty")
+    if key == "phase9" and _navigation_sources_not_started(st.session_state):
+        return "⚪ Not Started"
     if (key == "phase9" and level == "ok"
             and _phase_status.get(key, {}).get("message", "").startswith("Not applicable (")):
         return "➖ Not Applicable"
