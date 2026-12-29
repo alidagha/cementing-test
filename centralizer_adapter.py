@@ -201,7 +201,7 @@ def centralizer_applicable(job_type):
             and job_type not in ("CMT PLUG", "CMT SQUEEZE", materials_db.CT_JOB))
 
 
-def _active_casing(state, geometry):
+def _active_casing(state, geometry, *, uniform_weight=False):
     description = {"casing": "Casing", "liner": "Liner Shoe", "tieback": "Tie Back Liner Shoe"}[geometry["kind"]]
     active = [s for s in geometry["active_string"] if s["description"] == description]
     rows = [r for r in state["hardware_table"].to_dict("records") if r["Description"] == description]
@@ -218,9 +218,24 @@ def _active_casing(state, geometry):
         properties.append(values)
     if not properties or len(properties) != len(active):
         raise ValueError("Active Centralizer string Hardware is unresolved.")
-    if any(values != properties[0] for values in properties[1:]):
+    if uniform_weight and any(values != properties[0] for values in properties[1:]):
         raise ValueError("Tapered Centralizer string unsupported: OD, ID, Weight and Joint Length must be uniform.")
     od, inner, weight, joint = properties[0]
+    if any((v[0], v[1], v[3]) != (od, inner, joint) for v in properties[1:]):
+        raise ValueError("Tapered Centralizer string unsupported: OD, ID and Joint Length must be uniform.")
+    if any(v[2] != weight for v in properties[1:]):
+        # Owner-approved homogeneous equivalent: preserve total dry mass over
+        # resolved active MD lengths, not sectional tension/standoff. This is
+        # neither an exact segmented model nor a conservative-performance claim.
+        lengths = [_number(s["bottom_md"] - s["top_md"], "Active string MD length") for s in active]
+        if any(length <= 0 for length in lengths):
+            raise ValueError("Active string MD lengths must be greater than zero.")
+        try:
+            total = _number(math.fsum(lengths), "Active string total MD length")
+            weight = _number(math.fsum((length / total) * v[2]
+                             for length, v in zip(lengths, properties)), "Active string equivalent Weight (ppf)")
+        except OverflowError:
+            raise ValueError("Active string equivalent Weight/MD length must be finite.") from None
     casing = {"od": od * INCH_TO_M, "id": inner * INCH_TO_M,
               "weight_kg_m": weight * 0.45359237 / 0.3048, "joint_length": joint}
     for field, value in casing.items():
@@ -240,12 +255,13 @@ def geometry_for_zones(state):
     return active["top_md"], shoe, active["od_in"], geometry["enclosing_string"]
 
 
-def to_engine_geometry(state):
+def to_engine_geometry(state, *, _uniform_weight=False):
     """Project canonical geometry/survey to v1.2.9, or None for an N/A job.
 
-    The frozen engine supports one uniform active string and one scalar
-    diameter on each side of the previous shoe within the active span. Reject richer geometry;
-    never approximate it or calculate a replacement trajectory.
+    The frozen engine consumes a homogeneous active body: OD/ID/joints stay
+    uniform; Static weight-only sections use their MD length-weighted equivalent.
+    Legacy Dynamic retains strict uniform weight. Scalar enclosing diameters and
+    the original measured trajectory remain authoritative.
     """
     job = state.get("job_type")
     kind = cement_chart_model.chart_job_kind(job)  # Reject unknown/future jobs.
@@ -267,7 +283,7 @@ def to_engine_geometry(state):
     # The resolver has already validated the complete measured running path.
     # Only the active mechanical body enters the frozen scalar force model;
     # build_fluid_snapshot retains the full original path for fluid volumes.
-    active, casing = _active_casing(state, geometry)
+    active, casing = _active_casing(state, geometry, uniform_weight=_uniform_weight)
     top = active["top_md"]
     outer = [{**s, "top_md": max(top, s["top_md"]), "bottom_md": min(shoe, s["bottom_md"])}
              for s in geometry["enclosing_string"] if s["top_md"] < shoe and s["bottom_md"] > top]
@@ -296,10 +312,11 @@ def require_dynamic_geometry(state):
     """The frozen profile consumes local drag/tension from active Top to Shoe.
 
     Its surface cumulative-pressure integral is not consumed by this profile.
-    Require the same uniform active body / scalar wall contract as Static;
-    full-path fluid volumes and source identities retain measured workstring.
+    Retain the original strictly uniform active body / scalar wall contract;
+    Static's equivalent weight does not extend legacy Dynamic admission.
+    Full-path fluid volumes and source identities retain measured workstring.
     """
-    to_engine_geometry(state)
+    to_engine_geometry(state, _uniform_weight=True)
 
 
 def _fluid_columns_override(override, shoe):
@@ -660,10 +677,10 @@ def build_dynamic_payload(state, zones, products, *, mode="optimize", aux_rheolo
     """
     if override is not None:
         raise ValueError("Dynamic Tier-2 fluid columns are unsupported: they do not carry fluid identity.")
+    require_dynamic_geometry(state)
     payload = build_static_payload(state, zones, products, mode=mode, custom_products=custom_products)
     if payload is None:
         return None
-    require_dynamic_geometry(state)
     config = state.get("fluids_config", {})
     active = config.get("active", [])
     if "Displacement Fluid" not in active:

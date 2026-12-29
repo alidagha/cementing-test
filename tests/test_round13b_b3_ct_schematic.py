@@ -1,3 +1,4 @@
+from tests.hpna03c_compatibility import before_uat30_a
 from tests.hpna03c_compatibility import before_uat29_a
 from tests.hpna03c_compatibility import before_uat28_i
 """Truthful CT schematic presentation reuses the frozen Plug renderer."""
@@ -1910,7 +1911,7 @@ def test_uat26_b_scoped_projection_keeps_a_and_rejects_mutation():
     for filename in UAT26_B_SOURCE_PINS:
         # GUX-R4 test-only seam (same class as the hpna03c entry): newest-layer
         # normalization before the untouched historical chain and negatives.
-        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
+        source = before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(before_uat30_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename)
         parent = subprocess.check_output(["git", "show", f"{UAT26_B_PARENT}:{filename}"])
         assert before_uat26_b(source, filename) == parent
         for bad in (parent, source[:-1], source + b"\n# unauthorized\n",

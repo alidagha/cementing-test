@@ -2366,7 +2366,7 @@ def uat26_a_accepted_source(filename):
         from test_round13b_post_b4_word_quality import before_uat26_b_template
         return before_uat26_b_template(Path(filename).read_bytes())
     return before_uat26_b(
-        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename),
+        before_uat27_a(before_gux_r4(before_uat28_a(before_uat28_b(before_uat28_c(before_uat28_d(before_uat28_e(before_uat28_f(before_uat28_g(before_uat28_h(before_uat28_i(before_uat29_a(before_uat30_a(Path(filename).read_bytes(), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename), filename),
         filename)
 
 
@@ -2555,6 +2555,69 @@ def before_uat29_a(source, filename):
     if filename not in UAT29_A_REVERSE:
         return source
     parent_pin, candidate_pin, changes = UAT29_A_REVERSE[filename]
+    assert sha256(source).hexdigest() == candidate_pin, filename
+    lines = source.splitlines(keepends=True)
+    for index, current, previous in reversed(changes):
+        count = len(current.splitlines(keepends=True))
+        assert b"".join(lines[index:index + count]) == current, filename
+        lines[index:index + count] = previous.splitlines(keepends=True)
+    parent = b"".join(lines)
+    assert sha256(parent).hexdigest() == parent_pin, filename
+    return parent
+
+
+# UAT30-A: exact outer adapter-only inverse; prior fixed authorities unchanged.
+UAT30_A_BASE = '52f94bebaf1e37571db075784e53ffc8845a8f93'
+UAT30_A_ADAPTER_REVERSE = ('244c7efe95fb45b9c3d818791c1ccc71b62e2a8238cfa5d24fb59e4ddeac0d36',
+ '5860b97baa15f466be38a7f9ce490ebf7d96644ba7b2a55c3147b08db1eadac2',
+ ((203,
+   b'def _active_casing(state, geometry, *, uniform_weight=False):\n',
+   b'def _active_casing(state, geometry):\n'),
+  (220,
+   b'    if uniform_weight and any(values != properties[0] for values in properties[1:]):\n',
+   b'    if any(values != properties[0] for values in properties[1:]):\n'),
+  (223,
+   b'    if any((v[0], v[1], v[3]) != (od, inner, joint) for v in properties[1:]):\n        raise Valu'
+   b'eError("Tapered Centralizer string unsupported: OD, ID and Joint Length must be uniform.")\n    i'
+   b'f any(v[2] != weight for v in properties[1:]):\n        # Owner-approved homogeneous equivalent: '
+   b'preserve total dry mass over\n        # resolved active MD lengths, not sectional tension/standof'
+   b'f. This is\n        # neither an exact segmented model nor a conservative-performance claim.\n    '
+   b'    lengths = [_number(s["bottom_md"] - s["top_md"], "Active string MD length") for s in active]'
+   b'\n        if any(length <= 0 for length in lengths):\n            raise ValueError("Active string '
+   b'MD lengths must be greater than zero.")\n        try:\n            total = _number(math.fsum(lengt'
+   b'hs), "Active string total MD length")\n            weight = _number(math.fsum((length / total) * '
+   b'v[2]\n                             for length, v in zip(lengths, properties)), "Active string equ'
+   b'ivalent Weight (ppf)")\n        except OverflowError:\n            raise ValueError("Active string'
+   b' equivalent Weight/MD length must be finite.") from None\n',
+   b''),
+  (257,
+   b'def to_engine_geometry(state, *, _uniform_weight=False):\n',
+   b'def to_engine_geometry(state):\n'),
+  (260,
+   b'    The frozen engine consumes a homogeneous active body: OD/ID/joints stay\n    uniform; Static '
+   b'weight-only sections use their MD length-weighted equivalent.\n    Legacy Dynamic retains strict '
+   b'uniform weight. Scalar enclosing diameters and\n    the original measured trajectory remain autho'
+   b'ritative.\n',
+   b'    The frozen engine supports one uniform active string and one scalar\n    diameter on each sid'
+   b'e of the previous shoe within the active span. Reject richer geometry;\n    never approximate it '
+   b'or calculate a replacement trajectory.\n'),
+  (285,
+   b'    active, casing = _active_casing(state, geometry, uniform_weight=_uniform_weight)\n',
+   b'    active, casing = _active_casing(state, geometry)\n'),
+  (314,
+   b"    Retain the original strictly uniform active body / scalar wall contract;\n    Static's equiva"
+   b'lent weight does not extend legacy Dynamic admission.\n    Full-path fluid volumes and source ide'
+   b'ntities retain measured workstring.\n',
+   b'    Require the same uniform active body / scalar wall contract as Static;\n    full-path fluid v'
+   b'olumes and source identities retain measured workstring.\n'),
+  (318, b'    to_engine_geometry(state, _uniform_weight=True)\n', b'    to_engine_geometry(state)\n'),
+  (679, b'    require_dynamic_geometry(state)\n', b''),
+  (683, b'', b'    require_dynamic_geometry(state)\n')))
+
+def before_uat30_a(source, filename):
+    if filename != "centralizer_adapter.py":
+        return source
+    parent_pin, candidate_pin, changes = UAT30_A_ADAPTER_REVERSE
     assert sha256(source).hexdigest() == candidate_pin, filename
     lines = source.splitlines(keepends=True)
     for index, current, previous in reversed(changes):
